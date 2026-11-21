@@ -72,35 +72,6 @@ mod linux_ffi {
 
     pub const EFD_NONBLOCK: c_int = 0x800;
     pub const EFD_CLOEXEC: c_int = 0x80000;
-
-    #[cfg(target_arch = "x86_64")]
-    #[repr(C, packed)]
-    #[derive(Clone, Copy, Default)]
-    pub struct SysEpollEvent {
-        pub events: u32,
-        pub data: u64,
-    }
-
-    #[cfg(not(target_arch = "x86_64"))]
-    #[repr(C)]
-    #[derive(Clone, Copy, Default)]
-    pub struct SysEpollEvent {
-        pub events: u32,
-        pub _pad: u32,
-        pub data: u64,
-    }
-
-    unsafe extern "C" {
-        pub fn epoll_create1(flags: c_int) -> c_int;
-        pub fn epoll_ctl(epfd: c_int, op: c_int, fd: c_int, event: *mut SysEpollEvent) -> c_int;
-        pub fn epoll_wait(
-            epfd: c_int,
-            events: *mut SysEpollEvent,
-            maxevents: c_int,
-            timeout: c_int,
-        ) -> c_int;
-        pub fn eventfd(initval: core::ffi::c_uint, flags: c_int) -> c_int;
-    }
 }
 
 #[cfg(all(not(target_os = "none"), target_os = "macos"))]
@@ -178,7 +149,7 @@ impl Epoll {
 
         #[cfg(all(not(target_os = "none"), target_os = "linux"))]
         {
-            let fd = crate::checked(unsafe { linux_ffi::epoll_create1(linux_ffi::EPOLL_CLOEXEC) })?;
+            let fd = crate::checked(unsafe { libc::epoll_create1(linux_ffi::EPOLL_CLOEXEC) })?;
             Ok(Self { fd })
         }
 
@@ -213,14 +184,9 @@ impl Epoll {
 
         #[cfg(all(not(target_os = "none"), target_os = "linux"))]
         {
-            let mut ev = linux_ffi::SysEpollEvent {
-                events,
-                #[cfg(not(target_arch = "x86_64"))]
-                _pad: 0,
-                data: token,
-            };
+            let mut ev = libc::epoll_event { events, u64: token };
             crate::checked(unsafe {
-                linux_ffi::epoll_ctl(self.fd, linux_ffi::EPOLL_CTL_ADD, fd, &mut ev)
+                libc::epoll_ctl(self.fd, linux_ffi::EPOLL_CTL_ADD, fd, &mut ev)
             })?;
             Ok(())
         }
@@ -242,14 +208,9 @@ impl Epoll {
 
         #[cfg(all(not(target_os = "none"), target_os = "linux"))]
         {
-            let mut ev = linux_ffi::SysEpollEvent {
-                events,
-                #[cfg(not(target_arch = "x86_64"))]
-                _pad: 0,
-                data: token,
-            };
+            let mut ev = libc::epoll_event { events, u64: token };
             crate::checked(unsafe {
-                linux_ffi::epoll_ctl(self.fd, linux_ffi::EPOLL_CTL_MOD, fd, &mut ev)
+                libc::epoll_ctl(self.fd, linux_ffi::EPOLL_CTL_MOD, fd, &mut ev)
             })?;
             Ok(())
         }
@@ -271,7 +232,7 @@ impl Epoll {
         #[cfg(all(not(target_os = "none"), target_os = "linux"))]
         {
             crate::checked(unsafe {
-                linux_ffi::epoll_ctl(self.fd, linux_ffi::EPOLL_CTL_DEL, fd, core::ptr::null_mut())
+                libc::epoll_ctl(self.fd, linux_ffi::EPOLL_CTL_DEL, fd, core::ptr::null_mut())
             })?;
             Ok(())
         }
@@ -440,15 +401,10 @@ impl Epoll {
 
         #[cfg(all(not(target_os = "none"), target_os = "linux"))]
         {
-            let mut raw_events = [linux_ffi::SysEpollEvent {
-                events: 0,
-                #[cfg(not(target_arch = "x86_64"))]
-                _pad: 0,
-                data: 0,
-            }; 64];
+            let mut raw_events = [libc::epoll_event { events: 0, u64: 0 }; 64];
             let max_len = events.len().min(raw_events.len());
             let n = crate::checked(unsafe {
-                linux_ffi::epoll_wait(
+                libc::epoll_wait(
                     self.fd,
                     raw_events.as_mut_ptr(),
                     max_len as core::ffi::c_int,
@@ -458,7 +414,7 @@ impl Epoll {
             let mut i = 0usize;
             while i < n {
                 let ev_mask = raw_events[i].events;
-                let ev_tok = raw_events[i].data;
+                let ev_tok = raw_events[i].u64;
                 events[i] = EpollEvent { events: ev_mask, token: ev_tok };
                 i += 1;
             }
@@ -565,7 +521,7 @@ impl WakerFd {
         #[cfg(all(not(target_os = "none"), target_os = "linux"))]
         {
             let fd = crate::checked(unsafe {
-                linux_ffi::eventfd(0, linux_ffi::EFD_CLOEXEC | linux_ffi::EFD_NONBLOCK)
+                libc::eventfd(0, linux_ffi::EFD_CLOEXEC | linux_ffi::EFD_NONBLOCK)
             })?;
             Ok(Self { read_fd: fd })
         }

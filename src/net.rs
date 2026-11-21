@@ -69,9 +69,7 @@ impl core::fmt::Display for VsockAddr {
 #[cfg(not(target_os = "none"))]
 #[allow(non_camel_case_types)]
 mod host_ffi {
-    use core::ffi::{c_int, c_void};
-
-    pub type socklen_t = u32;
+    use core::ffi::c_int;
 
     #[cfg(target_os = "macos")]
     pub type sa_family_t = u8;
@@ -124,13 +122,17 @@ mod host_ffi {
     #[cfg(target_os = "linux")]
     pub const SO_ERROR: c_int = 4;
 
+    #[allow(dead_code)]
     #[cfg(target_os = "macos")]
     pub const SO_SNDBUF: c_int = 0x1001;
+    #[allow(dead_code)]
     #[cfg(target_os = "linux")]
     pub const SO_SNDBUF: c_int = 7;
 
+    #[allow(dead_code)]
     #[cfg(target_os = "macos")]
     pub const SO_RCVBUF: c_int = 0x1002;
+    #[allow(dead_code)]
     #[cfg(target_os = "linux")]
     pub const SO_RCVBUF: c_int = 8;
 
@@ -152,6 +154,7 @@ mod host_ffi {
     #[cfg(target_os = "linux")]
     pub const EAFNOSUPPORT: c_int = 97;
 
+    #[allow(dead_code)]
     pub const EINVAL: c_int = 22;
 
     #[repr(C)]
@@ -189,6 +192,7 @@ mod host_ffi {
         pub sin6_scope_id: u32,
     }
 
+    #[cfg(target_os = "linux")]
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
     pub struct SockAddrVm {
@@ -209,43 +213,6 @@ mod host_ffi {
         pub ss_len: u8,
         pub ss_family: sa_family_t,
         pub ss_pad: [u8; 126],
-    }
-
-    unsafe extern "C" {
-        pub fn getsockopt(
-            socket: c_int,
-            level: c_int,
-            name: c_int,
-            value: *mut c_void,
-            option_len: *mut socklen_t,
-        ) -> c_int;
-        pub fn getsockname(
-            socket: c_int,
-            address: *mut c_void,
-            address_len: *mut socklen_t,
-        ) -> c_int;
-        pub fn getpeername(
-            socket: c_int,
-            address: *mut c_void,
-            address_len: *mut socklen_t,
-        ) -> c_int;
-        pub fn sendto(
-            socket: c_int,
-            buf: *const c_void,
-            len: usize,
-            flags: c_int,
-            dest_addr: *const c_void,
-            dest_len: socklen_t,
-        ) -> isize;
-        pub fn recvfrom(
-            socket: c_int,
-            buf: *mut c_void,
-            len: usize,
-            flags: c_int,
-            src_addr: *mut c_void,
-            src_len: *mut socklen_t,
-        ) -> isize;
-        pub fn shutdown(socket: c_int, how: c_int) -> c_int;
     }
 }
 
@@ -598,13 +565,13 @@ fn query_socket_addr(fd: i32, peer: bool) -> Result<SocketAddr, Errno> {
         let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as u32;
         let rc = unsafe {
             if peer {
-                host_ffi::getpeername(
+                libc::getpeername(
                     fd,
                     core::ptr::from_mut(&mut storage).cast(),
                     core::ptr::from_mut(&mut len),
                 )
             } else {
-                host_ffi::getsockname(
+                libc::getsockname(
                     fd,
                     core::ptr::from_mut(&mut storage).cast(),
                     core::ptr::from_mut(&mut len),
@@ -655,7 +622,7 @@ fn query_so_error(fd: i32) -> Result<Option<Errno>, Errno> {
         let mut code: i32 = 0;
         let mut len = core::mem::size_of::<i32>() as u32;
         crate::checked(unsafe {
-            host_ffi::getsockopt(
+            libc::getsockopt(
                 fd,
                 host_ffi::SOL_SOCKET,
                 host_ffi::SO_ERROR,
@@ -894,7 +861,7 @@ impl TcpStream {
         }
         #[cfg(not(target_os = "none"))]
         {
-            crate::checked(unsafe { host_ffi::shutdown(self.fd, how.to_raw()) })?;
+            crate::checked(unsafe { libc::shutdown(self.fd, how.to_raw()) })?;
             Ok(())
         }
     }
@@ -1226,7 +1193,7 @@ impl UdpSocket {
                         sin_zero: [0; 8],
                     };
                     let n = unsafe {
-                        host_ffi::sendto(
+                        libc::sendto(
                             self.fd,
                             buf.as_ptr().cast(),
                             buf.len(),
@@ -1252,7 +1219,7 @@ impl UdpSocket {
                         sin6_scope_id: v6.scope_id(),
                     };
                     let n = unsafe {
-                        host_ffi::sendto(
+                        libc::sendto(
                             self.fd,
                             buf.as_ptr().cast(),
                             buf.len(),
@@ -1303,7 +1270,7 @@ impl UdpSocket {
             let mut storage: host_ffi::SockAddrStorage = unsafe { core::mem::zeroed() };
             let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as u32;
             let n = unsafe {
-                host_ffi::recvfrom(
+                libc::recvfrom(
                     self.fd,
                     buf.as_mut_ptr().cast(),
                     buf.len(),
@@ -1384,13 +1351,13 @@ fn query_vsock_addr(fd: i32, peer: bool) -> Result<VsockAddr, Errno> {
         let mut len = core::mem::size_of::<host_ffi::SockAddrVm>() as u32;
         let rc = unsafe {
             if peer {
-                host_ffi::getpeername(
+                libc::getpeername(
                     fd,
                     core::ptr::from_mut(&mut vm).cast(),
                     core::ptr::from_mut(&mut len),
                 )
             } else {
-                host_ffi::getsockname(
+                libc::getsockname(
                     fd,
                     core::ptr::from_mut(&mut vm).cast(),
                     core::ptr::from_mut(&mut len),
@@ -1558,7 +1525,7 @@ impl VsockStream {
         }
         #[cfg(not(target_os = "none"))]
         {
-            crate::checked(unsafe { host_ffi::shutdown(self.fd, how.to_raw()) })?;
+            crate::checked(unsafe { libc::shutdown(self.fd, how.to_raw()) })?;
             Ok(())
         }
     }
