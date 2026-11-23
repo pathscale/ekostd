@@ -541,6 +541,16 @@ pub mod f64 {
     }
 }
 
+impl<T, E> crate::result::Result<T, E> {
+    #[inline]
+    pub fn and<U>(self, res: crate::result::Result<U, E>) -> crate::result::Result<U, E> {
+        match self {
+            crate::result::Result::Ok(_) => res,
+            crate::result::Result::Err(err) => crate::result::Result::Err(err),
+        }
+    }
+}
+
 pub use crate::panic::panicking;
 pub use crate::macros::{format_args, const_format_args, cfg, env, option_env, line, column, file, module_path, stringify, concat, include, include_str, include_bytes, derive, compile_error, global_allocator, test};
 

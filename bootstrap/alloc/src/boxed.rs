@@ -309,6 +309,17 @@ impl Box<dyn core::error::Error> {
     }
 }
 
+impl Box<dyn core::error::Error + Send> {
+    #[inline]
+    pub fn downcast<T: core::error::Error + 'static>(self) -> Result<Box<T>, Self> {
+        if self.is::<T>() {
+            unsafe { Ok(Box::from_raw(Box::into_raw(self).cast::<T>())) }
+        } else {
+            Err(self)
+        }
+    }
+}
+
 impl Box<dyn core::error::Error + Send + Sync> {
     #[inline]
     pub fn downcast<T: core::error::Error + 'static>(self) -> Result<Box<T>, Self> {

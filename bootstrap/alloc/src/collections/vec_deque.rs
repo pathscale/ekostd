@@ -278,11 +278,17 @@ impl<T> VecDeque<T> {
 // SAFETY: the elements are only dropped, never read; the `Vec<T>` field tells the drop checker the deque owns `T`.
 unsafe impl<#[may_dangle] T> Drop for VecDeque<T> {
     fn drop(&mut self) {
-        let (front, back) = self.as_mut_slices();
-        // SAFETY: each live element is dropped exactly once; `buf` then frees the memory without touching the slots.
+        if self.len == 0 {
+            return;
+        }
+        let first = self.len.min(self.capacity() - self.head);
+        let base = self.ptr();
+        // SAFETY: each live element is dropped exactly once in front-to-back order; `buf` then frees the memory without touching the slots.
         unsafe {
-            ptr::drop_in_place(front);
-            ptr::drop_in_place(back);
+            ptr::drop_in_place(ptr::slice_from_raw_parts_mut(base.add(self.head), first));
+            if self.len > first {
+                ptr::drop_in_place(ptr::slice_from_raw_parts_mut(base, self.len - first));
+            }
         }
     }
 }

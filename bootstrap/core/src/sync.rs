@@ -58,6 +58,7 @@ impl AtomicBool {
     pub fn fetch_and(&self,v:bool,o:Ordering)->bool{let v=v as u8;(match o{Ordering::Relaxed=>unsafe{intrinsics::atomic_and::<u8,u8,{IOrd::Relaxed}>(self.0.get(),v)},Ordering::Release=>unsafe{intrinsics::atomic_and::<u8,u8,{IOrd::Release}>(self.0.get(),v)},Ordering::Acquire=>unsafe{intrinsics::atomic_and::<u8,u8,{IOrd::Acquire}>(self.0.get(),v)},Ordering::AcqRel=>unsafe{intrinsics::atomic_and::<u8,u8,{IOrd::AcqRel}>(self.0.get(),v)},Ordering::SeqCst=>unsafe{intrinsics::atomic_and::<u8,u8,{IOrd::SeqCst}>(self.0.get(),v)}})!=0}
     pub fn fetch_or(&self,v:bool,o:Ordering)->bool{let v=v as u8;(match o{Ordering::Relaxed=>unsafe{intrinsics::atomic_or::<u8,u8,{IOrd::Relaxed}>(self.0.get(),v)},Ordering::Release=>unsafe{intrinsics::atomic_or::<u8,u8,{IOrd::Release}>(self.0.get(),v)},Ordering::Acquire=>unsafe{intrinsics::atomic_or::<u8,u8,{IOrd::Acquire}>(self.0.get(),v)},Ordering::AcqRel=>unsafe{intrinsics::atomic_or::<u8,u8,{IOrd::AcqRel}>(self.0.get(),v)},Ordering::SeqCst=>unsafe{intrinsics::atomic_or::<u8,u8,{IOrd::SeqCst}>(self.0.get(),v)}})!=0}
     pub fn fetch_update<F:FnMut(bool)->Option<bool>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<bool,bool> { let mut cur=self.load(f); loop { match fun(cur) { None=>return Err(cur), Some(n)=>match self.compare_exchange_weak(cur,n,s,f) { Ok(v)=>return Ok(v),Err(v)=>cur=v } } } }
+    pub fn try_update<F:FnMut(bool)->Option<bool>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<bool,bool> { self.fetch_update(s,f,&mut fun) }
 }
 
 macro_rules! atomic_int { ($name:ident,$t:ty) => {
@@ -75,6 +76,7 @@ macro_rules! atomic_int { ($name:ident,$t:ty) => {
         pub fn fetch_and(&self,v:$t,o:Ordering)->$t{match o{Ordering::Relaxed=>unsafe{intrinsics::atomic_and::<$t,$t,{IOrd::Relaxed}>(self.0.get(),v)},Ordering::Release=>unsafe{intrinsics::atomic_and::<$t,$t,{IOrd::Release}>(self.0.get(),v)},Ordering::Acquire=>unsafe{intrinsics::atomic_and::<$t,$t,{IOrd::Acquire}>(self.0.get(),v)},Ordering::AcqRel=>unsafe{intrinsics::atomic_and::<$t,$t,{IOrd::AcqRel}>(self.0.get(),v)},Ordering::SeqCst=>unsafe{intrinsics::atomic_and::<$t,$t,{IOrd::SeqCst}>(self.0.get(),v)}}}
         pub fn fetch_or(&self,v:$t,o:Ordering)->$t{match o{Ordering::Relaxed=>unsafe{intrinsics::atomic_or::<$t,$t,{IOrd::Relaxed}>(self.0.get(),v)},Ordering::Release=>unsafe{intrinsics::atomic_or::<$t,$t,{IOrd::Release}>(self.0.get(),v)},Ordering::Acquire=>unsafe{intrinsics::atomic_or::<$t,$t,{IOrd::Acquire}>(self.0.get(),v)},Ordering::AcqRel=>unsafe{intrinsics::atomic_or::<$t,$t,{IOrd::AcqRel}>(self.0.get(),v)},Ordering::SeqCst=>unsafe{intrinsics::atomic_or::<$t,$t,{IOrd::SeqCst}>(self.0.get(),v)}}}
         pub fn fetch_update<F:FnMut($t)->Option<$t>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<$t,$t>{let mut cur=self.load(f);loop{match fun(cur){None=>return Err(cur),Some(n)=>match self.compare_exchange_weak(cur,n,s,f){Ok(v)=>return Ok(v),Err(v)=>cur=v}}}}
+        pub fn try_update<F:FnMut($t)->Option<$t>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<$t,$t>{self.fetch_update(s,f,&mut fun)}
     }
 } }
 atomic_int!(AtomicU8,u8); atomic_int!(AtomicU16,u16); atomic_int!(AtomicU32,u32); atomic_int!(AtomicU64,u64);
@@ -90,6 +92,7 @@ impl<T> AtomicPtr<T> {
     pub fn compare_exchange(&self,a:*mut T,b:*mut T,s:Ordering,f:Ordering)->Result<*mut T,*mut T>{cx!(atomic_cxchg,self.0.get(),a,b,*mut T,s,f)}
     pub fn compare_exchange_weak(&self,a:*mut T,b:*mut T,s:Ordering,f:Ordering)->Result<*mut T,*mut T>{cx!(atomic_cxchgweak,self.0.get(),a,b,*mut T,s,f)}
     pub fn fetch_update<F:FnMut(*mut T)->Option<*mut T>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<*mut T,*mut T>{let mut cur=self.load(f);loop{match fun(cur){None=>return Err(cur),Some(n)=>match self.compare_exchange_weak(cur,n,s,f){Ok(v)=>return Ok(v),Err(v)=>cur=v}}}}
+    pub fn try_update<F:FnMut(*mut T)->Option<*mut T>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<*mut T,*mut T>{self.fetch_update(s,f,&mut fun)}
 }
 
 pub fn fence(o:Ordering){match o{Ordering::Relaxed=>panic!("fence ordering cannot be Relaxed"),Ordering::Release=>unsafe{intrinsics::atomic_fence::<{IOrd::Release}>()},Ordering::Acquire=>unsafe{intrinsics::atomic_fence::<{IOrd::Acquire}>()},Ordering::AcqRel=>unsafe{intrinsics::atomic_fence::<{IOrd::AcqRel}>()},Ordering::SeqCst=>unsafe{intrinsics::atomic_fence::<{IOrd::SeqCst}>()}}}
