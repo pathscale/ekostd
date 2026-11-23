@@ -290,7 +290,9 @@ mod diagnostics {
         use super::{_dyld_get_image_vmaddr_slide, walk, write_addr, write_hex, write_str, write_u32};
 
         const SIGQUIT: i32 = 3;
+        const SIGTRAP: i32 = 5;
         const SA_SIGINFO: i32 = 0x40;
+        static IN_SIGNAL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
         /// `ARM_THREAD_STATE64`: x0..x28, fp, lr, sp, pc, cpsr and pad; 272 bytes, 68 words.
         const ARM_THREAD_STATE64: i32 = 6;
         const ARM_THREAD_STATE64_COUNT: u32 = 68;
@@ -313,15 +315,22 @@ mod diagnostics {
             fn thread_get_state(thread: u32, flavor: i32, state: *mut u64, count: *mut u32) -> i32;
         }
 
-        extern "C" fn on_quit(_sig: i32, _info: *const u8, ucontext: *const u8) {
+        extern "C" fn on_quit(sig: i32, _info: *const u8, ucontext: *const u8) {
             unsafe {
+                if IN_SIGNAL.swap(true, core::sync::atomic::Ordering::SeqCst) {
+                    abort();
+                }
                 // ucontext_t: onstack u32, sigmask u32, stack_t (24 bytes), link ptr, mcsize u64,
                 // then the mcontext pointer at offset 48. mcontext64: exception state (16 bytes),
                 // then thread state: x0..x28 (232 bytes), fp, lr, sp, pc.
                 let mctx = *(ucontext.add(48) as *const *const u8);
                 let state = mctx.add(16) as *const usize;
                 let (fp, lr, sp, pc) = (*state.add(29), *state.add(30), *state.add(31), *state.add(32));
-                write_str("SIGQUIT: frames of the interrupted thread\nimage slide ");
+                if sig == SIGTRAP {
+                    write_str("SIGTRAP: frames of the trapping thread\nimage slide ");
+                } else {
+                    write_str("SIGQUIT: frames of the interrupted thread\nimage slide ");
+                }
                 write_hex(_dyld_get_image_vmaddr_slide(0) as usize);
                 write_str("\npc ");
                 write_addr(pc);
@@ -370,6 +379,7 @@ mod diagnostics {
             let act = SigAction { handler: on_quit, mask: 0, flags: SA_SIGINFO };
             unsafe {
                 sigaction(SIGQUIT, &act, core::ptr::null_mut());
+                sigaction(SIGTRAP, &act, core::ptr::null_mut());
             }
         }
 
