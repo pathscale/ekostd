@@ -19,6 +19,134 @@ pub const unsafe fn from_u32_unchecked(i: u32) -> char {
     unsafe { char::from_u32_unchecked(i) }
 }
 
+/// An iterator that decodes UTF-16 encoded code points from an iterator of `u16`s.
+pub struct DecodeUtf16<I>
+where
+    I: crate::iter::Iterator<Item = u16>,
+{
+    iter: I,
+    buf: crate::option::Option<u16>,
+}
+
+impl<I> crate::clone::Clone for DecodeUtf16<I>
+where
+    I: crate::iter::Iterator<Item = u16> + crate::clone::Clone,
+{
+    fn clone(&self) -> Self {
+        Self { iter: self.iter.clone(), buf: self.buf }
+    }
+}
+
+impl<I> crate::fmt::Debug for DecodeUtf16<I>
+where
+    I: crate::iter::Iterator<Item = u16> + crate::fmt::Debug,
+{
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str("DecodeUtf16")
+    }
+}
+
+/// An error that can be returned when decoding UTF-16 code points.
+pub struct DecodeUtf16Error {
+    code: u16,
+}
+
+impl DecodeUtf16Error {
+    /// Returns the unpaired surrogate which caused this error.
+    pub fn unpaired_surrogate(&self) -> u16 {
+        self.code
+    }
+}
+
+impl crate::clone::Clone for DecodeUtf16Error {
+    fn clone(&self) -> Self {
+        Self { code: self.code }
+    }
+}
+
+impl crate::cmp::PartialEq for DecodeUtf16Error {
+    fn eq(&self, other: &Self) -> bool {
+        self.code == other.code
+    }
+}
+
+impl crate::cmp::Eq for DecodeUtf16Error {}
+
+impl crate::fmt::Debug for DecodeUtf16Error {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str("DecodeUtf16Error")
+    }
+}
+
+impl crate::fmt::Display for DecodeUtf16Error {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str("unpaired surrogate found")
+    }
+}
+
+impl crate::error::Error for DecodeUtf16Error {}
+
+/// Creates an iterator over the UTF-16 encoded code points in `iter`, returning
+/// unpaired surrogates as `Err`s.
+#[inline]
+pub fn decode_utf16<I: crate::iter::IntoIterator<Item = u16>>(iter: I) -> DecodeUtf16<I::IntoIter> {
+    DecodeUtf16 { iter: iter.into_iter(), buf: crate::option::Option::None }
+}
+
+impl<I: crate::iter::Iterator<Item = u16>> crate::iter::Iterator for DecodeUtf16<I> {
+    type Item = crate::result::Result<char, DecodeUtf16Error>;
+
+    fn next(&mut self) -> crate::option::Option<Self::Item> {
+        let u = match self.buf.take() {
+            crate::option::Option::Some(buf) => buf,
+            crate::option::Option::None => self.iter.next()?,
+        };
+
+        if (u & 0xF800) != 0xD800 {
+            crate::option::Option::Some(crate::result::Result::Ok(unsafe {
+                char::from_u32_unchecked(u as u32)
+            }))
+        } else if u >= 0xDC00 {
+            crate::option::Option::Some(crate::result::Result::Err(DecodeUtf16Error { code: u }))
+        } else {
+            let u2 = match self.iter.next() {
+                crate::option::Option::Some(u2) => u2,
+                crate::option::Option::None => {
+                    return crate::option::Option::Some(crate::result::Result::Err(
+                        DecodeUtf16Error { code: u },
+                    ));
+                }
+            };
+            if u2 < 0xDC00 || u2 > 0xDFFF {
+                self.buf = crate::option::Option::Some(u2);
+                return crate::option::Option::Some(crate::result::Result::Err(
+                    DecodeUtf16Error { code: u },
+                ));
+            }
+            let c = (((u & 0x3FF) as u32) << 10 | (u2 & 0x3FF) as u32) + 0x1_0000;
+            crate::option::Option::Some(crate::result::Result::Ok(unsafe {
+                char::from_u32_unchecked(c)
+            }))
+        }
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, crate::option::Option<usize>) {
+        let (low, high) = self.iter.size_hint();
+        let (low_buf, high_buf) = match self.buf {
+            crate::option::Option::None => (0, 0),
+            crate::option::Option::Some(u) if (u & 0xF800) != 0xD800 => (1, 1),
+            crate::option::Option::Some(_) if high == crate::option::Option::Some(0) => (1, 1),
+            crate::option::Option::Some(_) => (0, 1),
+        };
+        let low = ((low / 2) + (low % 2)).saturating_add(low_buf);
+        let high = high.and_then(|h| h.checked_add(high_buf));
+        (low, high)
+    }
+}
+
+impl<I: crate::iter::FusedIterator<Item = u16>> crate::iter::FusedIterator for DecodeUtf16<I> {}
+
 impl char {
     pub const MAX: char = '\u{10ffff}';
 
@@ -468,5 +596,11 @@ impl char {
 impl char {
     pub const fn to_ascii_lowercase(&self) -> char {
         if *self >= 'A' && *self <= 'Z' { ((*self as u8) + 32) as char } else { *self }
+    }
+
+    /// Creates an iterator over the UTF-16 encoded code points in `iter`, returning
+    /// unpaired surrogates as `Err`s.
+    pub fn decode_utf16<I: crate::iter::IntoIterator<Item = u16>>(iter: I) -> DecodeUtf16<I::IntoIter> {
+        decode_utf16(iter)
     }
 }

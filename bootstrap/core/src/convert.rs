@@ -21,6 +21,11 @@ where
     fn into(self) -> U { U::from(self) }
 }
 
+#[inline]
+pub const fn identity<T>(x: T) -> T {
+    x
+}
+
 pub trait AsRef<T: ?Sized>: crate::marker::PointeeSized {
     fn as_ref(&self) -> &T;
 }
@@ -88,6 +93,7 @@ impl crate::fmt::Display for TryFromIntError {
         f.write_str("out of range integral type conversion attempted")
     }
 }
+impl crate::error::Error for TryFromIntError {}
 
 macro_rules! impl_from_int {
     ($($small:ty => $large:ty),* $(,)?) => { $(

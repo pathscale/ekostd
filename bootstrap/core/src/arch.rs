@@ -40,10 +40,12 @@ pub mod aarch64 {
         uint8x8_t: [u8; 8], align 8;
         int8x8_t: [i8; 8], align 8;
         int16x4_t: [i16; 4], align 8;
+        uint16x4_t: [u16; 4], align 8;
         int32x2_t: [i32; 2], align 8;
         uint32x2_t: [u32; 2], align 8;
         float32x2_t: [f32; 2], align 8;
         uint64x1_t: [u64; 1], align 8;
+        float64x1_t: [f64; 1], align 8;
         uint8x16_t: [u8; 16], align 16;
         uint16x8_t: [u16; 8], align 16;
         int16x8_t: [i16; 8], align 16;
@@ -52,6 +54,7 @@ pub mod aarch64 {
         float32x4_t: [f32; 4], align 16;
         int64x2_t: [i64; 2], align 16;
         uint64x2_t: [u64; 2], align 16;
+        float64x2_t: [f64; 2], align 16;
     }
 
     macro_rules! vector_pair {
@@ -70,7 +73,53 @@ pub mod aarch64 {
     vector_pair! {
         float32x2x2_t: float32x2_t;
         float32x4x2_t: float32x4_t;
+        float64x2x2_t: float64x2_t;
         int32x2x2_t: int32x2_t;
+    }
+
+    macro_rules! vector_triple {
+        ($($name:ident: $elem:ty;)*) => {$(
+            #[repr(C)]
+            pub struct $name(pub $elem, pub $elem, pub $elem);
+            impl Copy for $name {}
+            impl Clone for $name { fn clone(&self) -> Self { *self } }
+            impl crate::fmt::Debug for $name {
+                fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+                    f.debug_tuple(stringify!($name))
+                        .field(&self.0)
+                        .field(&self.1)
+                        .field(&self.2)
+                        .finish()
+                }
+            }
+        )*};
+    }
+    vector_triple! {
+        float32x4x3_t: float32x4_t;
+        float64x2x3_t: float64x2_t;
+    }
+
+    macro_rules! vector_quad {
+        ($($name:ident: $elem:ty;)*) => {$(
+            #[repr(C)]
+            pub struct $name(pub $elem, pub $elem, pub $elem, pub $elem);
+            impl Copy for $name {}
+            impl Clone for $name { fn clone(&self) -> Self { *self } }
+            impl crate::fmt::Debug for $name {
+                fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+                    f.debug_tuple(stringify!($name))
+                        .field(&self.0)
+                        .field(&self.1)
+                        .field(&self.2)
+                        .field(&self.3)
+                        .finish()
+                }
+            }
+        )*};
+    }
+    vector_quad! {
+        float32x4x4_t: float32x4_t;
+        float64x2x4_t: float64x2_t;
     }
 
     /// Lane-wise unary and binary operations: one loop each.
@@ -246,6 +295,7 @@ pub mod aarch64 {
         })
     }
     /// `N` is the lane of `a` the result starts at, 0 to 15, as the instruction's immediate.
+    #[rustc_legacy_const_generics(2)]
     pub unsafe fn vextq_u8<const N: i32>(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| {
             let k = (N as usize) + i;
@@ -724,5 +774,131 @@ pub mod aarch64 {
                 (((a.0[i] as i64) * (b as i64)) >> 31) as i32
             }
         })
+    }
+
+    pub fn vcltq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] < b.0[i] { 0xff } else { 0 })
+    }
+    pub fn vcgtq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] > b.0[i] { 0xff } else { 0 })
+    }
+    pub fn vminvq_u8(a: uint8x16_t) -> u8 {
+        let mut min = a.0[0];
+        let mut i = 1;
+        while i < 16 {
+            if a.0[i] < min {
+                min = a.0[i];
+            }
+            i += 1;
+        }
+        min
+    }
+    pub fn vbslq_u8(a: uint8x16_t, b: uint8x16_t, c: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| (b.0[i] & a.0[i]) | (c.0[i] & !a.0[i]))
+    }
+    pub fn vcombine_u8(low: uint8x8_t, high: uint8x8_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if i < 8 { low.0[i] } else { high.0[i - 8] })
+    }
+    pub fn vcreate_u8(a: u64) -> uint8x8_t {
+        uint8x8_t(a.to_le_bytes())
+    }
+    pub fn vpaddlq_u8(a: uint8x16_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| (a.0[2 * i] as u16) + (a.0[2 * i + 1] as u16))
+    }
+    pub fn vpaddlq_u16(a: uint16x8_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| (a.0[2 * i] as u32) + (a.0[2 * i + 1] as u32))
+    }
+    pub fn vpaddlq_u32(a: uint32x4_t) -> uint64x2_t {
+        uint64x2_t([
+            (a.0[0] as u64) + (a.0[1] as u64),
+            (a.0[2] as u64) + (a.0[3] as u64),
+        ])
+    }
+
+    pub unsafe fn vld1q_f32_x2(ptr: *const f32) -> float32x4x2_t {
+        unsafe { float32x4x2_t(vld1q_f32(ptr), vld1q_f32(ptr.add(4))) }
+    }
+
+    pub unsafe fn vld1q_f32_x3(ptr: *const f32) -> float32x4x3_t {
+        unsafe { float32x4x3_t(vld1q_f32(ptr), vld1q_f32(ptr.add(4)), vld1q_f32(ptr.add(8))) }
+    }
+
+    pub unsafe fn vld1q_f32_x4(ptr: *const f32) -> float32x4x4_t {
+        unsafe {
+            float32x4x4_t(
+                vld1q_f32(ptr),
+                vld1q_f32(ptr.add(4)),
+                vld1q_f32(ptr.add(8)),
+                vld1q_f32(ptr.add(12)),
+            )
+        }
+    }
+
+    pub fn vfmaq_laneq_f32<const LANE: i32>(
+        a: float32x4_t,
+        b: float32x4_t,
+        v: float32x4_t,
+    ) -> float32x4_t {
+        let s = v.0[LANE as usize];
+        lanes_f32!(4, float32x4_t, |i| a.0[i] + b.0[i] * s)
+    }
+
+    pub fn vdupq_n_f64(value: f64) -> float64x2_t {
+        float64x2_t([value, value])
+    }
+
+    pub unsafe fn vld1q_f64(ptr: *const f64) -> float64x2_t {
+        unsafe { float64x2_t([*ptr, *ptr.add(1)]) }
+    }
+
+    pub unsafe fn vld1q_f64_x2(ptr: *const f64) -> float64x2x2_t {
+        unsafe { float64x2x2_t(vld1q_f64(ptr), vld1q_f64(ptr.add(2))) }
+    }
+
+    pub unsafe fn vld1q_f64_x3(ptr: *const f64) -> float64x2x3_t {
+        unsafe { float64x2x3_t(vld1q_f64(ptr), vld1q_f64(ptr.add(2)), vld1q_f64(ptr.add(4))) }
+    }
+
+    pub unsafe fn vld1q_f64_x4(ptr: *const f64) -> float64x2x4_t {
+        unsafe {
+            float64x2x4_t(
+                vld1q_f64(ptr),
+                vld1q_f64(ptr.add(2)),
+                vld1q_f64(ptr.add(4)),
+                vld1q_f64(ptr.add(6)),
+            )
+        }
+    }
+
+    pub unsafe fn vst1q_f64(ptr: *mut f64, value: float64x2_t) {
+        unsafe {
+            *ptr = value.0[0];
+            *ptr.add(1) = value.0[1];
+        }
+    }
+
+    pub fn vaddq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        float64x2_t([a.0[0] + b.0[0], a.0[1] + b.0[1]])
+    }
+
+    pub fn vsubq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        float64x2_t([a.0[0] - b.0[0], a.0[1] - b.0[1]])
+    }
+
+    pub fn vmulq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        float64x2_t([a.0[0] * b.0[0], a.0[1] * b.0[1]])
+    }
+
+    pub fn vfmaq_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
+        float64x2_t([a.0[0] + b.0[0] * c.0[0], a.0[1] + b.0[1] * c.0[1]])
+    }
+
+    pub fn vfmaq_laneq_f64<const LANE: i32>(
+        a: float64x2_t,
+        b: float64x2_t,
+        v: float64x2_t,
+    ) -> float64x2_t {
+        let s = v.0[LANE as usize];
+        float64x2_t([a.0[0] + b.0[0] * s, a.0[1] + b.0[1] * s])
     }
 }

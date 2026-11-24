@@ -1,5 +1,5 @@
 use crate::clone::Clone;
-use crate::cmp::{Eq, PartialEq};
+use crate::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
 use crate::default::Default;
 use crate::fmt;
 use crate::hash::{Hash, Hasher};
@@ -21,6 +21,16 @@ impl PartialEq for Ipv4Addr {
     }
 }
 impl Eq for Ipv4Addr {}
+impl PartialOrd for Ipv4Addr {
+    fn partial_cmp(&self, other: &Self) -> crate::option::Option<Ordering> {
+        crate::option::Option::Some(self.cmp(other))
+    }
+}
+impl Ord for Ipv4Addr {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.octets.cmp(&other.octets)
+    }
+}
 impl Default for Ipv4Addr {
     fn default() -> Self {
         Self::UNSPECIFIED
@@ -80,11 +90,75 @@ impl Ipv4Addr {
             octets: bits.to_be_bytes(),
         }
     }
+
+    pub const fn is_unspecified(&self) -> bool {
+        self.to_bits() == 0
+    }
+
+    pub const fn is_loopback(&self) -> bool {
+        self.octets[0] == 127
+    }
+
+    pub const fn is_private(&self) -> bool {
+        match self.octets {
+            [10, ..] => true,
+            [172, b, ..] if b >= 16 && b <= 31 => true,
+            [192, 168, ..] => true,
+            _ => false,
+        }
+    }
+
+    pub const fn is_link_local(&self) -> bool {
+        matches!(self.octets, [169, 254, ..])
+    }
+
+    pub const fn is_multicast(&self) -> bool {
+        self.octets[0] >= 224 && self.octets[0] <= 239
+    }
+
+    pub const fn is_broadcast(&self) -> bool {
+        self.to_bits() == u32::MAX
+    }
+
+    pub const fn is_documentation(&self) -> bool {
+        matches!(
+            self.octets,
+            [192, 0, 2, _] | [198, 51, 100, _] | [203, 0, 113, _]
+        )
+    }
+
+    pub const fn to_ipv6_compatible(&self) -> Ipv6Addr {
+        let [a, b, c, d] = self.octets;
+        Ipv6Addr::from_octets([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, a, b, c, d])
+    }
+
+    pub const fn to_ipv6_mapped(&self) -> Ipv6Addr {
+        let [a, b, c, d] = self.octets;
+        Ipv6Addr::from_octets([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, a, b, c, d])
+    }
 }
 
 impl crate::convert::From<[u8; 4]> for Ipv4Addr {
     fn from(octets: [u8; 4]) -> Self {
         Self { octets }
+    }
+}
+
+impl crate::convert::From<Ipv4Addr> for [u8; 4] {
+    fn from(ip: Ipv4Addr) -> Self {
+        ip.octets
+    }
+}
+
+impl crate::convert::From<u32> for Ipv4Addr {
+    fn from(bits: u32) -> Self {
+        Self::from_bits(bits)
+    }
+}
+
+impl crate::convert::From<Ipv4Addr> for u32 {
+    fn from(ip: Ipv4Addr) -> Self {
+        ip.to_bits()
     }
 }
 
@@ -104,6 +178,16 @@ impl PartialEq for Ipv6Addr {
     }
 }
 impl Eq for Ipv6Addr {}
+impl PartialOrd for Ipv6Addr {
+    fn partial_cmp(&self, other: &Self) -> crate::option::Option<Ordering> {
+        crate::option::Option::Some(self.cmp(other))
+    }
+}
+impl Ord for Ipv6Addr {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.octets.cmp(&other.octets)
+    }
+}
 impl Default for Ipv6Addr {
     fn default() -> Self {
         Self::UNSPECIFIED
@@ -182,11 +266,92 @@ impl Ipv6Addr {
             u16::from_be_bytes([self.octets[14], self.octets[15]]),
         ]
     }
+
+    pub const fn to_bits(self) -> u128 {
+        u128::from_be_bytes(self.octets)
+    }
+
+    pub const fn from_bits(bits: u128) -> Self {
+        Self {
+            octets: bits.to_be_bytes(),
+        }
+    }
+
+    pub const fn is_unspecified(&self) -> bool {
+        self.to_bits() == 0
+    }
+
+    pub const fn is_loopback(&self) -> bool {
+        self.to_bits() == 1
+    }
+
+    pub const fn is_multicast(&self) -> bool {
+        self.octets[0] == 0xff
+    }
+
+    pub const fn is_unicast_link_local(&self) -> bool {
+        (self.segments()[0] & 0xffc0) == 0xfe80
+    }
+
+    pub const fn is_unique_local(&self) -> bool {
+        (self.segments()[0] & 0xfe00) == 0xfc00
+    }
+
+    pub const fn to_ipv4_mapped(&self) -> crate::option::Option<Ipv4Addr> {
+        match self.octets {
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, a, b, c, d] => {
+                crate::option::Option::Some(Ipv4Addr::new(a, b, c, d))
+            }
+            _ => crate::option::Option::None,
+        }
+    }
+
+    pub const fn to_ipv4(&self) -> crate::option::Option<Ipv4Addr> {
+        match self.octets {
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, a, b, c, d]
+            | [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, a, b, c, d] => {
+                crate::option::Option::Some(Ipv4Addr::new(a, b, c, d))
+            }
+            _ => crate::option::Option::None,
+        }
+    }
 }
 
 impl crate::convert::From<[u8; 16]> for Ipv6Addr {
     fn from(octets: [u8; 16]) -> Self {
         Self { octets }
+    }
+}
+
+impl crate::convert::From<Ipv6Addr> for [u8; 16] {
+    fn from(ip: Ipv6Addr) -> Self {
+        ip.octets
+    }
+}
+
+impl crate::convert::From<[u16; 8]> for Ipv6Addr {
+    fn from(segs: [u16; 8]) -> Self {
+        Self::new(
+            segs[0], segs[1], segs[2], segs[3], segs[4], segs[5], segs[6], segs[7],
+        )
+    }
+}
+
+impl crate::convert::From<Ipv6Addr> for [u16; 8] {
+    fn from(ip: Ipv6Addr) -> Self {
+        ip.segments()
+    }
+}
+
+impl crate::convert::From<u128> for Ipv6Addr {
+    fn from(bits: u128) -> Self {
+        Self::from_bits(bits)
+    }
+}
+
+impl crate::convert::From<Ipv6Addr> for u128 {
+    fn from(ip: Ipv6Addr) -> Self {
+        ip.to_bits()
     }
 }
 
@@ -211,6 +376,72 @@ impl PartialEq for IpAddr {
     }
 }
 impl Eq for IpAddr {}
+impl PartialOrd for IpAddr {
+    fn partial_cmp(&self, other: &Self) -> crate::option::Option<Ordering> {
+        crate::option::Option::Some(self.cmp(other))
+    }
+}
+impl Ord for IpAddr {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (*self, *other) {
+            (IpAddr::V4(a), IpAddr::V4(b)) => a.cmp(&b),
+            (IpAddr::V6(a), IpAddr::V6(b)) => a.cmp(&b),
+            (IpAddr::V4(_), IpAddr::V6(_)) => Ordering::Less,
+            (IpAddr::V6(_), IpAddr::V4(_)) => Ordering::Greater,
+        }
+    }
+}
+impl IpAddr {
+    pub const fn is_unspecified(&self) -> bool {
+        match self {
+            IpAddr::V4(a) => a.is_unspecified(),
+            IpAddr::V6(a) => a.is_unspecified(),
+        }
+    }
+    pub const fn is_loopback(&self) -> bool {
+        match self {
+            IpAddr::V4(a) => a.is_loopback(),
+            IpAddr::V6(a) => a.is_loopback(),
+        }
+    }
+    pub const fn is_multicast(&self) -> bool {
+        match self {
+            IpAddr::V4(a) => a.is_multicast(),
+            IpAddr::V6(a) => a.is_multicast(),
+        }
+    }
+    pub const fn is_ipv4(&self) -> bool {
+        matches!(*self, IpAddr::V4(_))
+    }
+    pub const fn is_ipv6(&self) -> bool {
+        matches!(*self, IpAddr::V6(_))
+    }
+}
+impl crate::convert::From<Ipv4Addr> for IpAddr {
+    fn from(ip: Ipv4Addr) -> Self {
+        IpAddr::V4(ip)
+    }
+}
+impl crate::convert::From<Ipv6Addr> for IpAddr {
+    fn from(ip: Ipv6Addr) -> Self {
+        IpAddr::V6(ip)
+    }
+}
+impl crate::convert::From<[u8; 4]> for IpAddr {
+    fn from(octets: [u8; 4]) -> Self {
+        IpAddr::V4(Ipv4Addr::from(octets))
+    }
+}
+impl crate::convert::From<[u8; 16]> for IpAddr {
+    fn from(octets: [u8; 16]) -> Self {
+        IpAddr::V6(Ipv6Addr::from(octets))
+    }
+}
+impl crate::convert::From<[u16; 8]> for IpAddr {
+    fn from(segs: [u16; 8]) -> Self {
+        IpAddr::V6(Ipv6Addr::from(segs))
+    }
+}
 impl Hash for IpAddr {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self {
@@ -256,6 +487,16 @@ impl PartialEq for SocketAddrV4 {
     }
 }
 impl Eq for SocketAddrV4 {}
+impl PartialOrd for SocketAddrV4 {
+    fn partial_cmp(&self, other: &Self) -> crate::option::Option<Ordering> {
+        crate::option::Option::Some(self.cmp(other))
+    }
+}
+impl Ord for SocketAddrV4 {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.ip.cmp(&other.ip).then_with(|| self.port.cmp(&other.port))
+    }
+}
 impl Hash for SocketAddrV4 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.ip.hash(state);
@@ -313,6 +554,20 @@ impl PartialEq for SocketAddrV6 {
     }
 }
 impl Eq for SocketAddrV6 {}
+impl PartialOrd for SocketAddrV6 {
+    fn partial_cmp(&self, other: &Self) -> crate::option::Option<Ordering> {
+        crate::option::Option::Some(self.cmp(other))
+    }
+}
+impl Ord for SocketAddrV6 {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.ip
+            .cmp(&other.ip)
+            .then_with(|| self.port.cmp(&other.port))
+            .then_with(|| self.flowinfo.cmp(&other.flowinfo))
+            .then_with(|| self.scope_id.cmp(&other.scope_id))
+    }
+}
 impl Hash for SocketAddrV6 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.ip.hash(state);
@@ -388,6 +643,21 @@ impl PartialEq for SocketAddr {
     }
 }
 impl Eq for SocketAddr {}
+impl PartialOrd for SocketAddr {
+    fn partial_cmp(&self, other: &Self) -> crate::option::Option<Ordering> {
+        crate::option::Option::Some(self.cmp(other))
+    }
+}
+impl Ord for SocketAddr {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (*self, *other) {
+            (SocketAddr::V4(a), SocketAddr::V4(b)) => a.cmp(&b),
+            (SocketAddr::V6(a), SocketAddr::V6(b)) => a.cmp(&b),
+            (SocketAddr::V4(_), SocketAddr::V6(_)) => Ordering::Less,
+            (SocketAddr::V6(_), SocketAddr::V4(_)) => Ordering::Greater,
+        }
+    }
+}
 impl Hash for SocketAddr {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self {
@@ -444,5 +714,276 @@ impl SocketAddr {
 
     pub const fn is_ipv6(&self) -> bool {
         matches!(*self, SocketAddr::V6(_))
+    }
+
+    pub fn set_ip(&mut self, new_ip: IpAddr) {
+        match (self, new_ip) {
+            (SocketAddr::V4(a), IpAddr::V4(ip)) => a.set_ip(ip),
+            (SocketAddr::V6(a), IpAddr::V6(ip)) => a.set_ip(ip),
+            (slot, ip) => *slot = SocketAddr::new(ip, slot.port()),
+        }
+    }
+
+    pub fn set_port(&mut self, new_port: u16) {
+        match self {
+            SocketAddr::V4(a) => a.set_port(new_port),
+            SocketAddr::V6(a) => a.set_port(new_port),
+        }
+    }
+}
+
+impl crate::convert::From<SocketAddrV4> for SocketAddr {
+    fn from(sock: SocketAddrV4) -> Self {
+        SocketAddr::V4(sock)
+    }
+}
+
+impl crate::convert::From<SocketAddrV6> for SocketAddr {
+    fn from(sock: SocketAddrV6) -> Self {
+        SocketAddr::V6(sock)
+    }
+}
+
+impl<I: crate::convert::Into<IpAddr>> crate::convert::From<(I, u16)> for SocketAddr {
+    fn from((ip, port): (I, u16)) -> Self {
+        SocketAddr::new(ip.into(), port)
+    }
+}
+
+pub struct AddrParseError(());
+
+impl Copy for AddrParseError {}
+impl Clone for AddrParseError {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl PartialEq for AddrParseError {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+impl Eq for AddrParseError {}
+impl fmt::Debug for AddrParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AddrParseError")
+    }
+}
+impl fmt::Display for AddrParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("invalid IP address syntax")
+    }
+}
+
+fn parse_ipv4_bytes(bytes: &[u8]) -> crate::result::Result<Ipv4Addr, AddrParseError> {
+    let mut octets = [0u8; 4];
+    let mut part = 0usize;
+    let mut i = 0usize;
+    while part < 4 {
+        if i >= bytes.len() {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        let start = i;
+        let mut val: u16 = 0;
+        while i < bytes.len() && bytes[i] != b'.' {
+            let b = bytes[i];
+            if !b.is_ascii_digit() {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            if i > start && bytes[start] == b'0' {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            val = val * 10 + (b - b'0') as u16;
+            if val > 255 {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            i += 1;
+        }
+        if i == start {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        octets[part] = val as u8;
+        part += 1;
+        if part < 4 {
+            if i >= bytes.len() || bytes[i] != b'.' {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            i += 1;
+        }
+    }
+    if i != bytes.len() {
+        return crate::result::Result::Err(AddrParseError(()));
+    }
+    crate::result::Result::Ok(Ipv4Addr { octets })
+}
+
+fn parse_ipv6_bytes(bytes: &[u8]) -> crate::result::Result<Ipv6Addr, AddrParseError> {
+    if bytes.len() < 2 {
+        return crate::result::Result::Err(AddrParseError(()));
+    }
+    let mut head = [0u16; 8];
+    let mut head_len = 0usize;
+    let mut tail = [0u16; 8];
+    let mut tail_len = 0usize;
+    let mut seen_ellipsis = false;
+    let mut i = 0usize;
+
+    if bytes[0] == b':' {
+        if bytes[1] != b':' {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        seen_ellipsis = true;
+        i = 2;
+        if i == bytes.len() {
+            return crate::result::Result::Ok(Ipv6Addr::UNSPECIFIED);
+        }
+    }
+
+    while i < bytes.len() {
+        let group_start = i;
+        let mut has_dot = false;
+        let mut scan = i;
+        while scan < bytes.len() && bytes[scan] != b':' {
+            if bytes[scan] == b'.' {
+                has_dot = true;
+            }
+            scan += 1;
+        }
+        if has_dot {
+            let v4 = parse_ipv4_bytes(&bytes[group_start..])?;
+            let o = v4.octets();
+            let hi = ((o[0] as u16) << 8) | (o[1] as u16);
+            let lo = ((o[2] as u16) << 8) | (o[3] as u16);
+            if seen_ellipsis {
+                if head_len + tail_len + 2 > 7 {
+                    return crate::result::Result::Err(AddrParseError(()));
+                }
+                tail[tail_len] = hi;
+                tail[tail_len + 1] = lo;
+                tail_len += 2;
+            } else {
+                if head_len + 2 != 8 {
+                    return crate::result::Result::Err(AddrParseError(()));
+                }
+                head[head_len] = hi;
+                head[head_len + 1] = lo;
+                head_len += 2;
+            }
+            i = bytes.len();
+            break;
+        }
+
+        let group_len = scan - group_start;
+        if group_len == 0 || group_len > 4 {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        let mut val: u16 = 0;
+        let mut j = group_start;
+        while j < scan {
+            let b = bytes[j];
+            let digit = match b {
+                b'0'..=b'9' => (b - b'0') as u16,
+                b'a'..=b'f' => (b - b'a' + 10) as u16,
+                b'A'..=b'F' => (b - b'A' + 10) as u16,
+                _ => return crate::result::Result::Err(AddrParseError(())),
+            };
+            val = (val << 4) | digit;
+            j += 1;
+        }
+        if seen_ellipsis {
+            if head_len + tail_len >= 7 {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            tail[tail_len] = val;
+            tail_len += 1;
+        } else {
+            if head_len >= 8 {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            head[head_len] = val;
+            head_len += 1;
+        }
+
+        i = scan;
+        if i == bytes.len() {
+            break;
+        }
+        // bytes[i] == b':'
+        i += 1;
+        if i == bytes.len() {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        if bytes[i] == b':' {
+            if seen_ellipsis {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            seen_ellipsis = true;
+            i += 1;
+            if i == bytes.len() {
+                break;
+            }
+        }
+    }
+
+    let mut segs = [0u16; 8];
+    if seen_ellipsis {
+        if head_len + tail_len >= 8 {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        let mut k = 0usize;
+        while k < head_len {
+            segs[k] = head[k];
+            k += 1;
+        }
+        let tail_start = 8 - tail_len;
+        let mut t = 0usize;
+        while t < tail_len {
+            segs[tail_start + t] = tail[t];
+            t += 1;
+        }
+    } else {
+        if head_len != 8 {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        segs = head;
+    }
+
+    let mut octets = [0u8; 16];
+    let mut s = 0usize;
+    while s < 8 {
+        octets[2 * s] = (segs[s] >> 8) as u8;
+        octets[2 * s + 1] = (segs[s] & 0xff) as u8;
+        s += 1;
+    }
+    crate::result::Result::Ok(Ipv6Addr { octets })
+}
+
+impl crate::str::FromStr for Ipv4Addr {
+    type Err = AddrParseError;
+
+    fn from_str(s: &str) -> crate::result::Result<Self, Self::Err> {
+        parse_ipv4_bytes(s.as_bytes())
+    }
+}
+
+impl crate::str::FromStr for Ipv6Addr {
+    type Err = AddrParseError;
+
+    fn from_str(s: &str) -> crate::result::Result<Self, Self::Err> {
+        parse_ipv6_bytes(s.as_bytes())
+    }
+}
+
+impl crate::str::FromStr for IpAddr {
+    type Err = AddrParseError;
+
+    fn from_str(s: &str) -> crate::result::Result<Self, Self::Err> {
+        if let crate::result::Result::Ok(v4) = parse_ipv4_bytes(s.as_bytes()) {
+            crate::result::Result::Ok(IpAddr::V4(v4))
+        } else if let crate::result::Result::Ok(v6) = parse_ipv6_bytes(s.as_bytes()) {
+            crate::result::Result::Ok(IpAddr::V6(v6))
+        } else {
+            crate::result::Result::Err(AddrParseError(()))
+        }
     }
 }

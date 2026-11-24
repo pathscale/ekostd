@@ -252,6 +252,13 @@ impl str {
     }
 
     pub fn get<I: SliceIndex<str>>(&self, i: I) -> Option<&I::Output> { i.get(self) }
+    pub fn get_mut<I: SliceIndex<str>>(&mut self, i: I) -> Option<&mut I::Output> { i.get_mut(self) }
+    pub unsafe fn get_unchecked<I: SliceIndex<str>>(&self, i: I) -> &I::Output {
+        unsafe { &*i.get_unchecked(self) }
+    }
+    pub unsafe fn get_unchecked_mut<I: SliceIndex<str>>(&mut self, i: I) -> &mut I::Output {
+        unsafe { &mut *i.get_unchecked_mut(self) }
+    }
 
     pub fn matches<P: Pattern>(&self, pat: P) -> Matches<'_, P> { Matches { inner: self.match_indices(pat) } }
 
@@ -317,6 +324,11 @@ impl str {
     /// The pieces between runs of whitespace, with no empty pieces.
     pub fn split_whitespace(&self) -> SplitWhitespace<'_> {
         SplitWhitespace { rest: self }
+    }
+
+    /// The pieces between runs of ASCII whitespace, with no empty pieces.
+    pub fn split_ascii_whitespace(&self) -> SplitAsciiWhitespace<'_> {
+        SplitAsciiWhitespace { rest: self }
     }
 
     /// What is left after removing every match from both ends.
@@ -1272,6 +1284,60 @@ impl<'a> crate::iter::Iterator for SplitWhitespace<'a> {
         Some(&rest[..end])
     }
 }
+
+pub struct SplitAsciiWhitespace<'a> {
+    rest: &'a str,
+}
+impl<'a> SplitAsciiWhitespace<'a> {
+    #[inline]
+    pub fn as_str(&self) -> &'a str {
+        self.rest
+    }
+}
+impl<'a> Clone for SplitAsciiWhitespace<'a> {
+    fn clone(&self) -> Self { SplitAsciiWhitespace { rest: self.rest } }
+}
+impl<'a> crate::fmt::Debug for SplitAsciiWhitespace<'a> {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.debug_list().entries(self.clone()).finish()
+    }
+}
+impl<'a> crate::iter::Iterator for SplitAsciiWhitespace<'a> {
+    type Item = &'a str;
+    fn next(&mut self) -> Option<&'a str> {
+        let rest = self.rest.trim_ascii_start();
+        if rest.is_empty() {
+            self.rest = "";
+            return None;
+        }
+        let bytes = rest.as_bytes();
+        let mut end = 0;
+        while end < bytes.len() && !bytes[end].is_ascii_whitespace() {
+            end += 1;
+        }
+        // SAFETY: end is at an ASCII byte or end of string, both valid UTF-8 boundaries.
+        self.rest = unsafe { from_utf8_unchecked(&bytes[end..]) };
+        Some(unsafe { from_utf8_unchecked(&bytes[..end]) })
+    }
+}
+impl<'a> crate::iter::DoubleEndedIterator for SplitAsciiWhitespace<'a> {
+    fn next_back(&mut self) -> Option<&'a str> {
+        let rest = self.rest.trim_ascii_end();
+        if rest.is_empty() {
+            self.rest = "";
+            return None;
+        }
+        let bytes = rest.as_bytes();
+        let mut start = bytes.len();
+        while start > 0 && !bytes[start - 1].is_ascii_whitespace() {
+            start -= 1;
+        }
+        // SAFETY: start is 0 or immediately after an ASCII byte, both valid UTF-8 boundaries.
+        self.rest = unsafe { from_utf8_unchecked(&bytes[..start]) };
+        Some(unsafe { from_utf8_unchecked(&bytes[start..]) })
+    }
+}
+impl crate::iter::FusedIterator for SplitAsciiWhitespace<'_> {}
 
 pub struct MatchIndices<'a, P> {
     haystack: &'a str,

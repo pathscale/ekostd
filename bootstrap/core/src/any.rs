@@ -3,14 +3,27 @@ use crate::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
 use crate::marker::Copy;
 use crate::option::Option::{self, Some};
 
+const TYPE_ID_WORDS: usize = 16 / crate::mem::size_of::<*const ()>();
+
 #[lang = "type_id"]
 // As in Rust: an array of pointers, because the compiler's const evaluator writes the `type_id` intrinsic result with provenance in the first
 // element. At runtime the pointers hold the bits of a 128-bit hash of the type.
-pub struct TypeId { data: [*const (); 16 / crate::mem::size_of::<*const ()>()] }
+pub struct TypeId { data: [*const (); TYPE_ID_WORDS] }
 unsafe impl crate::marker::Send for TypeId {}
 unsafe impl crate::marker::Sync for TypeId {}
 impl TypeId {
-    fn as_u128(&self) -> u128 { unsafe { crate::mem::transmute::<TypeId, u128>(*self) } }
+    fn as_u128(&self) -> u128 {
+        // Assemble the 128-bit id from pointer-sized integer words rather than
+        // transmuting an aggregate struct directly to `u128`.
+        let mut out = 0u128;
+        let bits = (crate::mem::size_of::<*const ()>() * 8) as u32;
+        let mut i = 0usize;
+        while i < TYPE_ID_WORDS {
+            out = out | ((self.data[i] as usize as u128) << (i as u32 * bits));
+            i = i + 1;
+        }
+        out
+    }
 }
 impl TypeId {
     pub const fn of<T: ?Sized + 'static>() -> TypeId {
@@ -19,13 +32,45 @@ impl TypeId {
 }
 impl Copy for TypeId {}
 impl Clone for TypeId { fn clone(&self) -> Self { *self } }
-impl PartialEq for TypeId { fn eq(&self, other: &Self) -> bool { self.as_u128() == other.as_u128() } }
+impl PartialEq for TypeId {
+    fn eq(&self, other: &Self) -> bool {
+        let mut i = 0usize;
+        while i < TYPE_ID_WORDS {
+            if (self.data[i] as usize) != (other.data[i] as usize) {
+                return false;
+            }
+            i = i + 1;
+        }
+        true
+    }
+}
 impl Eq for TypeId {}
 impl PartialOrd for TypeId { fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) } }
-impl Ord for TypeId { fn cmp(&self, other: &Self) -> Ordering { self.as_u128().cmp(&other.as_u128()) } }
+impl Ord for TypeId {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let mut i = TYPE_ID_WORDS;
+        while i > 0 {
+            i = i - 1;
+            let a = self.data[i] as usize;
+            let b = other.data[i] as usize;
+            if a < b {
+                return Ordering::Less;
+            }
+            if a > b {
+                return Ordering::Greater;
+            }
+        }
+        Ordering::Equal
+    }
+}
 impl crate::hash::Hash for TypeId {
     fn hash<H: crate::hash::Hasher>(&self, state: &mut H) {
-        (self.as_u128() as u64).hash(state);
+        let low = if crate::mem::size_of::<*const ()>() >= 8 {
+            self.data[0] as usize as u64
+        } else {
+            (self.data[0] as usize as u64) | ((self.data[1] as usize as u64) << 32)
+        };
+        low.hash(state);
     }
 }
 impl crate::fmt::Debug for TypeId {

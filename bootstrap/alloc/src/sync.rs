@@ -368,6 +368,18 @@ impl<T> From<Vec<T>> for Arc<[T]> {
     }
 }
 
+impl<T, const N: usize> From<[T; N]> for Arc<[T]> {
+    fn from(values: [T; N]) -> Self {
+        let values = core::mem::ManuallyDrop::new(values);
+        let inner_ptr = unsafe { allocate_slice_arc::<T>(N) };
+        let data_ptr = unsafe { (&raw mut (*inner_ptr).value).cast::<T>() };
+        unsafe {
+            ptr::copy_nonoverlapping(values.as_ptr(), data_ptr, N);
+        }
+        Self { ptr: unsafe { NonNull::new_unchecked(inner_ptr) } }
+    }
+}
+
 impl From<&str> for Arc<str> {
     fn from(value: &str) -> Self {
         let bytes: Arc<[u8]> = Arc::from(value.as_bytes());

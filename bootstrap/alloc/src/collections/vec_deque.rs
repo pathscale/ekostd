@@ -4,7 +4,7 @@ use core::alloc::Layout;
 use core::fmt;
 use core::iter::FromIterator;
 use core::mem::{self, ManuallyDrop};
-use core::ops::{Index, IndexMut};
+use core::ops::{Bound, Index, IndexMut, RangeBounds};
 use core::ptr;
 use core::slice;
 
@@ -55,6 +55,22 @@ impl<T> VecDeque<T> {
         self.head = 0;
     }
 
+    fn try_relocate(&mut self, capacity: usize) -> Result<(), TryReserveError> {
+        let mut buf = Vec::new();
+        buf.try_reserve_exact(capacity)?;
+        let (front, back) = self.as_slices();
+        let front_len = front.len();
+        // SAFETY: the new buffer is a separate allocation of at least `len` slots; each element is moved bitwise once
+        // and the old buffer, whose length is 0, only frees its memory when it is replaced.
+        unsafe {
+            ptr::copy_nonoverlapping(front.as_ptr(), buf.as_mut_ptr(), front_len);
+            ptr::copy_nonoverlapping(back.as_ptr(), buf.as_mut_ptr().add(front_len), back.len());
+        }
+        self.buf = buf;
+        self.head = 0;
+        Ok(())
+    }
+
     /// Makes room for at least `additional` more elements, doubling the capacity (at least 4) when it grows.
     pub fn reserve(&mut self, additional: usize) {
         let required = self.len.checked_add(additional).expect("capacity overflow");
@@ -68,13 +84,64 @@ impl<T> VecDeque<T> {
         self.relocate(target);
     }
 
+    /// Reserves the minimum capacity for at least `additional` more elements.
+    pub fn reserve_exact(&mut self, additional: usize) {
+        let required = self.len.checked_add(additional).expect("capacity overflow");
+        if required <= self.capacity() { return; }
+        self.relocate(required);
+    }
+
     pub fn try_reserve(&mut self, additional: usize) -> Result<(), TryReserveError> {
-        match self.len.checked_add(additional) {
-            Some(required) if mem::size_of::<T>() == 0 || Layout::array::<T>(required).is_ok() => {
-                self.reserve(additional);
-                Ok(())
+        let required = self.len.checked_add(additional).ok_or_else(TryReserveError::capacity_overflow)?;
+        let capacity = self.capacity();
+        if required <= capacity {
+            return Ok(());
+        }
+        if mem::size_of::<T>() != 0 && Layout::array::<T>(required).is_err() {
+            return Err(TryReserveError::capacity_overflow());
+        }
+        let doubled = capacity.checked_mul(2).unwrap_or(required);
+        let mut target = required.max(doubled).max(4);
+        if mem::size_of::<T>() != 0 && Layout::array::<T>(target).is_err() {
+            target = required;
+        }
+        self.try_relocate(target)
+    }
+
+    pub fn try_reserve_exact(&mut self, additional: usize) -> Result<(), TryReserveError> {
+        let required = self.len.checked_add(additional).ok_or_else(TryReserveError::capacity_overflow)?;
+        if required <= self.capacity() {
+            return Ok(());
+        }
+        if mem::size_of::<T>() != 0 && Layout::array::<T>(required).is_err() {
+            return Err(TryReserveError::capacity_overflow());
+        }
+        self.try_relocate(required)
+    }
+
+    pub fn append(&mut self, other: &mut Self) {
+        self.reserve(other.len);
+        while let Some(item) = other.pop_front() {
+            self.push_back(item);
+        }
+    }
+
+    pub fn retain_mut<F>(&mut self, mut f: F)
+    where
+        F: FnMut(&mut T) -> bool,
+    {
+        let mut i = 0;
+        while i < self.len {
+            let keep = {
+                let slot = self.slot(i);
+                // SAFETY: `i < self.len`, so `slot` holds an initialized element.
+                f(unsafe { &mut *self.ptr().add(slot) })
+            };
+            if keep {
+                i += 1;
+            } else {
+                self.remove(i);
             }
-            _ => Err(TryReserveError::capacity_overflow()),
         }
     }
 
@@ -273,6 +340,32 @@ impl<T> VecDeque<T> {
         let (front, back) = self.as_mut_slices();
         IterMut { front: front.iter_mut(), back: back.iter_mut() }
     }
+
+    /// Removes the specified range from the deque in bulk, returning all removed elements as an iterator.
+    pub fn drain<R: RangeBounds<usize>>(&mut self, range: R) -> Drain<'_, T> {
+        let len = self.len;
+        let start = match range.start_bound() {
+            Bound::Included(&n) => n,
+            Bound::Excluded(&n) => n.checked_add(1).expect("drain start overflow"),
+            Bound::Unbounded => 0,
+        };
+        let end = match range.end_bound() {
+            Bound::Included(&n) => n.checked_add(1).expect("drain end overflow"),
+            Bound::Excluded(&n) => n,
+            Bound::Unbounded => len,
+        };
+        assert!(start <= end, "drain lower bound must not exceed upper bound");
+        assert!(end <= len, "drain upper bound out of bounds");
+        // Shrink `len` to `start` up front so leaking `Drain` never leaves uninitialized slots live.
+        self.len = start;
+        Drain {
+            deque: self,
+            front: start,
+            back: end,
+            tail_start: end,
+            tail_len: len - end,
+        }
+    }
 }
 
 // SAFETY: the elements are only dropped, never read; the `Vec<T>` field tells the drop checker the deque owns `T`.
@@ -423,3 +516,91 @@ impl<T> DoubleEndedIterator for IntoIter<T> {
     fn next_back(&mut self) -> Option<T> { self.deque.pop_back() }
 }
 impl<T> ExactSizeIterator for IntoIter<T> {}
+
+/// Draining iterator over a range of elements in a `VecDeque`.
+pub struct Drain<'a, T> {
+    deque: &'a mut VecDeque<T>,
+    front: usize,
+    back: usize,
+    tail_start: usize,
+    tail_len: usize,
+}
+impl<T> Iterator for Drain<'_, T> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        if self.front == self.back {
+            return None;
+        }
+        let slot = self.deque.slot(self.front);
+        self.front += 1;
+        // SAFETY: `self.front - 1` lies in the live drained range `[front, back)`.
+        Some(unsafe { self.deque.ptr().add(slot).read() })
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.back - self.front;
+        (remaining, Some(remaining))
+    }
+}
+impl<T> DoubleEndedIterator for Drain<'_, T> {
+    fn next_back(&mut self) -> Option<T> {
+        if self.front == self.back {
+            return None;
+        }
+        self.back -= 1;
+        let slot = self.deque.slot(self.back);
+        // SAFETY: `self.back` lies in the live drained range `[front, back)`.
+        Some(unsafe { self.deque.ptr().add(slot).read() })
+    }
+}
+impl<T> ExactSizeIterator for Drain<'_, T> {}
+impl<T> Drop for Drain<'_, T> {
+    fn drop(&mut self) {
+        while self.front < self.back {
+            let slot = self.deque.slot(self.front);
+            self.front += 1;
+            // SAFETY: `slot` held an unyielded live element in the drained range.
+            unsafe { ptr::drop_in_place(self.deque.ptr().add(slot)) };
+        }
+        let head_len = self.deque.len;
+        let tail_start = self.tail_start;
+        let tail_len = self.tail_len;
+        let drain_len = tail_start - head_len;
+        if drain_len == 0 {
+            self.deque.len = head_len + tail_len;
+            return;
+        }
+        if head_len == 0 {
+            if tail_len == 0 {
+                self.deque.head = 0;
+                self.deque.len = 0;
+            } else {
+                self.deque.head = self.deque.wrap_add(self.deque.head, drain_len);
+                self.deque.len = tail_len;
+            }
+            return;
+        }
+        if tail_len == 0 {
+            return;
+        }
+        let base = self.deque.ptr();
+        if head_len <= tail_len {
+            let mut i = head_len;
+            while i > 0 {
+                i -= 1;
+                let src = self.deque.slot(i);
+                let dst = self.deque.slot(i + drain_len);
+                // SAFETY: `i` holds a live head element and `i + drain_len` is free; moving back-to-front avoids clobbering.
+                unsafe { ptr::copy(base.add(src), base.add(dst), 1) };
+            }
+            self.deque.head = self.deque.wrap_add(self.deque.head, drain_len);
+        } else {
+            for i in 0..tail_len {
+                let src = self.deque.slot(tail_start + i);
+                let dst = self.deque.slot(head_len + i);
+                // SAFETY: `tail_start + i` holds a live tail element and `head_len + i` is free; moving front-to-back avoids clobbering.
+                unsafe { ptr::copy(base.add(src), base.add(dst), 1) };
+            }
+        }
+        self.deque.len = head_len + tail_len;
+    }
+}

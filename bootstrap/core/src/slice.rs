@@ -528,6 +528,32 @@ impl<T> [T] {
     }
 
     #[inline(always)]
+    pub const fn as_ptr_range(&self) -> Range<*const T> {
+        let start = self.as_ptr();
+        // SAFETY: A valid slice spans at most `isize::MAX` bytes, so `start.add(len)`
+        // stays within or one element past the same allocation (and is a no-op for ZSTs).
+        let end = if crate::mem::size_of::<T>() == 0 {
+            start
+        } else {
+            unsafe { start.add(self.len()) }
+        };
+        Range { start, end }
+    }
+
+    #[inline(always)]
+    pub const fn as_mut_ptr_range(&mut self) -> Range<*mut T> {
+        let start = self.as_mut_ptr();
+        // SAFETY: A valid slice spans at most `isize::MAX` bytes, so `start.add(len)`
+        // stays within or one element past the same allocation (and is a no-op for ZSTs).
+        let end = if crate::mem::size_of::<T>() == 0 {
+            start
+        } else {
+            unsafe { start.add(self.len()) }
+        };
+        Range { start, end }
+    }
+
+    #[inline(always)]
     pub fn get<I>(&self, index: I) -> Option<&I::Output>
     where
         I: SliceIndex<Self>,
@@ -882,7 +908,68 @@ impl<T> [T] {
     pub fn chunks_exact_mut(&mut self, size: usize) -> ChunksExactMut<'_, T> {
         if size == 0 { crate::intrinsics::abort(); }
         let whole = self.len() - self.len() % size;
-        ChunksExactMut { rest: self.split_at_mut(whole).0, size }
+        let (rest, rem) = self.split_at_mut(whole);
+        ChunksExactMut { rest, rem, size }
+    }
+
+    /// Splits the slice into a slice of `N`-element arrays, assuming that there is no remainder.
+    pub const unsafe fn as_chunks_unchecked<const N: usize>(&self) -> &[[T; N]] {
+        let new_len = self.len() / N;
+        unsafe { from_raw_parts(self.as_ptr() as *const [T; N], new_len) }
+    }
+
+    /// Splits the slice into a slice of `N`-element arrays, starting at the beginning of the slice,
+    /// and a remainder slice with length strictly less than `N`.
+    pub const fn as_chunks<const N: usize>(&self) -> (&[[T; N]], &[T]) {
+        if N == 0 {
+            crate::intrinsics::abort();
+        }
+        let len_rounded_down = (self.len() / N) * N;
+        let (multiple_of_n, remainder) = unsafe { self.split_at_unchecked(len_rounded_down) };
+        let array_slice = unsafe { multiple_of_n.as_chunks_unchecked() };
+        (array_slice, remainder)
+    }
+
+    /// Splits the slice into a slice of `N`-element arrays, starting at the end of the slice,
+    /// and a remainder slice with length strictly less than `N`.
+    pub const fn as_rchunks<const N: usize>(&self) -> (&[T], &[[T; N]]) {
+        if N == 0 {
+            crate::intrinsics::abort();
+        }
+        let split_at = self.len() % N;
+        let (remainder, multiple_of_n) = unsafe { self.split_at_unchecked(split_at) };
+        let array_slice = unsafe { multiple_of_n.as_chunks_unchecked() };
+        (remainder, array_slice)
+    }
+
+    /// Splits the slice into a slice of `N`-element arrays, assuming that there is no remainder.
+    pub const unsafe fn as_chunks_unchecked_mut<const N: usize>(&mut self) -> &mut [[T; N]] {
+        let new_len = self.len() / N;
+        unsafe { from_raw_parts_mut(self.as_mut_ptr() as *mut [T; N], new_len) }
+    }
+
+    /// Splits the slice into a slice of `N`-element arrays, starting at the beginning of the slice,
+    /// and a remainder slice with length strictly less than `N`.
+    pub const fn as_chunks_mut<const N: usize>(&mut self) -> (&mut [[T; N]], &mut [T]) {
+        if N == 0 {
+            crate::intrinsics::abort();
+        }
+        let len_rounded_down = (self.len() / N) * N;
+        let (multiple_of_n, remainder) = unsafe { self.split_at_mut_unchecked(len_rounded_down) };
+        let array_slice = unsafe { multiple_of_n.as_chunks_unchecked_mut() };
+        (array_slice, remainder)
+    }
+
+    /// Splits the slice into a slice of `N`-element arrays, starting at the end of the slice,
+    /// and a remainder slice with length strictly less than `N`.
+    pub const fn as_rchunks_mut<const N: usize>(&mut self) -> (&mut [T], &mut [[T; N]]) {
+        if N == 0 {
+            crate::intrinsics::abort();
+        }
+        let split_at = self.len() % N;
+        let (remainder, multiple_of_n) = unsafe { self.split_at_mut_unchecked(split_at) };
+        let array_slice = unsafe { multiple_of_n.as_chunks_unchecked_mut() };
+        (remainder, array_slice)
     }
 
     /// Cuts the part `range` names off a slice held by reference and returns it; the reference
@@ -1221,7 +1308,14 @@ impl<T> ExactSizeIterator for ChunksExact<'_, T> {}
 
 pub struct ChunksExactMut<'a, T: 'a> {
     rest: &'a mut [T],
+    rem: &'a mut [T],
     size: usize,
+}
+impl<'a, T> ChunksExactMut<'a, T> {
+    /// Returns the trailing elements that do not fill a piece.
+    pub fn into_remainder(self) -> &'a mut [T] {
+        self.rem
+    }
 }
 impl<'a, T> Iterator for ChunksExactMut<'a, T> {
     type Item = &'a mut [T];

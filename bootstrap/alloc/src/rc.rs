@@ -264,6 +264,18 @@ impl<T> From<crate::vec::Vec<T>> for Rc<[T]> {
     }
 }
 
+impl<T, const N: usize> From<[T; N]> for Rc<[T]> {
+    fn from(values: [T; N]) -> Self {
+        let values = core::mem::ManuallyDrop::new(values);
+        let inner_ptr = unsafe { allocate_slice_rc::<T>(N) };
+        let data_ptr = unsafe { (&raw mut (*inner_ptr).value).cast::<T>() };
+        unsafe {
+            ptr::copy_nonoverlapping(values.as_ptr(), data_ptr, N);
+        }
+        Self { ptr: unsafe { NonNull::new_unchecked(inner_ptr) } }
+    }
+}
+
 impl<T> From<Box<[T]>> for Rc<[T]> {
     fn from(boxed: Box<[T]>) -> Self { Rc::from(Box::into_vec(boxed)) }
 }

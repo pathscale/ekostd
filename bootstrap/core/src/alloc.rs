@@ -11,6 +11,15 @@ impl crate::clone::Clone for Layout {
 }
 
 pub struct LayoutError;
+pub type LayoutErr = LayoutError;
+impl crate::marker::Copy for LayoutError {}
+impl crate::clone::Clone for LayoutError {
+    fn clone(&self) -> Self { *self }
+}
+impl crate::cmp::PartialEq for LayoutError {
+    fn eq(&self, _other: &Self) -> bool { true }
+}
+impl crate::cmp::Eq for LayoutError {}
 impl crate::fmt::Debug for LayoutError {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result { f.write_str("LayoutError") }
 }

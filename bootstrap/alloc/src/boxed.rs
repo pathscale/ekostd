@@ -149,6 +149,25 @@ impl<T: Clone> From<&[T]> for Box<[T]> {
     }
 }
 
+impl<T, const N: usize> From<[T; N]> for Box<[T]> {
+    fn from(values: [T; N]) -> Self {
+        Box::new(values)
+    }
+}
+
+impl<T, const N: usize> core::convert::TryFrom<Box<[T]>> for Box<[T; N]> {
+    type Error = Box<[T]>;
+
+    fn try_from(boxed_slice: Box<[T]>) -> core::result::Result<Self, Self::Error> {
+        if boxed_slice.len() == N {
+            let raw = Box::into_raw(boxed_slice) as *mut [T; N];
+            Ok(unsafe { Box::from_raw(raw) })
+        } else {
+            Err(boxed_slice)
+        }
+    }
+}
+
 const _: usize = mem::size_of::<NonNull<u8>>();
 
 impl<T: ?Sized + core::marker::Unsize<U>, U: ?Sized> core::ops::CoerceUnsized<Unique<U>> for Unique<T> {}

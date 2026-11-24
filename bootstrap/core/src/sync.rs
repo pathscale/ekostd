@@ -93,6 +93,57 @@ impl<T> AtomicPtr<T> {
     pub fn compare_exchange_weak(&self,a:*mut T,b:*mut T,s:Ordering,f:Ordering)->Result<*mut T,*mut T>{cx!(atomic_cxchgweak,self.0.get(),a,b,*mut T,s,f)}
     pub fn fetch_update<F:FnMut(*mut T)->Option<*mut T>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<*mut T,*mut T>{let mut cur=self.load(f);loop{match fun(cur){None=>return Err(cur),Some(n)=>match self.compare_exchange_weak(cur,n,s,f){Ok(v)=>return Ok(v),Err(v)=>cur=v}}}}
     pub fn try_update<F:FnMut(*mut T)->Option<*mut T>>(&self,s:Ordering,f:Ordering,mut fun:F)->Result<*mut T,*mut T>{self.fetch_update(s,f,&mut fun)}
+    pub fn fetch_ptr_add(&self, val: usize, order: Ordering) -> *mut T {
+        self.fetch_byte_add(val.wrapping_mul(crate::mem::size_of::<T>()), order)
+    }
+    pub fn fetch_ptr_sub(&self, val: usize, order: Ordering) -> *mut T {
+        self.fetch_byte_sub(val.wrapping_mul(crate::mem::size_of::<T>()), order)
+    }
+    pub fn fetch_byte_add(&self, val: usize, order: Ordering) -> *mut T {
+        match order {
+            Ordering::Relaxed => unsafe { intrinsics::atomic_xadd::<*mut T, usize, {IOrd::Relaxed}>(self.0.get(), val) },
+            Ordering::Release => unsafe { intrinsics::atomic_xadd::<*mut T, usize, {IOrd::Release}>(self.0.get(), val) },
+            Ordering::Acquire => unsafe { intrinsics::atomic_xadd::<*mut T, usize, {IOrd::Acquire}>(self.0.get(), val) },
+            Ordering::AcqRel => unsafe { intrinsics::atomic_xadd::<*mut T, usize, {IOrd::AcqRel}>(self.0.get(), val) },
+            Ordering::SeqCst => unsafe { intrinsics::atomic_xadd::<*mut T, usize, {IOrd::SeqCst}>(self.0.get(), val) },
+        }
+    }
+    pub fn fetch_byte_sub(&self, val: usize, order: Ordering) -> *mut T {
+        match order {
+            Ordering::Relaxed => unsafe { intrinsics::atomic_xsub::<*mut T, usize, {IOrd::Relaxed}>(self.0.get(), val) },
+            Ordering::Release => unsafe { intrinsics::atomic_xsub::<*mut T, usize, {IOrd::Release}>(self.0.get(), val) },
+            Ordering::Acquire => unsafe { intrinsics::atomic_xsub::<*mut T, usize, {IOrd::Acquire}>(self.0.get(), val) },
+            Ordering::AcqRel => unsafe { intrinsics::atomic_xsub::<*mut T, usize, {IOrd::AcqRel}>(self.0.get(), val) },
+            Ordering::SeqCst => unsafe { intrinsics::atomic_xsub::<*mut T, usize, {IOrd::SeqCst}>(self.0.get(), val) },
+        }
+    }
+    pub fn fetch_and(&self, val: usize, order: Ordering) -> *mut T {
+        match order {
+            Ordering::Relaxed => unsafe { intrinsics::atomic_and::<*mut T, usize, {IOrd::Relaxed}>(self.0.get(), val) },
+            Ordering::Release => unsafe { intrinsics::atomic_and::<*mut T, usize, {IOrd::Release}>(self.0.get(), val) },
+            Ordering::Acquire => unsafe { intrinsics::atomic_and::<*mut T, usize, {IOrd::Acquire}>(self.0.get(), val) },
+            Ordering::AcqRel => unsafe { intrinsics::atomic_and::<*mut T, usize, {IOrd::AcqRel}>(self.0.get(), val) },
+            Ordering::SeqCst => unsafe { intrinsics::atomic_and::<*mut T, usize, {IOrd::SeqCst}>(self.0.get(), val) },
+        }
+    }
+    pub fn fetch_or(&self, val: usize, order: Ordering) -> *mut T {
+        match order {
+            Ordering::Relaxed => unsafe { intrinsics::atomic_or::<*mut T, usize, {IOrd::Relaxed}>(self.0.get(), val) },
+            Ordering::Release => unsafe { intrinsics::atomic_or::<*mut T, usize, {IOrd::Release}>(self.0.get(), val) },
+            Ordering::Acquire => unsafe { intrinsics::atomic_or::<*mut T, usize, {IOrd::Acquire}>(self.0.get(), val) },
+            Ordering::AcqRel => unsafe { intrinsics::atomic_or::<*mut T, usize, {IOrd::AcqRel}>(self.0.get(), val) },
+            Ordering::SeqCst => unsafe { intrinsics::atomic_or::<*mut T, usize, {IOrd::SeqCst}>(self.0.get(), val) },
+        }
+    }
+    pub fn fetch_xor(&self, val: usize, order: Ordering) -> *mut T {
+        match order {
+            Ordering::Relaxed => unsafe { intrinsics::atomic_xor::<*mut T, usize, {IOrd::Relaxed}>(self.0.get(), val) },
+            Ordering::Release => unsafe { intrinsics::atomic_xor::<*mut T, usize, {IOrd::Release}>(self.0.get(), val) },
+            Ordering::Acquire => unsafe { intrinsics::atomic_xor::<*mut T, usize, {IOrd::Acquire}>(self.0.get(), val) },
+            Ordering::AcqRel => unsafe { intrinsics::atomic_xor::<*mut T, usize, {IOrd::AcqRel}>(self.0.get(), val) },
+            Ordering::SeqCst => unsafe { intrinsics::atomic_xor::<*mut T, usize, {IOrd::SeqCst}>(self.0.get(), val) },
+        }
+    }
 }
 
 pub fn fence(o:Ordering){match o{Ordering::Relaxed=>panic!("fence ordering cannot be Relaxed"),Ordering::Release=>unsafe{intrinsics::atomic_fence::<{IOrd::Release}>()},Ordering::Acquire=>unsafe{intrinsics::atomic_fence::<{IOrd::Acquire}>()},Ordering::AcqRel=>unsafe{intrinsics::atomic_fence::<{IOrd::AcqRel}>()},Ordering::SeqCst=>unsafe{intrinsics::atomic_fence::<{IOrd::SeqCst}>()}}}

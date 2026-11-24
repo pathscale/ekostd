@@ -800,17 +800,55 @@ macro_rules! nonzero_unsigned_bounds {
 }
 nonzero_unsigned_bounds!(NonZeroU8, u8; NonZeroU16, u16; NonZeroU32, u32; NonZeroU64, u64; NonZeroU128, u128; NonZeroUsize, usize);
 
+pub use crate::convert::TryFromIntError;
+
 macro_rules! nonzero_signed_bounds {
-    ($($name:ident, $t:ty);*) => {$(
+    ($($name:ident, $t:ty, $u:ty);*) => {$(
         impl $name {
             /// The smallest value.
             pub const MIN: Self = Self(<$t>::MIN);
             /// The largest value.
             pub const MAX: Self = Self(<$t>::MAX);
+            /// Wrapping (modular) negation.
+            #[inline]
+            pub const fn wrapping_neg(self) -> Self { Self(self.0.wrapping_neg()) }
+            /// Checked negation.
+            #[inline]
+            pub const fn checked_neg(self) -> Option<Self> {
+                match self.0.checked_neg() {
+                    Some(v) => Some(Self(v)),
+                    None => None,
+                }
+            }
+            /// Negates `self`, overflowing if this is equal to the minimum value.
+            #[inline]
+            pub const fn overflowing_neg(self) -> (Self, bool) {
+                let (v, overflow) = self.0.overflowing_neg();
+                (Self(v), overflow)
+            }
+            /// Saturating negation.
+            #[inline]
+            pub const fn saturating_neg(self) -> Self { Self(self.0.saturating_neg()) }
+            /// Computes the absolute value as an unsigned `NonZero`.
+            #[inline]
+            pub const fn unsigned_abs(self) -> $u { NonZero(self.0.unsigned_abs()) }
+            /// Returns `true` if `self` is negative.
+            #[inline]
+            pub const fn is_negative(self) -> bool { self.0 < 0 }
+            /// Returns `true` if `self` is positive.
+            #[inline]
+            pub const fn is_positive(self) -> bool { self.0 > 0 }
         }
     )*};
 }
-nonzero_signed_bounds!(NonZeroI8, i8; NonZeroI16, i16; NonZeroI32, i32; NonZeroI64, i64; NonZeroI128, i128; NonZeroIsize, isize);
+nonzero_signed_bounds!(
+    NonZeroI8, i8, NonZeroU8;
+    NonZeroI16, i16, NonZeroU16;
+    NonZeroI32, i32, NonZeroU32;
+    NonZeroI64, i64, NonZeroU64;
+    NonZeroI128, i128, NonZeroU128;
+    NonZeroIsize, isize, NonZeroUsize
+);
 
 macro_rules! nonzero_traits {
     ($($name:ty, $t:ty);*) => {$(
@@ -1196,12 +1234,18 @@ macro_rules! saturating_impl {
         impl crate::ops::AddAssign for Saturating<$t> {
             fn add_assign(&mut self, rhs: Self) { *self = *self + rhs; }
         }
+        impl crate::ops::AddAssign<$t> for Saturating<$t> {
+            fn add_assign(&mut self, rhs: $t) { self.0 = self.0.saturating_add(rhs); }
+        }
         impl crate::ops::Sub for Saturating<$t> {
             type Output = Self;
             fn sub(self, rhs: Self) -> Self { Saturating(self.0.saturating_sub(rhs.0)) }
         }
         impl crate::ops::SubAssign for Saturating<$t> {
             fn sub_assign(&mut self, rhs: Self) { *self = *self - rhs; }
+        }
+        impl crate::ops::SubAssign<$t> for Saturating<$t> {
+            fn sub_assign(&mut self, rhs: $t) { self.0 = self.0.saturating_sub(rhs); }
         }
         impl crate::ops::Mul for Saturating<$t> {
             type Output = Self;
@@ -1210,12 +1254,18 @@ macro_rules! saturating_impl {
         impl crate::ops::MulAssign for Saturating<$t> {
             fn mul_assign(&mut self, rhs: Self) { *self = *self * rhs; }
         }
+        impl crate::ops::MulAssign<$t> for Saturating<$t> {
+            fn mul_assign(&mut self, rhs: $t) { self.0 = self.0.saturating_mul(rhs); }
+        }
         impl crate::ops::Div for Saturating<$t> {
             type Output = Self;
             fn div(self, rhs: Self) -> Self { Saturating(self.0.saturating_div(rhs.0)) }
         }
         impl crate::ops::DivAssign for Saturating<$t> {
             fn div_assign(&mut self, rhs: Self) { *self = *self / rhs; }
+        }
+        impl crate::ops::DivAssign<$t> for Saturating<$t> {
+            fn div_assign(&mut self, rhs: $t) { self.0 = self.0.saturating_div(rhs); }
         }
     )*};
 }

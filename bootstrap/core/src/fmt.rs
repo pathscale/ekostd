@@ -26,6 +26,8 @@ pub trait Write {
 }
 impl<W: Write + ?Sized> Write for &mut W {
     fn write_str(&mut self, s: &str) -> Result { (**self).write_str(s) }
+    fn write_char(&mut self, c: char) -> Result { (**self).write_char(c) }
+    fn write_fmt(&mut self, args: Arguments<'_>) -> Result { (**self).write_fmt(args) }
 }
 /// Placeholder options, encoded as in rustc's format_args lowering: the low 21 bits of `flags` are the fill
 /// character, the rest are the flag bits below.
@@ -133,6 +135,12 @@ impl<'a> Formatter<'a> {
         let mut on_newline = true;
         self.indented_str(&mut on_newline, "..\n")
     }
+}
+
+impl Write for Formatter<'_> {
+    fn write_str(&mut self, s: &str) -> Result { self.writer.write_str(s) }
+    fn write_char(&mut self, c: char) -> Result { self.writer.write_char(c) }
+    fn write_fmt(&mut self, args: Arguments<'_>) -> Result { write(self.writer, args) }
 }
 
 /// Rust's `PadAdapter`: what `{:#?}` writes one level down, with four spaces at the start of every line.
@@ -1104,6 +1112,33 @@ macro_rules! fnptr_fmt_impls {
     };
 }
 fnptr_fmt_impls!(A, B, C, D, E, F, G, H, I, J, K, L);
+
+// Higher-ranked single-reference function pointers (`for<'a> fn(&'a A) -> Ret` etc.)
+// do not match `impl<Ret, A> Debug for fn(A) -> Ret` when the lifetime is bound on the fn ptr.
+macro_rules! fnptr_hrtb_ref_fmt_impls {
+    ($($fn_ty:ty),* $(,)?) => { $(
+        impl<Ret, A: ?Sized> Pointer for $fn_ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                Pointer::fmt(&(*self as *const ()), f)
+            }
+        }
+        impl<Ret, A: ?Sized> Debug for $fn_ty {
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                Pointer::fmt(self, f)
+            }
+        }
+    )* };
+}
+fnptr_hrtb_ref_fmt_impls!(
+    for<'a> fn(&'a A) -> Ret,
+    for<'a> unsafe fn(&'a A) -> Ret,
+    for<'a> extern "C" fn(&'a A) -> Ret,
+    for<'a> unsafe extern "C" fn(&'a A) -> Ret,
+    for<'a> fn(&'a mut A) -> Ret,
+    for<'a> unsafe fn(&'a mut A) -> Ret,
+    for<'a> extern "C" fn(&'a mut A) -> Ret,
+    for<'a> unsafe extern "C" fn(&'a mut A) -> Ret,
+);
 
 impl<T: ?Sized> Debug for crate::cell::UnsafeCell<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.debug_struct("UnsafeCell").finish_non_exhaustive() }
