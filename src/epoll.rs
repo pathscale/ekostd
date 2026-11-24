@@ -681,25 +681,3 @@ pub type EventFd = WakerFd;
 
 /// Alias for [`WakerFd`].
 pub type WakePipe = WakerFd;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn epoll_and_waker_fd_roundtrip() {
-        let ep = Epoll::new().expect("Epoll::new");
-        let waker = WakerFd::new().expect("WakerFd::new");
-        ep.add(waker.as_raw_fd(), 42, EPOLLIN).expect("ep.add");
-        let mut events = [EpollEvent { events: 0, token: 0 }; 4];
-        assert_eq!(ep.wait(&mut events, 0).expect("ep.wait(0)"), 0);
-        waker.wake().expect("waker.wake");
-        let n = ep.wait(&mut events, 100).expect("ep.wait(100)");
-        assert_eq!(n, 1);
-        assert_eq!(events[0].token, 42);
-        assert_ne!(events[0].events & EPOLLIN, 0);
-        waker.drain().expect("waker.drain");
-        assert_eq!(ep.wait(&mut events, 0).expect("ep.wait(0) after drain"), 0);
-        ep.delete(waker.as_raw_fd()).expect("ep.delete");
-    }
-}

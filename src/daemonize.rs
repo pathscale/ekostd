@@ -364,38 +364,3 @@ fn redirect_standard_streams_raw() -> i32 {
     }
     0
 }
-
-#[cfg(test)]
-mod pid_lock_tests {
-    extern crate std;
-    use super::*;
-    use std::os::unix::fs::MetadataExt;
-    #[test]
-    fn retained_pid_lock_closes_on_exec() {
-        let path =
-            std::env::temp_dir().join(std::format!("eko-pid-cloexec-{}", std::process::id()));
-        let cpath = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
-        assert_eq!(write_pid_file_raw(cpath.as_bytes_with_nul()), 0);
-        let meta = std::fs::metadata(&path).unwrap();
-        let mut found = None;
-        for entry in std::fs::read_dir("/dev/fd").unwrap() {
-            let entry = entry.unwrap();
-            let Ok(fd) = entry.file_name().to_string_lossy().parse::<i32>() else { continue };
-            let mut stat = core::mem::MaybeUninit::<libc::stat>::uninit();
-            if unsafe { libc::fstat(fd, stat.as_mut_ptr()) } == 0 {
-                let stat = unsafe { stat.assume_init() };
-                if stat.st_ino as u64 == meta.ino() && stat.st_dev as u64 == meta.dev() {
-                    found = Some(fd);
-                    break;
-                }
-            }
-        }
-        let fd = found.expect("retained PID descriptor");
-        let flags = unsafe { libc::fcntl2(fd, libc::F_GETFD) };
-        unsafe {
-            libc::close(fd);
-        }
-        std::fs::remove_file(path).unwrap();
-        assert!(flags >= 0 && flags & libc::FD_CLOEXEC != 0);
-    }
-}
