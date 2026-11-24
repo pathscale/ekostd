@@ -113,6 +113,11 @@ fn socket_fd() -> Result<Fd, Errno> {
 pub struct Listener(Fd);
 
 impl Listener {
+    /// The underlying file descriptor, without transferring ownership.
+    pub fn raw(&self) -> libc::c_int {
+        self.0.raw()
+    }
+
     /// Bind and listen. The caller unlinks any stale socket file first.
     ///
     /// Not done here on purpose: removing a path is destructive and this function should not
