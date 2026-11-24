@@ -847,41 +847,38 @@ impl Command {
         if self.invalid_input {
             return None;
         }
+        let (in_pipe, in_plan) = plan_stdio(&self.stdin_cfg, true)?;
+        let (out_pipe, out_plan) = plan_stdio(&self.stdout_cfg, false)?;
+        let (err_pipe, err_plan) = plan_stdio(&self.stderr_cfg, false)?;
+        let image = self.exec_image()?;
 
-        let (in_pipe, in_plan) = match &self.stdin_cfg {
-            StdioKind::Inherit => (None, ChildStdio::Inherit),
-            StdioKind::Null => (None, ChildStdio::NullRead),
-            StdioKind::Piped => {
-                let p = RawPipe::new()?;
-                let r = p.read;
-                (Some(p), ChildStdio::Fd(r))
+        let pid = unsafe { libc::fork() };
+        if pid < 0 {
+            return None;
+        }
+        if pid == 0 {
+            // Child. Nothing here may allocate or unwind: after `fork` in a process that may
+            // have had threads, only async-signal-safe calls are defined. Every buffer this
+            // touches was built above, before the fork.
+            unsafe {
+                let code = exec_child(
+                    in_plan,
+                    out_plan,
+                    err_plan,
+                    &image.tries_buf,
+                    &image.tries_offsets,
+                    &image.argv,
+                    &image.envp,
+                    &self.cwd,
+                );
+                libc::_exit(code);
             }
-            StdioKind::Fd(fd) => (None, ChildStdio::Fd(*fd)),
-            StdioKind::Owned(f) => (None, ChildStdio::Fd(f.as_raw_fd())),
-        };
-        let (out_pipe, out_plan) = match &self.stdout_cfg {
-            StdioKind::Inherit => (None, ChildStdio::Inherit),
-            StdioKind::Null => (None, ChildStdio::NullWrite),
-            StdioKind::Piped => {
-                let p = RawPipe::new()?;
-                let w = p.write;
-                (Some(p), ChildStdio::Fd(w))
-            }
-            StdioKind::Fd(fd) => (None, ChildStdio::Fd(*fd)),
-            StdioKind::Owned(f) => (None, ChildStdio::Fd(f.as_raw_fd())),
-        };
-        let (err_pipe, err_plan) = match &self.stderr_cfg {
-            StdioKind::Inherit => (None, ChildStdio::Inherit),
-            StdioKind::Null => (None, ChildStdio::NullWrite),
-            StdioKind::Piped => {
-                let p = RawPipe::new()?;
-                let w = p.write;
-                (Some(p), ChildStdio::Fd(w))
-            }
-            StdioKind::Fd(fd) => (None, ChildStdio::Fd(*fd)),
-            StdioKind::Owned(f) => (None, ChildStdio::Fd(f.as_raw_fd())),
-        };
+        }
+        Some(parent_side(pid, in_pipe, out_pipe, err_pipe))
+    }
 
+    /// Everything `execve` needs, built before the fork so the child never allocates.
+    fn exec_image(&self) -> Option<ExecImage> {
         let mut tries_buf = Vec::new();
         let mut tries_offsets = Vec::new();
         candidates(
@@ -905,63 +902,7 @@ impl Command {
         self.environment(&mut envp_buf, &mut envp_offsets);
         let mut envp = Vec::new();
         build_ptr_table(&envp_buf, &envp_offsets, &mut envp);
-
-        let pid = unsafe { libc::fork() };
-        if pid < 0 {
-            return None;
-        }
-        if pid == 0 {
-            // Child. Nothing here may allocate or unwind: after `fork` in a process that may
-            // have had threads, only async-signal-safe calls are defined. Every buffer this
-            // touches was built above, before the fork.
-            unsafe {
-                let code = exec_child(
-                    in_plan,
-                    out_plan,
-                    err_plan,
-                    &tries_buf,
-                    &tries_offsets,
-                    &argv,
-                    &envp,
-                    &self.cwd,
-                );
-                libc::_exit(code);
-            }
-        }
-
-        // Parent. Close the child's pipe ends first, or reads never see EOF.
-        let stdin = match in_pipe {
-            Some(mut p) => {
-                p.close_read();
-                Some(ChildStdin { fd: p.take_write() })
-            }
-            None => None,
-        };
-        let (stdout, out_done) = match out_pipe {
-            Some(mut p) => {
-                p.close_write();
-                (Some(ChildStdout { fd: p.take_read() }), false)
-            }
-            None => (None, true),
-        };
-        let (stderr, err_done) = match err_pipe {
-            Some(mut p) => {
-                p.close_write();
-                (Some(ChildStderr { fd: p.take_read() }), false)
-            }
-            None => (None, true),
-        };
-        Some(Child {
-            pid,
-            stdin,
-            stdout,
-            stderr,
-            out_buf: Vec::new(),
-            err_buf: Vec::new(),
-            out_done,
-            err_done,
-            status: None,
-        })
+        Some(ExecImage { tries_buf, tries_offsets, _argv_buf: argv_buf, argv, _envp_buf: envp_buf, envp })
     }
 
     /// Run it to completion and collect both streams.
@@ -1285,4 +1226,57 @@ unsafe fn above_stdio(fd: libc::c_int) -> libc::c_int {
         return fd;
     }
     unsafe { libc::fcntl3(fd, libc::F_DUPFD_CLOEXEC, 3) }
+}
+
+/// The candidate paths, argument table and environment table of one `execve`. The pointer tables
+/// point into the byte buffers held beside them, whose heap storage does not move with the struct.
+struct ExecImage {
+    tries_buf: Vec<u8>,
+    tries_offsets: Vec<usize>,
+    _argv_buf: Vec<u8>,
+    argv: Vec<*const libc::c_char>,
+    _envp_buf: Vec<u8>,
+    envp: Vec<*const libc::c_char>,
+}
+
+/// Decide how the child gets one standard stream, creating the pipe when one was asked for.
+/// `child_reads` is true for stdin, where the child holds the read end.
+fn plan_stdio(cfg: &StdioKind, child_reads: bool) -> Option<(Option<RawPipe>, ChildStdio)> {
+    Some(match cfg {
+        StdioKind::Inherit => (None, ChildStdio::Inherit),
+        StdioKind::Null => (None, if child_reads { ChildStdio::NullRead } else { ChildStdio::NullWrite }),
+        StdioKind::Piped => {
+            let p = RawPipe::new()?;
+            let fd = if child_reads { p.read } else { p.write };
+            (Some(p), ChildStdio::Fd(fd))
+        }
+        StdioKind::Fd(fd) => (None, ChildStdio::Fd(*fd)),
+        StdioKind::Owned(f) => (None, ChildStdio::Fd(f.as_raw_fd())),
+    })
+}
+
+/// The parent's half after `fork`: close the child's pipe ends first, or reads never see EOF.
+fn parent_side(pid: libc::pid_t, in_pipe: Option<RawPipe>, out_pipe: Option<RawPipe>, err_pipe: Option<RawPipe>) -> Child {
+    let stdin = match in_pipe {
+        Some(mut p) => {
+            p.close_read();
+            Some(ChildStdin { fd: p.take_write() })
+        }
+        None => None,
+    };
+    let (stdout, out_done) = match out_pipe {
+        Some(mut p) => {
+            p.close_write();
+            (Some(ChildStdout { fd: p.take_read() }), false)
+        }
+        None => (None, true),
+    };
+    let (stderr, err_done) = match err_pipe {
+        Some(mut p) => {
+            p.close_write();
+            (Some(ChildStderr { fd: p.take_read() }), false)
+        }
+        None => (None, true),
+    };
+    Child { pid, stdin, stdout, stderr, out_buf: Vec::new(), err_buf: Vec::new(), out_done, err_done, status: None }
 }
