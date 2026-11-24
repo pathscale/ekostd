@@ -270,6 +270,26 @@ pub unsafe fn fsync(fd: c_int) -> c_int {
     ret_unit(::libc_rs::fs::fsync(fd))
 }
 
+pub unsafe fn chmod(path: *const c_char, mode: mode_t) -> c_int {
+    let s = match unsafe { ::libc_rs::fs::cstr_slice(path.cast()) } {
+        Ok(s) => s,
+        Err(e) => {
+            set_errno(e);
+            return -1;
+        }
+    };
+    let fd = match ::libc_rs::fs::open(s, O_RDONLY | O_CLOEXEC, 0) {
+        Ok(fd) => fd,
+        Err(e) => {
+            set_errno(e);
+            return -1;
+        }
+    };
+    let res = ::libc_rs::fs::fchmod(fd, mode);
+    let _ = ::libc_rs::io::close(fd);
+    ret_unit(res)
+}
+
 pub unsafe fn fchmod(fd: c_int, mode: mode_t) -> c_int {
     ret_unit(::libc_rs::fs::fchmod(fd, mode))
 }

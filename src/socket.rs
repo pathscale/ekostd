@@ -28,9 +28,13 @@
 // to find them at all.
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::time::Duration;
 
 use crate::libc_lite as libc;
 use crate::{checked, Errno};
+
+/// The result of a socket operation.
+pub type Result<T, E = Errno> = core::result::Result<T, E>;
 
 /// An open file descriptor, closed when dropped.
 ///
@@ -102,6 +106,31 @@ fn set_nonblocking(fd: libc::c_int, on: bool) -> Result<(), Errno> {
     let flags = checked(unsafe { libc::fcntl2(fd, libc::F_GETFL) })?;
     let next = if on { flags | libc::O_NONBLOCK } else { flags & !libc::O_NONBLOCK };
     checked(unsafe { libc::fcntl3(fd, libc::F_SETFL, next) })?;
+    Ok(())
+}
+
+fn set_socket_timeout(fd: libc::c_int, option: libc::c_int, dur: Option<Duration>) -> Result<()> {
+    let tv = match dur {
+        None => libc::timeval { tv_sec: 0, tv_usec: 0 },
+        Some(d) => {
+            let micros = d.as_micros() + u128::from(d.subsec_nanos() % 1_000 != 0);
+            if micros == 0 {
+                return Err(Errno(libc::EINVAL));
+            }
+            let secs: libc::time_t =
+                (micros / 1_000_000).try_into().map_err(|_| Errno(libc::EINVAL))?;
+            libc::timeval { tv_sec: secs, tv_usec: (micros % 1_000_000) as _ }
+        }
+    };
+    checked(unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            option,
+            core::ptr::from_ref(&tv).cast(),
+            core::mem::size_of::<libc::timeval>() as libc::socklen_t,
+        )
+    })?;
     Ok(())
 }
 
@@ -197,6 +226,16 @@ impl Stream {
         set_nonblocking(self.0.raw(), on)
     }
 
+    /// Set the read timeout on this connection, or clear it when `dur` is `None`.
+    pub fn set_read_timeout(&self, dur: Option<Duration>) -> Result<()> {
+        set_socket_timeout(self.0.raw(), libc::SO_RCVTIMEO, dur)
+    }
+
+    /// Set the write timeout on this connection, or clear it when `dur` is `None`.
+    pub fn set_write_timeout(&self, dur: Option<Duration>) -> Result<()> {
+        set_socket_timeout(self.0.raw(), libc::SO_SNDTIMEO, dur)
+    }
+
     /// A second handle on the same connection, for reading while the other writes.
     pub fn duplicate(&self) -> Result<Stream, Errno> {
         self.0.duplicate().map(Stream)
@@ -226,7 +265,7 @@ impl Stream {
     }
 
     /// Read once into `buf`, returning how much arrived. Zero is a clean end of stream.
-    fn read(&self, buf: &mut [u8]) -> Result<usize, Errno> {
+    pub fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
         loop {
             let got = unsafe { libc::read(self.0.raw(), buf.as_mut_ptr().cast(), buf.len()) };
             if got < 0 {
@@ -238,6 +277,18 @@ impl Stream {
             }
             return Ok(got as usize);
         }
+    }
+
+    /// Read until `buf` is full, or fail if the stream ends early.
+    pub fn read_exact(&mut self, mut buf: &mut [u8]) -> Result<()> {
+        while !buf.is_empty() {
+            let got = self.read(buf)?;
+            if got == 0 {
+                return Err(Errno(libc::ECONNRESET));
+            }
+            buf = &mut buf[got..];
+        }
+        Ok(())
     }
 
     /// This connection as a line reader. Consumes the handle: the buffer it grows holds bytes

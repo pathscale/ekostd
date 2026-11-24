@@ -1393,9 +1393,11 @@ pub struct JoinHandle<T> {
     tid: libc::pthread_t,
     // Some until a successful join or detach. The worker owns a separate Arc.
     slot: Option<alloc::sync::Arc<ThreadResult<T>>>,
+    joined: bool,
 }
 
 struct ThreadResult<T> {
+    finished: core::sync::atomic::AtomicBool,
     value: core::cell::UnsafeCell<Option<T>>,
 }
 
@@ -1423,6 +1425,7 @@ extern "C" fn spawn_trampoline_rs<F: FnOnce() -> T + Send + 'static, T>(arg: *mu
     let SpawnPayload { f, slot } = *payload;
     let value = f();
     unsafe { *slot.value.get() = Some(value) };
+    slot.finished.store(true, core::sync::atomic::Ordering::Release);
 }
 
 #[cfg(not(target_os = "none"))]
@@ -1435,6 +1438,7 @@ extern "C" fn spawn_trampoline<F: FnOnce() -> T + Send + 'static, T>(
     // This worker is the sole writer. Join reads only after pthread_join succeeds.
     // Detach drops only the handle's Arc; this Arc protects the write and result.
     unsafe { *slot.value.get() = Some(value) };
+    slot.finished.store(true, core::sync::atomic::Ordering::Release);
     core::ptr::null_mut()
 }
 
@@ -1477,7 +1481,10 @@ impl Builder {
         self,
         f: F,
     ) -> Result<JoinHandle<T>, Errno> {
-        let slot = alloc::sync::Arc::new(ThreadResult { value: core::cell::UnsafeCell::new(None) });
+        let slot = alloc::sync::Arc::new(ThreadResult {
+            finished: core::sync::atomic::AtomicBool::new(false),
+            value: core::cell::UnsafeCell::new(None),
+        });
         let payload =
             Box::into_raw(Box::new(SpawnPayload { f, slot: alloc::sync::Arc::clone(&slot) }));
 
@@ -1497,7 +1504,7 @@ impl Builder {
                     false,
                 )
             } {
-                Ok(handle) => Ok(JoinHandle { handle, slot: Some(slot) }),
+                Ok(handle) => Ok(JoinHandle { handle, slot: Some(slot), joined: false }),
                 Err(e) => {
                     drop(unsafe { Box::from_raw(payload) });
                     Err(Errno(e.0))
@@ -1536,7 +1543,7 @@ impl Builder {
             // *calling* thread, so the child would have to do it itself; the name is a debugging
             // affordance and not worth another hop through the payload.
             let _ = self.name;
-            Ok(JoinHandle { tid, slot: Some(slot) })
+            Ok(JoinHandle { tid, slot: Some(slot), joined: false })
         }
     }
 }
@@ -1555,6 +1562,14 @@ pub fn spawn<T: Send + 'static>(
 }
 
 impl<T> JoinHandle<T> {
+    /// Whether the associated thread has finished running its closure.
+    pub fn is_finished(&self) -> bool {
+        match &self.slot {
+            Some(slot) => slot.finished.load(core::sync::atomic::Ordering::Acquire),
+            None => self.joined,
+        }
+    }
+
     /// Whether this still-owned native thread is the caller.
     /// Returns false after successful join or detach, without using a stale native ID.
     pub fn is_current_thread(&self) -> bool {
@@ -1594,6 +1609,7 @@ impl<T> JoinHandle<T> {
         }
         // Native join orders the worker's sole write and all thread teardown before us.
         let slot = self.slot.take().unwrap();
+        self.joined = true;
         unsafe { (&mut *slot.value.get()).take() }.ok_or(Errno(libc::EINVAL))
     }
 

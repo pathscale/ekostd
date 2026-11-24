@@ -359,6 +359,13 @@ impl Path {
         }
     }
 
+    /// This path with a different final component.
+    pub fn with_file_name(&self, name: impl AsRef<Path>) -> PathBuf {
+        let mut out = self.to_path_buf();
+        out.set_file_name(name);
+        out
+    }
+
     /// This path with a different extension.
     pub fn with_extension(&self, ext: &str) -> PathBuf {
         let mut out = self.to_path_buf();

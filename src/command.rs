@@ -4,12 +4,14 @@
 //! caller that needs to decide when to stop waiting, because how long is too long is that
 //! caller's question and not this crate's.
 //!
-//! Still no stdin: it is a way to get fork and exec wrong and nothing has wanted it. What was added is a
-//! working directory (`chdir` in the child), an environment, and reading both pipes at once with
-//! `poll`, which is a fix rather than a feature: draining stdout to end of file and then stderr
-//! deadlocks whenever the child fills the stderr buffer first, 16 KB on macOS.
+//! Each standard stream is configurable (`inherit`, `/dev/null`, `piped`, or an open descriptor),
+//! the working directory moves with `chdir` in the child, the environment can be cleared or
+//! overridden, and [`Child::read_ready`] drains both output pipes at once with `poll`: draining
+//! stdout to end of file and then stderr deadlocks whenever the child fills the stderr buffer
+//! first, 16 KB on macOS.
 
 use alloc::vec::Vec;
+use core::fmt;
 use core::time::Duration;
 
 use crate::libc_lite as libc;
@@ -32,6 +34,301 @@ impl Output {
     }
 }
 
+enum StdioKind {
+    Inherit,
+    Null,
+    Piped,
+    Fd(libc::c_int),
+    Owned(crate::file::File),
+}
+
+/// How one of a child's standard streams (`stdin`, `stdout`, `stderr`) is connected.
+pub struct Stdio(StdioKind);
+
+impl Stdio {
+    /// Inherit the parent's descriptor unchanged.
+    pub fn inherit() -> Stdio {
+        Stdio(StdioKind::Inherit)
+    }
+
+    /// Connect the stream to `/dev/null`.
+    pub fn null() -> Stdio {
+        Stdio(StdioKind::Null)
+    }
+
+    /// Create a pipe between the parent and the child.
+    pub fn piped() -> Stdio {
+        Stdio(StdioKind::Piped)
+    }
+
+    /// Redirect the stream to an already open file descriptor without taking ownership.
+    pub fn fd(fd: libc::c_int) -> Stdio {
+        Stdio(StdioKind::Fd(fd))
+    }
+
+    /// Redirect the stream to an already open file descriptor, taking ownership of it.
+    ///
+    /// # Safety
+    /// The caller must transfer ownership of an open file descriptor.
+    pub unsafe fn from_raw_fd(fd: libc::c_int) -> Stdio {
+        Stdio(StdioKind::Owned(unsafe { crate::file::File::from_raw_fd(fd) }))
+    }
+}
+
+impl fmt::Debug for Stdio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            StdioKind::Inherit => f.write_str("Stdio::Inherit"),
+            StdioKind::Null => f.write_str("Stdio::Null"),
+            StdioKind::Piped => f.write_str("Stdio::Piped"),
+            StdioKind::Fd(fd) => f.debug_tuple("Stdio::Fd").field(fd).finish(),
+            StdioKind::Owned(file) => f.debug_tuple("Stdio::Owned").field(&file.as_raw_fd()).finish(),
+        }
+    }
+}
+
+impl From<crate::file::File> for Stdio {
+    fn from(file: crate::file::File) -> Stdio {
+        Stdio(StdioKind::Owned(file))
+    }
+}
+
+impl From<ChildStdout> for Stdio {
+    fn from(out: ChildStdout) -> Stdio {
+        let fd = out.into_raw_fd();
+        Stdio(StdioKind::Owned(unsafe { crate::file::File::from_raw_fd(fd) }))
+    }
+}
+
+impl From<ChildStderr> for Stdio {
+    fn from(err: ChildStderr) -> Stdio {
+        let fd = err.into_raw_fd();
+        Stdio(StdioKind::Owned(unsafe { crate::file::File::from_raw_fd(fd) }))
+    }
+}
+
+/// The parent's write handle to a child's piped standard input.
+pub struct ChildStdin {
+    fd: libc::c_int,
+}
+
+impl ChildStdin {
+    /// Write once from `bytes`, returning how many bytes were accepted.
+    pub fn write(&mut self, bytes: &[u8]) -> crate::file::Result<usize> {
+        if bytes.is_empty() {
+            return Ok(0);
+        }
+        loop {
+            let n = unsafe { libc::write(self.fd, bytes.as_ptr().cast(), bytes.len()) };
+            if n < 0 {
+                let e = crate::Errno::current();
+                if e.0 == libc::EINTR {
+                    continue;
+                }
+                return Err(crate::file::Error::from_errno(e, "write"));
+            }
+            return Ok(n as usize);
+        }
+    }
+
+    /// Write all of `bytes`, looping over short writes.
+    pub fn write_all(&mut self, mut bytes: &[u8]) -> crate::file::Result<()> {
+        while !bytes.is_empty() {
+            let n = self.write(bytes)?;
+            if n == 0 {
+                return Err(crate::file::Error::from_errno(crate::Errno(libc::EPIPE), "write"));
+            }
+            bytes = &bytes[n..];
+        }
+        Ok(())
+    }
+
+    /// A no-op: writes go straight to the pipe descriptor.
+    pub fn flush(&mut self) -> crate::file::Result<()> {
+        Ok(())
+    }
+
+    /// Borrow the underlying raw file descriptor.
+    pub fn as_raw_fd(&self) -> i32 {
+        self.fd
+    }
+
+    /// The raw descriptor.
+    pub fn raw(&self) -> libc::c_int {
+        self.fd
+    }
+
+    /// Consume this handle and return its raw file descriptor without closing it.
+    pub fn into_raw_fd(self) -> i32 {
+        let fd = self.fd;
+        core::mem::forget(self);
+        fd
+    }
+}
+
+impl fmt::Write for ChildStdin {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.write_all(s.as_bytes()).map_err(|_| fmt::Error)
+    }
+}
+
+impl fmt::Debug for ChildStdin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ChildStdin").field(&self.fd).finish()
+    }
+}
+
+impl Drop for ChildStdin {
+    fn drop(&mut self) {
+        if self.fd >= 0 {
+            unsafe { libc::close(self.fd) };
+        }
+    }
+}
+
+fn read_pipe_once(fd: libc::c_int, out: &mut [u8]) -> crate::file::Result<usize> {
+    loop {
+        let n = unsafe { libc::read(fd, out.as_mut_ptr().cast(), out.len()) };
+        if n < 0 {
+            let e = crate::Errno::current();
+            if e.0 == libc::EINTR {
+                continue;
+            }
+            return Err(crate::file::Error::from_errno(e, "read"));
+        }
+        return Ok(n as usize);
+    }
+}
+
+fn read_pipe_exact(fd: libc::c_int, mut out: &mut [u8]) -> crate::file::Result<()> {
+    while !out.is_empty() {
+        let n = read_pipe_once(fd, out)?;
+        if n == 0 {
+            return Err(crate::file::Error::from_errno(crate::Errno(libc::EIO), "read"));
+        }
+        out = &mut out[n..];
+    }
+    Ok(())
+}
+
+fn read_pipe_to_end(fd: libc::c_int, out: &mut Vec<u8>) -> crate::file::Result<usize> {
+    let start = out.len();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = read_pipe_once(fd, &mut chunk)?;
+        if n == 0 {
+            return Ok(out.len() - start);
+        }
+        out.extend_from_slice(&chunk[..n]);
+    }
+}
+
+/// The parent's read handle to a child's piped standard output.
+pub struct ChildStdout {
+    fd: libc::c_int,
+}
+
+impl ChildStdout {
+    /// Read into `out`, returning how many bytes arrived. Zero means end of file.
+    pub fn read(&mut self, out: &mut [u8]) -> crate::file::Result<usize> {
+        read_pipe_once(self.fd, out)
+    }
+
+    /// Read until `out` is full, or fail if the pipe closes early.
+    pub fn read_exact(&mut self, out: &mut [u8]) -> crate::file::Result<()> {
+        read_pipe_exact(self.fd, out)
+    }
+
+    /// Read all remaining bytes until end of file.
+    pub fn read_to_end(&mut self, out: &mut Vec<u8>) -> crate::file::Result<usize> {
+        read_pipe_to_end(self.fd, out)
+    }
+
+    /// Borrow the underlying raw file descriptor.
+    pub fn as_raw_fd(&self) -> i32 {
+        self.fd
+    }
+
+    /// The raw descriptor.
+    pub fn raw(&self) -> libc::c_int {
+        self.fd
+    }
+
+    /// Consume this handle and return its raw file descriptor without closing it.
+    pub fn into_raw_fd(self) -> i32 {
+        let fd = self.fd;
+        core::mem::forget(self);
+        fd
+    }
+}
+
+impl fmt::Debug for ChildStdout {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ChildStdout").field(&self.fd).finish()
+    }
+}
+
+impl Drop for ChildStdout {
+    fn drop(&mut self) {
+        if self.fd >= 0 {
+            unsafe { libc::close(self.fd) };
+        }
+    }
+}
+
+/// The parent's read handle to a child's piped standard error.
+pub struct ChildStderr {
+    fd: libc::c_int,
+}
+
+impl ChildStderr {
+    /// Read into `out`, returning how many bytes arrived. Zero means end of file.
+    pub fn read(&mut self, out: &mut [u8]) -> crate::file::Result<usize> {
+        read_pipe_once(self.fd, out)
+    }
+
+    /// Read until `out` is full, or fail if the pipe closes early.
+    pub fn read_exact(&mut self, out: &mut [u8]) -> crate::file::Result<()> {
+        read_pipe_exact(self.fd, out)
+    }
+
+    /// Read all remaining bytes until end of file.
+    pub fn read_to_end(&mut self, out: &mut Vec<u8>) -> crate::file::Result<usize> {
+        read_pipe_to_end(self.fd, out)
+    }
+
+    /// Borrow the underlying raw file descriptor.
+    pub fn as_raw_fd(&self) -> i32 {
+        self.fd
+    }
+
+    /// The raw descriptor.
+    pub fn raw(&self) -> libc::c_int {
+        self.fd
+    }
+
+    /// Consume this handle and return its raw file descriptor without closing it.
+    pub fn into_raw_fd(self) -> i32 {
+        let fd = self.fd;
+        core::mem::forget(self);
+        fd
+    }
+}
+
+impl fmt::Debug for ChildStderr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ChildStderr").field(&self.fd).finish()
+    }
+}
+
+impl Drop for ChildStderr {
+    fn drop(&mut self) {
+        if self.fd >= 0 {
+            unsafe { libc::close(self.fd) };
+        }
+    }
+}
+
 /// A program to run.
 pub struct Command {
     program: Vec<u8>,
@@ -41,6 +338,10 @@ pub struct Command {
     overrides_buf: Vec<u8>,
     overrides_offsets: Vec<usize>,
     overrides_key_lens: Vec<usize>,
+    env_cleared: bool,
+    stdin_cfg: StdioKind,
+    stdout_cfg: StdioKind,
+    stderr_cfg: StdioKind,
     /// The child's working directory, NUL-terminated; empty means it inherits this process's.
     cwd: Vec<u8>,
     invalid_input: bool,
@@ -63,17 +364,14 @@ fn push_nul_entry(buf: &mut Vec<u8>, offsets: &mut Vec<usize>, bytes: &[u8]) {
     buf.push(0);
 }
 
-/// A pipe, closed on drop so a failure part-way through leaks no descriptors.
-struct Pipe {
+/// A raw pipe pair, closed on drop so a failure part-way through leaks no descriptors.
+struct RawPipe {
     read: libc::c_int,
     write: libc::c_int,
-    /// Set once the far end is gone and this descriptor has nothing more to say.
-    done: bool,
-    got: Vec<u8>,
 }
 
-impl Pipe {
-    fn new() -> Option<Pipe> {
+impl RawPipe {
+    fn new() -> Option<RawPipe> {
         let mut fds = [0 as libc::c_int; 2];
         // Close-on-exec, or two concurrent callers hang each other: a `fork` copies every
         // descriptor the process has, so another thread's child inherits these write ends and
@@ -93,11 +391,14 @@ impl Pipe {
             libc::fcntl3(fds[0], libc::F_SETFD, libc::FD_CLOEXEC);
             libc::fcntl3(fds[1], libc::F_SETFD, libc::FD_CLOEXEC);
         }
-        // Non-blocking, because `poll` says a descriptor is ready and not how much is there.
-        // A blocking read after a readable poll can still stall on the second pass round the
-        // loop, and one stalled read is the deadlock this module exists to avoid.
-        unsafe { libc::fcntl3(fds[0], libc::F_SETFL, libc::O_NONBLOCK) };
-        Some(Pipe { read: fds[0], write: fds[1], done: false, got: Vec::new() })
+        Some(RawPipe { read: fds[0], write: fds[1] })
+    }
+
+    fn close_read(&mut self) {
+        if self.read >= 0 {
+            unsafe { libc::close(self.read) };
+            self.read = -1;
+        }
     }
 
     fn close_write(&mut self) {
@@ -107,39 +408,20 @@ impl Pipe {
         }
     }
 
-    fn step_take_ready(&mut self) -> bool {
-        let mut chunk = [0u8; 8192];
-        let n = unsafe { libc::read(self.read, chunk.as_mut_ptr().cast(), chunk.len()) };
-        if n > 0 {
-            self.got.extend_from_slice(&chunk[..n as usize]);
-            return true;
-        }
-        if n == 0 {
-            self.done = true;
-            return false;
-        }
-        let e = crate::Errno::current().0;
-        if e == libc::EINTR {
-            return true;
-        }
-        // Nothing left for now, which is not end of file.
-        if e != libc::EAGAIN && e != libc::EWOULDBLOCK {
-            self.done = true;
-        }
-        false
+    fn take_read(&mut self) -> libc::c_int {
+        let fd = self.read;
+        self.read = -1;
+        fd
     }
 
-    /// Read whatever is there now. Sets `done` at end of file.
-    fn take_ready(&mut self) {
-        loop {
-            if !self.step_take_ready() {
-                break;
-            }
-        }
+    fn take_write(&mut self) -> libc::c_int {
+        let fd = self.write;
+        self.write = -1;
+        fd
     }
 }
 
-impl Drop for Pipe {
+impl Drop for RawPipe {
     fn drop(&mut self) {
         if self.read >= 0 {
             unsafe { libc::close(self.read) };
@@ -147,6 +429,35 @@ impl Drop for Pipe {
         if self.write >= 0 {
             unsafe { libc::close(self.write) };
         }
+    }
+}
+
+fn take_ready_fd(fd: libc::c_int, got: &mut Vec<u8>, done: &mut bool) {
+    loop {
+        let mut chunk = [0u8; 8192];
+        let n = unsafe { libc::read(fd, chunk.as_mut_ptr().cast(), chunk.len()) };
+        if n > 0 {
+            got.extend_from_slice(&chunk[..n as usize]);
+            let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+            if unsafe { libc::poll(&mut pfd, 1, 0) } > 0
+                && (pfd.revents & (libc::POLLIN | libc::POLLHUP)) != 0
+            {
+                continue;
+            }
+            return;
+        }
+        if n == 0 {
+            *done = true;
+            return;
+        }
+        let e = crate::Errno::current().0;
+        if e == libc::EINTR {
+            continue;
+        }
+        if e != libc::EAGAIN && e != libc::EWOULDBLOCK {
+            *done = true;
+        }
+        return;
     }
 }
 
@@ -255,9 +566,67 @@ unsafe fn exec_one_candidate(
     }
 }
 
+#[derive(Clone, Copy)]
+enum ChildStdio {
+    Inherit,
+    NullRead,
+    NullWrite,
+    Fd(libc::c_int),
+}
+
+unsafe fn prepare_child_stdio(plan: ChildStdio) -> Option<ChildStdio> {
+    match plan {
+        ChildStdio::Fd(fd) => {
+            let moved = unsafe { above_stdio(fd) };
+            if moved < 0 {
+                None
+            } else {
+                Some(ChildStdio::Fd(moved))
+            }
+        }
+        other => Some(other),
+    }
+}
+
+unsafe fn apply_child_stdio(plan: ChildStdio, target: libc::c_int) -> bool {
+    unsafe {
+        match plan {
+            ChildStdio::Inherit => true,
+            ChildStdio::NullRead => {
+                let null = libc::open2(c"/dev/null".as_ptr(), libc::O_RDONLY);
+                if null < 0 {
+                    return false;
+                }
+                if null != target {
+                    let r = libc::dup2(null, target);
+                    libc::close(null);
+                    r >= 0
+                } else {
+                    true
+                }
+            }
+            ChildStdio::NullWrite => {
+                let null = libc::open2(c"/dev/null".as_ptr(), libc::O_WRONLY);
+                if null < 0 {
+                    return false;
+                }
+                if null != target {
+                    let r = libc::dup2(null, target);
+                    libc::close(null);
+                    r >= 0
+                } else {
+                    true
+                }
+            }
+            ChildStdio::Fd(src) => libc::dup2(src, target) >= 0,
+        }
+    }
+}
+
 unsafe fn exec_child(
-    out_write: libc::c_int,
-    err_write: libc::c_int,
+    in_plan: ChildStdio,
+    out_plan: ChildStdio,
+    err_plan: ChildStdio,
     tries_buf: &[u8],
     tries_offsets: &[usize],
     argv: &[*const libc::c_char],
@@ -275,35 +644,25 @@ unsafe fn exec_child(
         // work, which keeps running against a deadline nobody is watching any more.
         libc::setpgid(0, 0);
 
-        // **Move the pipe ends clear of 0, 1 and 2 before anything is dup2'd onto
+        // **Move redirected descriptors clear of 0, 1 and 2 before anything is dup2'd onto
         // those.**
-        let out_w = above_stdio(out_write);
-        if out_w < 0 {
+        let Some(in_src) = prepare_child_stdio(in_plan) else {
             return 127;
-        }
-        let err_w = above_stdio(err_write);
-        if err_w < 0 {
+        };
+        let Some(out_src) = prepare_child_stdio(out_plan) else {
             return 127;
-        }
+        };
+        let Some(err_src) = prepare_child_stdio(err_plan) else {
+            return 127;
+        };
 
-        // No stdin, so a program that stops to ask a question does not wait forever on
-        // an answer nobody will see.
-        let null = libc::open2(c"/dev/null".as_ptr(), libc::O_RDONLY);
-        if null < 0 {
+        if !apply_child_stdio(in_src, 0) {
             return 127;
         }
-        let dup_in = libc::dup2(null, 0);
-        libc::close(null);
-        if dup_in < 0 {
+        if !apply_child_stdio(out_src, 1) {
             return 127;
         }
-
-        // Checked, because a child that execs with the wrong stdout reports its work to
-        // nowhere and the parent waits on a pipe nothing will ever write to.
-        if libc::dup2(out_w, 1) < 0 {
-            return 127;
-        }
-        if libc::dup2(err_w, 2) < 0 {
+        if !apply_child_stdio(err_src, 2) {
             return 127;
         }
 
@@ -329,6 +688,10 @@ impl Command {
             overrides_buf: Vec::new(),
             overrides_offsets: Vec::new(),
             overrides_key_lens: Vec::new(),
+            env_cleared: false,
+            stdin_cfg: StdioKind::Null,
+            stdout_cfg: StdioKind::Piped,
+            stderr_cfg: StdioKind::Piped,
             cwd: Vec::new(),
         }
     }
@@ -396,6 +759,51 @@ impl Command {
         self
     }
 
+    /// Clear the inherited environment and any variables previously set with [`Command::env`].
+    pub fn env_clear(&mut self) -> &mut Self {
+        self.env_cleared = true;
+        self.overrides_buf.clear();
+        self.overrides_offsets.clear();
+        self.overrides_key_lens.clear();
+        self
+    }
+
+    /// Configure the child's standard input (`fd 0`).
+    pub fn stdin(&mut self, cfg: impl Into<Stdio>) -> &mut Self {
+        let kind = cfg.into().0;
+        if matches!(&kind, StdioKind::Fd(fd) if *fd < 0)
+            || matches!(&kind, StdioKind::Owned(f) if f.as_raw_fd() < 0)
+        {
+            self.invalid_input = true;
+        }
+        self.stdin_cfg = kind;
+        self
+    }
+
+    /// Configure the child's standard output (`fd 1`).
+    pub fn stdout(&mut self, cfg: impl Into<Stdio>) -> &mut Self {
+        let kind = cfg.into().0;
+        if matches!(&kind, StdioKind::Fd(fd) if *fd < 0)
+            || matches!(&kind, StdioKind::Owned(f) if f.as_raw_fd() < 0)
+        {
+            self.invalid_input = true;
+        }
+        self.stdout_cfg = kind;
+        self
+    }
+
+    /// Configure the child's standard error (`fd 2`).
+    pub fn stderr(&mut self, cfg: impl Into<Stdio>) -> &mut Self {
+        let kind = cfg.into().0;
+        if matches!(&kind, StdioKind::Fd(fd) if *fd < 0)
+            || matches!(&kind, StdioKind::Owned(f) if f.as_raw_fd() < 0)
+        {
+            self.invalid_input = true;
+        }
+        self.stderr_cfg = kind;
+        self
+    }
+
     fn overridden_value(&self, wanted_key: &[u8]) -> Option<&[u8]> {
         let mut idx = self.overrides_offsets.len();
         while idx > 0 {
@@ -431,7 +839,7 @@ impl Command {
         }
     }
 
-    /// Start it, with both output pipes open, and hand back the running child.
+    /// Start the configured child and hand back its handle.
     ///
     /// `None` only if the fork or a pipe failed. A program that cannot be found is not that
     /// case: the child starts, every candidate `execve` fails, and it exits 127.
@@ -439,8 +847,40 @@ impl Command {
         if self.invalid_input {
             return None;
         }
-        let mut out = Pipe::new()?;
-        let mut err = Pipe::new()?;
+
+        let (in_pipe, in_plan) = match &self.stdin_cfg {
+            StdioKind::Inherit => (None, ChildStdio::Inherit),
+            StdioKind::Null => (None, ChildStdio::NullRead),
+            StdioKind::Piped => {
+                let p = RawPipe::new()?;
+                let r = p.read;
+                (Some(p), ChildStdio::Fd(r))
+            }
+            StdioKind::Fd(fd) => (None, ChildStdio::Fd(*fd)),
+            StdioKind::Owned(f) => (None, ChildStdio::Fd(f.as_raw_fd())),
+        };
+        let (out_pipe, out_plan) = match &self.stdout_cfg {
+            StdioKind::Inherit => (None, ChildStdio::Inherit),
+            StdioKind::Null => (None, ChildStdio::NullWrite),
+            StdioKind::Piped => {
+                let p = RawPipe::new()?;
+                let w = p.write;
+                (Some(p), ChildStdio::Fd(w))
+            }
+            StdioKind::Fd(fd) => (None, ChildStdio::Fd(*fd)),
+            StdioKind::Owned(f) => (None, ChildStdio::Fd(f.as_raw_fd())),
+        };
+        let (err_pipe, err_plan) = match &self.stderr_cfg {
+            StdioKind::Inherit => (None, ChildStdio::Inherit),
+            StdioKind::Null => (None, ChildStdio::NullWrite),
+            StdioKind::Piped => {
+                let p = RawPipe::new()?;
+                let w = p.write;
+                (Some(p), ChildStdio::Fd(w))
+            }
+            StdioKind::Fd(fd) => (None, ChildStdio::Fd(*fd)),
+            StdioKind::Owned(f) => (None, ChildStdio::Fd(f.as_raw_fd())),
+        };
 
         let mut tries_buf = Vec::new();
         let mut tries_offsets = Vec::new();
@@ -476,8 +916,9 @@ impl Command {
             // touches was built above, before the fork.
             unsafe {
                 let code = exec_child(
-                    out.write,
-                    err.write,
+                    in_plan,
+                    out_plan,
+                    err_plan,
                     &tries_buf,
                     &tries_offsets,
                     &argv,
@@ -488,10 +929,39 @@ impl Command {
             }
         }
 
-        // Parent. Close the write ends first, or the reads never see EOF.
-        out.close_write();
-        err.close_write();
-        Some(Child { pid, out, err, status: None })
+        // Parent. Close the child's pipe ends first, or reads never see EOF.
+        let stdin = match in_pipe {
+            Some(mut p) => {
+                p.close_read();
+                Some(ChildStdin { fd: p.take_write() })
+            }
+            None => None,
+        };
+        let (stdout, out_done) = match out_pipe {
+            Some(mut p) => {
+                p.close_write();
+                (Some(ChildStdout { fd: p.take_read() }), false)
+            }
+            None => (None, true),
+        };
+        let (stderr, err_done) = match err_pipe {
+            Some(mut p) => {
+                p.close_write();
+                (Some(ChildStderr { fd: p.take_read() }), false)
+            }
+            None => (None, true),
+        };
+        Some(Child {
+            pid,
+            stdin,
+            stdout,
+            stderr,
+            out_buf: Vec::new(),
+            err_buf: Vec::new(),
+            out_done,
+            err_done,
+            status: None,
+        })
     }
 
     /// Run it to completion and collect both streams.
@@ -503,6 +973,7 @@ impl Command {
     /// Unbounded. A caller that needs a deadline spawns and keeps its own.
     pub fn output(self) -> Option<Output> {
         let mut child = self.spawn()?;
+        drop(child.stdin.take());
         while !child.drained() {
             child.read_ready(None);
         }
@@ -564,24 +1035,26 @@ impl Command {
     }
 
     fn environment(&self, buf: &mut Vec<u8>, offsets: &mut Vec<usize>) {
-        #[cfg(target_os = "none")]
-        {
-            for existing in crate::env::environ() {
-                if !self.is_key_overridden(&existing, 0) {
-                    push_nul_entry(buf, offsets, &existing);
+        if !self.env_cleared {
+            #[cfg(target_os = "none")]
+            {
+                for existing in crate::env::environ() {
+                    if !self.is_key_overridden(&existing, 0) {
+                        push_nul_entry(buf, offsets, &existing);
+                    }
                 }
             }
-        }
-        #[cfg(not(target_os = "none"))]
-        {
-            let envp = unsafe { crate::env::raw_environ_ptr() };
-            if !envp.is_null() {
-                let mut i = 0usize;
-                loop {
-                    if !unsafe { self.step_base_env(envp, i, buf, offsets) } {
-                        break;
+            #[cfg(not(target_os = "none"))]
+            {
+                let envp = unsafe { crate::env::raw_environ_ptr() };
+                if !envp.is_null() {
+                    let mut i = 0usize;
+                    loop {
+                        if !unsafe { self.step_base_env(envp, i, buf, offsets) } {
+                            break;
+                        }
+                        i += 1;
                     }
-                    i += 1;
                 }
             }
         }
@@ -594,26 +1067,34 @@ impl Command {
     }
 }
 
-/// A running child and its two pipes.
+/// A running child and its piped handles.
 ///
 /// The parts a caller needs to impose its own policy: read what is there, ask whether it has
 /// exited, kill it, wait for it. A deadline is one such policy and is not one of these, because
 /// what counts as too long is the caller's question and not this crate's.
 pub struct Child {
     pid: libc::pid_t,
-    out: Pipe,
-    err: Pipe,
+    /// Present when `stdin` was configured with [`Stdio::piped`].
+    pub stdin: Option<ChildStdin>,
+    /// Present when `stdout` was configured with [`Stdio::piped`].
+    pub stdout: Option<ChildStdout>,
+    /// Present when `stderr` was configured with [`Stdio::piped`].
+    pub stderr: Option<ChildStderr>,
+    out_buf: Vec<u8>,
+    err_buf: Vec<u8>,
+    out_done: bool,
+    err_done: bool,
     /// Kept once it has been waited on, because `waitpid` answers only once.
     status: Option<i32>,
 }
 
 impl Child {
-    /// Whether both pipes have reached end of file.
+    /// Whether both output pipes have reached end of file (or were not piped).
     ///
     /// **Not the same as having exited.** A program can close its output and keep running, which
     /// is why a caller with a deadline still has to watch the clock after this turns true.
     pub fn drained(&self) -> bool {
-        self.out.done && self.err.done
+        (self.out_done || self.stdout.is_none()) && (self.err_done || self.stderr.is_none())
     }
 
     /// Wait until either pipe has something or `timeout` passes, and read whatever arrived.
@@ -625,16 +1106,24 @@ impl Child {
         // time it is polled, so leaving a finished one in the set makes this return instantly
         // and the caller spin at full speed until the other one closes. A compiler that writes
         // nothing to stdout and takes five minutes over stderr is that case exactly.
+        let out_fd = match &self.stdout {
+            Some(s) if !self.out_done => Some(s.fd),
+            _ => None,
+        };
+        let err_fd = match &self.stderr {
+            Some(s) if !self.err_done => Some(s.fd),
+            _ => None,
+        };
         let mut fds = [libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }; 2];
         let mut watched: [bool; 2] = [false, false];
         let mut n = 0;
-        if !self.out.done {
-            fds[n].fd = self.out.read;
+        if let Some(fd) = out_fd {
+            fds[n].fd = fd;
             watched[0] = true;
             n += 1;
         }
-        if !self.err.done {
-            fds[n].fd = self.err.read;
+        if let Some(fd) = err_fd {
+            fds[n].fd = fd;
             watched[1] = true;
             n += 1;
         }
@@ -669,19 +1158,23 @@ impl Child {
             // **Say the pipes are finished rather than leaving the caller to spin.** Nothing
             // will become readable after a `poll` that failed for a reason other than a signal,
             // and a caller looping on `drained` would never stop.
-            self.out.done = true;
-            self.err.done = true;
+            self.out_done = true;
+            self.err_done = true;
             return;
         }
         let mut slot = 0;
         if watched[0] {
             if fds[slot].revents != 0 {
-                self.out.take_ready();
+                if let Some(fd) = out_fd {
+                    take_ready_fd(fd, &mut self.out_buf, &mut self.out_done);
+                }
             }
             slot += 1;
         }
         if watched[1] && fds[slot].revents != 0 {
-            self.err.take_ready();
+            if let Some(fd) = err_fd {
+                take_ready_fd(fd, &mut self.err_buf, &mut self.err_done);
+            }
         }
     }
 
@@ -757,12 +1250,12 @@ impl Child {
 
     /// What has arrived on stdout so far, for a caller that needs it before the child is done.
     pub fn stdout_so_far(&self) -> &[u8] {
-        &self.out.got
+        &self.out_buf
     }
 
     /// What it said, with the code the caller got from `wait`.
     pub fn into_output(&self, code: i32) -> Output {
-        Output { code, stdout: self.out.got.clone(), stderr: self.err.got.clone() }
+        Output { code, stdout: self.out_buf.clone(), stderr: self.err_buf.clone() }
     }
 }
 
@@ -775,16 +1268,21 @@ fn exit_code(status: libc::c_int) -> i32 {
     }
 }
 
-/// A copy of `fd` above the three standard descriptors, or `fd` if it is already clear of them.
+/// A copy of `fd` above the three standard descriptors, or `fd` with `FD_CLOEXEC` set if it is
+/// already clear of them.
 ///
 /// `F_DUPFD_CLOEXEC` rather than `F_DUPFD`, because the copy has to carry close-on-exec like the
 /// original: this runs in a child that relies on the flag to close everything it is not handing
 /// to the program it is about to become.
 ///
-/// Returns negative if the duplication failed, which the caller treats as fatal.
+/// Returns negative if the duplication or flag update failed, which the caller treats as fatal.
 unsafe fn above_stdio(fd: libc::c_int) -> libc::c_int {
     if fd > 2 {
-        return fd.wrapping_add(0);
+        let flags = unsafe { libc::fcntl2(fd, libc::F_GETFD) };
+        if flags < 0 || unsafe { libc::fcntl3(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
+            return -1;
+        }
+        return fd;
     }
     unsafe { libc::fcntl3(fd, libc::F_DUPFD_CLOEXEC, 3) }
 }

@@ -262,6 +262,7 @@ unsafe extern "C" {
     pub fn fsync(fd: c_int) -> c_int;
     pub fn sync();
     pub fn chroot(path: *const c_char) -> c_int;
+    pub fn chmod(path: *const c_char, mode: mode_t) -> c_int;
     pub fn fchmod(fd: c_int, mode: mode_t) -> c_int;
     pub fn geteuid() -> uid_t;
     pub fn getuid() -> uid_t;

@@ -543,6 +543,11 @@ impl Metadata {
         self.st.st_mode & libc::S_IFMT == libc::S_IFREG
     }
 
+    /// Whether it is a symbolic link.
+    pub fn is_symlink(&self) -> bool {
+        self.st.st_mode & libc::S_IFMT == libc::S_IFLNK
+    }
+
     /// The permission bits.
     ///
     /// The raw mode, not a `Permissions` type. The one caller checks whether the output file is
@@ -593,6 +598,15 @@ pub fn symlink_metadata(path: impl AsRef<Path>) -> Result<Metadata> {
         return Err(err("lstat"));
     }
     Ok(Metadata { st })
+}
+
+/// Set permissions on a path via `chmod(2)`.
+pub fn set_permissions(path: impl AsRef<Path>, mode: u32) -> Result<()> {
+    let c = path.as_ref().as_c();
+    if unsafe { libc::chmod(c.as_ptr().cast(), mode as libc::mode_t) } != 0 {
+        return Err(Error::from_errno(Errno::current(), "chmod"));
+    }
+    Ok(())
 }
 
 fn zero_path_buf() -> Vec<u8> {
