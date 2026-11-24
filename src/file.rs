@@ -731,10 +731,13 @@ pub fn create_dir_all(path: impl AsRef<Path>) -> Result<()> {
     Ok(())
 }
 
-/// Remove a name, and do not care whether it was there.
-pub fn remove_file(path: impl AsRef<Path>) {
+/// Remove a file.
+pub fn remove_file(path: impl AsRef<Path>) -> Result<()> {
     let c = path.as_ref().as_c();
-    unsafe { libc::unlink(c.as_ptr().cast()) };
+    if unsafe { libc::unlink(c.as_ptr().cast()) } != 0 {
+        return Err(Error::from_errno(Errno::current(), "unlink"));
+    }
+    Ok(())
 }
 
 /// Create a hard link.
