@@ -57,7 +57,6 @@ pub use crate::libc_lite as libc;
 pub mod channel;
 pub mod clock;
 pub mod command;
-pub mod compat;
 #[cfg(target_os = "none")]
 pub mod reactive {
     pub use ::libc_rs::reactive::*;
