@@ -321,7 +321,7 @@ impl File {
     /// Read into a buffer, returning how much arrived. Zero means end of file.
     pub fn read(&mut self, out: &mut [u8]) -> Result<usize> {
         loop {
-            let n = unsafe { libc::read(self.fd, out.as_mut_ptr().cast(), out.len()) };
+            let n = unsafe { libc::read(self.fd, out.as_mut_ptr().cast(), out.len().min(1 << 30)) };
             if n < 0 {
                 if Errno::current().0 == libc::EINTR {
                     continue;
