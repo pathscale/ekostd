@@ -372,7 +372,9 @@ impl File {
     /// Write all of `bytes`, looping over short writes.
     pub fn write_all(&mut self, mut bytes: &[u8]) -> Result<()> {
         while !bytes.is_empty() {
-            let n = unsafe { libc::write(self.fd, bytes.as_ptr().cast(), bytes.len()) };
+            // One write(2) call takes at most INT_MAX bytes on macOS and fails with EINVAL above it.
+            let take = bytes.len().min(1 << 30);
+            let n = unsafe { libc::write(self.fd, bytes.as_ptr().cast(), take) };
             if n < 0 {
                 if Errno::current().0 == libc::EINTR {
                     continue;
