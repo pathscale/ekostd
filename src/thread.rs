@@ -1650,11 +1650,36 @@ impl<T> Drop for JoinHandle<T> {
     /// Never waits or starts a reaper. Failure to release native ownership is fatal;
     /// use try_detach explicitly to handle a native error while retaining the handle.
     fn drop(&mut self) {
-        if self.try_detach().is_err() {
+        if let Err(err) = self.try_detach() {
             #[cfg(target_os = "none")]
             panic!("JoinHandle::try_detach failed");
             #[cfg(not(target_os = "none"))]
             unsafe {
+                let mut buf = [0u8; 96];
+                let prefix = b"trap: cause=eko::thread::JoinHandle::drop_detach_failed errno=";
+                buf[..prefix.len()].copy_from_slice(prefix);
+                let mut n = prefix.len();
+                if err.0 < 0 {
+                    buf[n] = b'-';
+                    n += 1;
+                }
+                let mut v = err.0.unsigned_abs();
+                let mut digits = [0u8; 10];
+                let mut d = digits.len();
+                loop {
+                    d -= 1;
+                    digits[d] = b'0' + (v % 10) as u8;
+                    v /= 10;
+                    if v == 0 {
+                        break;
+                    }
+                }
+                let slice = &digits[d..];
+                buf[n..n + slice.len()].copy_from_slice(slice);
+                n += slice.len();
+                buf[n] = b'\n';
+                n += 1;
+                let _ = libc::write(2, buf.as_ptr().cast(), n);
                 libc::abort()
             }
         }

@@ -33,8 +33,12 @@ pub fn exit(code: i32) -> ! {
 
 /// Terminate immediately without unwinding or running Rust destructors.
 pub fn abort() -> ! {
-    // Safe: abort takes no arguments and never returns.
-    unsafe { libc::abort() }
+    let msg = b"trap: cause=eko::proc::abort\n";
+    // Safe: writes a static slice to stderr before terminating without returning.
+    unsafe {
+        let _ = libc::write(2, msg.as_ptr().cast(), msg.len());
+        libc::abort()
+    }
 }
 
 /// Real user ID of the calling process.

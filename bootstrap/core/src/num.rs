@@ -126,7 +126,7 @@ macro_rules! integer {
                 if self <= 0 { None } else { Some(Self::BITS - 1 - self.leading_zeros()) }
             }
             pub const fn ilog2(self) -> u32 {
-                match self.checked_ilog2() { Some(v) => v, None => crate::intrinsics::abort() }
+                match self.checked_ilog2() { Some(v) => v, None => crate::alloc::trap_abort_stderr("core::num::ilog2_nonpositive") }
             }
             pub const fn checked_ilog(self, base: Self) -> Option<u32> {
                 if self <= 0 || base <= 1 { return None; }
@@ -139,13 +139,13 @@ macro_rules! integer {
                 Some(log)
             }
             pub const fn ilog(self, base: Self) -> u32 {
-                match self.checked_ilog(base) { Some(v) => v, None => crate::intrinsics::abort() }
+                match self.checked_ilog(base) { Some(v) => v, None => crate::alloc::trap_abort_stderr("core::num::ilog_invalid") }
             }
             pub const fn checked_ilog10(self) -> Option<u32> {
                 if self <= 0 { None } else { self.checked_ilog(10) }
             }
             pub const fn ilog10(self) -> u32 {
-                match self.checked_ilog10() { Some(v) => v, None => crate::intrinsics::abort() }
+                match self.checked_ilog10() { Some(v) => v, None => crate::alloc::trap_abort_stderr("core::num::ilog10_nonpositive") }
             }
             pub const fn overflowing_add(self, rhs: Self) -> (Self, bool) { add_with_overflow(self, rhs) }
             pub const fn overflowing_sub(self, rhs: Self) -> (Self, bool) { sub_with_overflow(self, rhs) }
@@ -244,7 +244,7 @@ macro_rules! unsigned {
                 if self <= 1 { return 1; }
                 let mut n: Self = 1;
                 while n < self {
-                    if n > Self::MAX / 2 { crate::intrinsics::abort(); }
+                    if n > Self::MAX / 2 { crate::alloc::trap_abort_stderr("core::num::next_power_of_two_overflow"); }
                     n = n * 2;
                 }
                 n
@@ -984,7 +984,7 @@ macro_rules! float_impl {
             }
             #[inline]
             pub const fn clamp(self, min: Self, max: Self) -> Self {
-                if min > max { crate::intrinsics::abort(); }
+                if min > max { crate::alloc::trap_abort_stderr("core::num::float_clamp_min_gt_max"); }
                 let mut x = self;
                 if x < min { x = min; }
                 if x > max { x = max; }

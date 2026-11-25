@@ -30,7 +30,7 @@ impl<T> Option<T> {
 
     /// The value, without checking. `None` here is undefined behaviour.
     pub unsafe fn unwrap_unchecked(self) -> T {
-        match self { Some(value) => value, None => unsafe { crate::hint::unreachable_unchecked() } }
+        match self { Some(value) => value, None => crate::alloc::trap_abort_stderr("core::option::unwrap_unchecked") }
     }
 
     /// Moves the value out, leaving `None`.
@@ -124,7 +124,7 @@ impl<T> Option<T> {
     /// Puts the result of `f` in when empty, and lends what is then inside.
     pub fn get_or_insert_with<F: FnOnce() -> T>(&mut self, f: F) -> &mut T {
         if self.is_none() { *self = Some(f()); }
-        match self { Some(x) => x, None => unsafe { crate::hint::unreachable_unchecked() } }
+        match self { Some(x) => x, None => crate::alloc::trap_abort_stderr("core::option::get_or_insert_with") }
     }
 
     /// Puts the default in when empty, and lends what is then inside.
@@ -135,7 +135,7 @@ impl<T> Option<T> {
     /// Puts `value` in, dropping what was there, and lends it.
     pub fn insert(&mut self, value: T) -> &mut T {
         *self = Some(value);
-        match self { Some(x) => x, None => unsafe { crate::hint::unreachable_unchecked() } }
+        match self { Some(x) => x, None => crate::alloc::trap_abort_stderr("core::option::insert") }
     }
 
     /// Puts `value` in and returns what was there.

@@ -50,7 +50,7 @@ impl<T, E> Result<T, E> {
     #[track_caller]
     /// The value, without checking. `Err` here is undefined behaviour.
     pub unsafe fn unwrap_unchecked(self) -> T {
-        match self { Ok(value) => value, Err(_) => unsafe { crate::hint::unreachable_unchecked() } }
+        match self { Ok(value) => value, Err(_) => crate::alloc::trap_abort_stderr("core::result::unwrap_unchecked") }
     }
 
     #[track_caller]

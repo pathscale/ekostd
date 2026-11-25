@@ -192,7 +192,7 @@ impl<T> OnceCell<T> {
         let value = f();
         if self.get().is_some() { panic!("reentrant init"); }
         unsafe { *self.inner.get() = Some(value); }
-        match self.get() { Some(value) => value, None => unsafe { crate::hint::unreachable_unchecked() } }
+        match self.get() { Some(value) => value, None => crate::alloc::trap_abort_stderr("core::cell::OnceCell::get_or_init") }
     }
 }
 impl<T> crate::default::Default for OnceCell<T> { fn default() -> OnceCell<T> { OnceCell::new() } }

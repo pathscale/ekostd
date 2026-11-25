@@ -82,8 +82,151 @@ impl Layout {
 
 pub struct AllocError;
 
-pub fn handle_alloc_error(_layout: Layout) -> ! {
+#[cfg(unix)]
+unsafe extern "C" {
+    fn write(fd: i32, buf: *const u8, count: usize) -> isize;
+}
+
+pub(crate) struct RawTrapBuf {
+    buf: [u8; 192],
+    len: usize,
+}
+
+impl RawTrapBuf {
+    pub(crate) const fn new() -> Self {
+        Self { buf: [0u8; 192], len: 0 }
+    }
+
+    pub(crate) const fn push_bytes(&mut self, bytes: &[u8]) {
+        let mut i = 0;
+        while i < bytes.len() && self.len < self.buf.len() {
+            self.buf[self.len] = bytes[i];
+            self.len += 1;
+            i += 1;
+        }
+    }
+
+    pub(crate) const fn push_usize(&mut self, mut value: usize) {
+        let mut digits = [0u8; 20];
+        let mut d = digits.len();
+        loop {
+            d -= 1;
+            digits[d] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        while d < digits.len() && self.len < self.buf.len() {
+            self.buf[self.len] = digits[d];
+            self.len += 1;
+            d += 1;
+        }
+    }
+
+    #[rustc_do_not_const_check]
+    pub(crate) const fn write_stderr(&self) {
+        #[cfg(unix)]
+        unsafe {
+            let _ = write(2, self.buf.as_ptr(), self.len);
+        }
+    }
+}
+
+#[cold]
+#[inline(never)]
+#[rustc_nounwind]
+#[rustc_do_not_const_check]
+pub(crate) const fn trap_abort_stderr(cause: &str) -> ! {
+    let mut out = RawTrapBuf::new();
+    out.push_bytes(b"trap: cause=");
+    out.push_bytes(cause.as_bytes());
+    out.push_bytes(b"\n");
+    out.write_stderr();
     crate::intrinsics::abort()
+}
+
+#[cold]
+#[inline(never)]
+#[rustc_nounwind]
+#[rustc_do_not_const_check]
+pub(crate) const fn trap_abort_stderr_1(cause: &str, k1: &str, v1: usize) -> ! {
+    let mut out = RawTrapBuf::new();
+    out.push_bytes(b"trap: cause=");
+    out.push_bytes(cause.as_bytes());
+    out.push_bytes(b" ");
+    out.push_bytes(k1.as_bytes());
+    out.push_bytes(b"=");
+    out.push_usize(v1);
+    out.push_bytes(b"\n");
+    out.write_stderr();
+    crate::intrinsics::abort()
+}
+
+#[cold]
+#[inline(never)]
+#[rustc_nounwind]
+#[rustc_do_not_const_check]
+pub(crate) const fn trap_abort_stderr_2(cause: &str, k1: &str, v1: usize, k2: &str, v2: usize) -> ! {
+    let mut out = RawTrapBuf::new();
+    out.push_bytes(b"trap: cause=");
+    out.push_bytes(cause.as_bytes());
+    out.push_bytes(b" ");
+    out.push_bytes(k1.as_bytes());
+    out.push_bytes(b"=");
+    out.push_usize(v1);
+    out.push_bytes(b" ");
+    out.push_bytes(k2.as_bytes());
+    out.push_bytes(b"=");
+    out.push_usize(v2);
+    out.push_bytes(b"\n");
+    out.write_stderr();
+    crate::intrinsics::abort()
+}
+
+#[cold]
+#[inline(never)]
+#[rustc_nounwind]
+#[rustc_do_not_const_check]
+pub(crate) const fn trap_abort_stderr_3(
+    cause: &str,
+    k1: &str,
+    v1: usize,
+    k2: &str,
+    v2: usize,
+    k3: &str,
+    v3: usize,
+) -> ! {
+    let mut out = RawTrapBuf::new();
+    out.push_bytes(b"trap: cause=");
+    out.push_bytes(cause.as_bytes());
+    out.push_bytes(b" ");
+    out.push_bytes(k1.as_bytes());
+    out.push_bytes(b"=");
+    out.push_usize(v1);
+    out.push_bytes(b" ");
+    out.push_bytes(k2.as_bytes());
+    out.push_bytes(b"=");
+    out.push_usize(v2);
+    out.push_bytes(b" ");
+    out.push_bytes(k3.as_bytes());
+    out.push_bytes(b"=");
+    out.push_usize(v3);
+    out.push_bytes(b"\n");
+    out.write_stderr();
+    crate::intrinsics::abort()
+}
+
+#[cold]
+#[inline(never)]
+pub fn handle_alloc_error(layout: Layout) -> ! {
+    trap_abort_stderr_2(
+        "core::alloc::handle_alloc_error",
+        "requested",
+        layout.size(),
+        "align",
+        layout.align(),
+    )
 }
 
 pub unsafe trait GlobalAlloc {

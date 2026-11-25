@@ -22,10 +22,14 @@ pub fn spin_loop() {
 /// # Safety
 /// Execution must never reach this call.
 #[inline(always)]
-pub const unsafe fn unreachable_unchecked() -> ! { unsafe { crate::intrinsics::unreachable() } }
+pub const unsafe fn unreachable_unchecked() -> ! {
+    crate::alloc::trap_abort_stderr("core::hint::unreachable_unchecked")
+}
 /// # Safety
 /// The condition must be true whenever this function is called.
 #[inline(always)]
 pub const unsafe fn assert_unchecked(condition: bool) {
-    if !condition { unsafe { unreachable_unchecked() } }
+    if !condition {
+        crate::alloc::trap_abort_stderr("core::hint::assert_unchecked");
+    }
 }

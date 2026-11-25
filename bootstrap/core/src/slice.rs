@@ -105,17 +105,23 @@ unsafe impl<T> SliceIndex<[T]> for Range<usize> {
 
     #[inline(always)]
     fn index(self, slice: &[T]) -> &[T] {
+        let start = self.start;
+        let end = self.end;
+        let len = slice.len();
         match self.get(slice) {
             Some(s) => s,
-            None => crate::intrinsics::abort(),
+            None => crate::alloc::trap_abort_stderr_3("core::slice::range_index_oob", "start", start, "end", end, "len", len),
         }
     }
 
     #[inline(always)]
     fn index_mut(self, slice: &mut [T]) -> &mut [T] {
+        let start = self.start;
+        let end = self.end;
+        let len = slice.len();
         match self.get_mut(slice) {
             Some(s) => s,
-            None => crate::intrinsics::abort(),
+            None => crate::alloc::trap_abort_stderr_3("core::slice::range_index_mut_oob", "start", start, "end", end, "len", len),
         }
     }
 }
@@ -255,17 +261,23 @@ unsafe impl<T> SliceIndex<[T]> for RangeInclusive<usize> {
 
     #[inline(always)]
     fn index(self, slice: &[T]) -> &[T] {
+        let start = *self.start();
+        let end = *self.end();
+        let len = slice.len();
         match self.get(slice) {
             Some(s) => s,
-            None => crate::intrinsics::abort(),
+            None => crate::alloc::trap_abort_stderr_3("core::slice::range_inclusive_index_oob", "start", start, "end", end, "len", len),
         }
     }
 
     #[inline(always)]
     fn index_mut(self, slice: &mut [T]) -> &mut [T] {
+        let start = *self.start();
+        let end = *self.end();
+        let len = slice.len();
         match self.get_mut(slice) {
             Some(s) => s,
-            None => crate::intrinsics::abort(),
+            None => crate::alloc::trap_abort_stderr_3("core::slice::range_inclusive_index_mut_oob", "start", start, "end", end, "len", len),
         }
     }
 }
@@ -613,17 +625,19 @@ impl<T> [T] {
 
     #[inline(always)]
     pub const fn split_at(&self, mid: usize) -> (&[T], &[T]) {
+        let len = self.len();
         match self.split_at_checked(mid) {
             Some(pair) => pair,
-            None => crate::intrinsics::abort(),
+            None => crate::alloc::trap_abort_stderr_2("core::slice::split_at_oob", "mid", mid, "len", len),
         }
     }
 
     #[inline(always)]
     pub const fn split_at_mut(&mut self, mid: usize) -> (&mut [T], &mut [T]) {
+        let len = self.len();
         match self.split_at_mut_checked(mid) {
             Some(pair) => pair,
-            None => crate::intrinsics::abort(),
+            None => crate::alloc::trap_abort_stderr_2("core::slice::split_at_mut_oob", "mid", mid, "len", len),
         }
     }
 
@@ -633,7 +647,7 @@ impl<T> [T] {
         T: Copy,
     {
         if self.len() != src.len() {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_2("core::slice::copy_from_slice_len_mismatch", "dst_len", self.len(), "src_len", src.len());
         }
         unsafe {
             ptr::copy_nonoverlapping(src.as_ptr(), self.as_mut_ptr(), self.len());
@@ -644,7 +658,7 @@ impl<T> [T] {
     pub const fn swap(&mut self, a: usize, b: usize) {
         let len = self.len();
         if a >= len || b >= len {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_3("core::slice::swap_oob", "a", a, "b", b, "len", len);
         }
         unsafe {
             let pa = self.as_mut_ptr().add(a);
@@ -757,7 +771,7 @@ impl<T> [T] {
 
     /// Every run of size neighbouring elements, each one element further on than the last.
     pub fn windows(&self, size: usize) -> Windows<'_, T> {
-        if size == 0 { crate::intrinsics::abort(); }
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::windows_zero_size", "len", self.len()); }
         Windows { rest: self, size }
     }
 
@@ -843,25 +857,25 @@ impl<T> [T] {
 
     /// Consecutive pieces of `size` elements; the last one holds what is left and may be shorter.
     pub fn chunks(&self, size: usize) -> Chunks<'_, T> {
-        if size == 0 { crate::intrinsics::abort(); }
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::chunks_zero_size", "len", self.len()); }
         Chunks { rest: self, size }
     }
 
     /// As `chunks`, lending each piece mutably.
     pub fn chunks_mut(&mut self, size: usize) -> ChunksMut<'_, T> {
-        if size == 0 { crate::intrinsics::abort(); }
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::chunks_mut_zero_size", "len", self.len()); }
         ChunksMut { rest: self, size }
     }
 
     /// Consecutive pieces of `size` elements from the end; the last one yielded may be shorter.
     pub fn rchunks(&self, size: usize) -> RChunks<'_, T> {
-        if size == 0 { crate::intrinsics::abort(); }
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::rchunks_zero_size", "len", self.len()); }
         RChunks { rest: self, size }
     }
 
     /// Consecutive pieces of `size` elements from the end; what does not fill a piece is the remainder.
     pub fn rchunks_exact(&self, size: usize) -> RChunksExact<'_, T> {
-        if size == 0 { crate::intrinsics::abort(); }
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::rchunks_exact_zero_size", "len", self.len()); }
         let rem = self.len() % size;
         let (remainder, rest) = self.split_at(rem);
         RChunksExact { rest, remainder, size }
@@ -875,20 +889,20 @@ impl<T> [T] {
         let len = self.len();
         let start = match src.start_bound() {
             crate::ops::Bound::Included(&s) => s,
-            crate::ops::Bound::Excluded(&s) => s.checked_add(1).unwrap_or_else(|| crate::intrinsics::abort()),
+            crate::ops::Bound::Excluded(&s) => s.checked_add(1).unwrap_or_else(|| crate::alloc::trap_abort_stderr_2("core::slice::copy_within_start_overflow", "start", s, "len", len)),
             crate::ops::Bound::Unbounded => 0,
         };
         let end = match src.end_bound() {
-            crate::ops::Bound::Included(&e) => e.checked_add(1).unwrap_or_else(|| crate::intrinsics::abort()),
+            crate::ops::Bound::Included(&e) => e.checked_add(1).unwrap_or_else(|| crate::alloc::trap_abort_stderr_2("core::slice::copy_within_end_overflow", "end", e, "len", len)),
             crate::ops::Bound::Excluded(&e) => e,
             crate::ops::Bound::Unbounded => len,
         };
         if start > end || end > len {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_3("core::slice::copy_within_src_oob", "start", start, "end", end, "len", len);
         }
         let count = end - start;
         if dest > len - count {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_3("core::slice::copy_within_dest_oob", "dest", dest, "count", count, "len", len);
         }
         unsafe {
             let ptr = self.as_mut_ptr();
@@ -898,7 +912,7 @@ impl<T> [T] {
 
     /// Consecutive pieces of exactly `size` elements; what does not fill a piece is the remainder.
     pub fn chunks_exact(&self, size: usize) -> ChunksExact<'_, T> {
-        if size == 0 { crate::intrinsics::abort(); }
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::chunks_exact_zero_size", "len", self.len()); }
         let whole = self.len() - self.len() % size;
         let (rest, remainder) = self.split_at(whole);
         ChunksExact { rest, remainder, size }
@@ -906,7 +920,7 @@ impl<T> [T] {
 
     /// As `chunks_exact`, lending each piece mutably. The remainder is not visited.
     pub fn chunks_exact_mut(&mut self, size: usize) -> ChunksExactMut<'_, T> {
-        if size == 0 { crate::intrinsics::abort(); }
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::chunks_exact_mut_zero_size", "len", self.len()); }
         let whole = self.len() - self.len() % size;
         let (rest, rem) = self.split_at_mut(whole);
         ChunksExactMut { rest, rem, size }
@@ -922,7 +936,7 @@ impl<T> [T] {
     /// and a remainder slice with length strictly less than `N`.
     pub const fn as_chunks<const N: usize>(&self) -> (&[[T; N]], &[T]) {
         if N == 0 {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_1("core::slice::as_chunks_zero_size", "len", self.len());
         }
         let len_rounded_down = (self.len() / N) * N;
         let (multiple_of_n, remainder) = unsafe { self.split_at_unchecked(len_rounded_down) };
@@ -934,7 +948,7 @@ impl<T> [T] {
     /// and a remainder slice with length strictly less than `N`.
     pub const fn as_rchunks<const N: usize>(&self) -> (&[T], &[[T; N]]) {
         if N == 0 {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_1("core::slice::as_rchunks_zero_size", "len", self.len());
         }
         let split_at = self.len() % N;
         let (remainder, multiple_of_n) = unsafe { self.split_at_unchecked(split_at) };
@@ -952,7 +966,7 @@ impl<T> [T] {
     /// and a remainder slice with length strictly less than `N`.
     pub const fn as_chunks_mut<const N: usize>(&mut self) -> (&mut [[T; N]], &mut [T]) {
         if N == 0 {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_1("core::slice::as_chunks_mut_zero_size", "len", self.len());
         }
         let len_rounded_down = (self.len() / N) * N;
         let (multiple_of_n, remainder) = unsafe { self.split_at_mut_unchecked(len_rounded_down) };
@@ -964,7 +978,7 @@ impl<T> [T] {
     /// and a remainder slice with length strictly less than `N`.
     pub const fn as_rchunks_mut<const N: usize>(&mut self) -> (&mut [T], &mut [[T; N]]) {
         if N == 0 {
-            crate::intrinsics::abort();
+            crate::alloc::trap_abort_stderr_1("core::slice::as_rchunks_mut_zero_size", "len", self.len());
         }
         let split_at = self.len() % N;
         let (remainder, multiple_of_n) = unsafe { self.split_at_mut_unchecked(split_at) };
