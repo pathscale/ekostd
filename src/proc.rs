@@ -12,7 +12,42 @@ pub fn id() -> u32 {
 /// `std::thread::available_parallelism` returns a `Result<NonZero<usize>>` because it can fail to
 /// ask. This returns 1 in that case, which is what every caller here does with the error anyway,
 /// and 1 is the answer that cannot be wrong.
+#[cfg(all(target_os = "macos", not(target_os = "none")))]
+fn macos_perf_level0_cpus() -> Option<usize> {
+    let include_ecores = unsafe { libc::getenv(c"EKO_INCLUDE_ECORES".as_ptr()) };
+    if !include_ecores.is_null() {
+        let b0 = unsafe { *include_ecores } as u8;
+        if b0 == b'1' && (unsafe { *include_ecores.add(1) } as u8) == 0 {
+            return None;
+        }
+    }
+    let mut raw = [0u8; 8];
+    let mut len = raw.len();
+    let rc = unsafe {
+        libc::sysctlbyname(
+            c"hw.perflevel0.logicalcpu".as_ptr(),
+            raw.as_mut_ptr().cast(),
+            &mut len,
+            core::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return None;
+    }
+    let val: i64 = match len {
+        4 => i64::from(i32::from_ne_bytes([raw[0], raw[1], raw[2], raw[3]])),
+        8 => i64::from_ne_bytes(raw),
+        _ => return None,
+    };
+    (val >= 1).then_some(val as usize)
+}
+
 pub fn available_parallelism() -> usize {
+    #[cfg(all(target_os = "macos", not(target_os = "none")))]
+    if let Some(pcores) = macos_perf_level0_cpus() {
+        return pcores;
+    }
     let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
     if n < 1 {
         1

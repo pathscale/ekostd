@@ -76,6 +76,18 @@ where
             }
             return Err(Errno(detach_rc));
         }
+        #[cfg(target_os = "macos")]
+        {
+            // Request Performance-core scheduling (QOS_CLASS_USER_INTERACTIVE) on both the
+            // coordinator thread and newly spawned worker threads so barrier-synchronized
+            // pools avoid E-core tail stragglers and hold full P-core / SME2 clock residency.
+            let _ = unsafe {
+                libc::pthread_set_qos_class_self_np(libc::QOS_CLASS_USER_INTERACTIVE, 0)
+            };
+            let _ = unsafe {
+                libc::pthread_attr_set_qos_class_np(&mut attr, libc::QOS_CLASS_USER_INTERACTIVE, 0)
+            };
+        }
 
         let mut tid: libc::pthread_t = unsafe { core::mem::zeroed() };
         let create_rc =
@@ -1528,6 +1540,19 @@ impl Builder {
                     drop(unsafe { Box::from_raw(payload) });
                     return Err(Errno(stack_rc));
                 }
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = unsafe {
+                    libc::pthread_set_qos_class_self_np(libc::QOS_CLASS_USER_INTERACTIVE, 0)
+                };
+                let _ = unsafe {
+                    libc::pthread_attr_set_qos_class_np(
+                        &mut attr,
+                        libc::QOS_CLASS_USER_INTERACTIVE,
+                        0,
+                    )
+                };
             }
             let mut tid: libc::pthread_t = unsafe { core::mem::zeroed() };
             let rc = unsafe {

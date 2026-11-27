@@ -45,6 +45,10 @@ pub const EINVAL: c_int = 22;
 
 #[cfg(target_os = "macos")]
 pub const PTHREAD_CREATE_DETACHED: c_int = 2;
+#[cfg(target_os = "macos")]
+pub type qos_class_t = core::ffi::c_uint;
+#[cfg(target_os = "macos")]
+pub const QOS_CLASS_USER_INTERACTIVE: qos_class_t = 0x21;
 #[cfg(target_os = "linux")]
 pub const PTHREAD_CREATE_DETACHED: c_int = 1;
 
@@ -286,6 +290,15 @@ unsafe extern "C" {
 
     pub fn pthread_get_stackaddr_np(thread: pthread_t) -> *mut c_void;
     pub fn pthread_get_stacksize_np(thread: pthread_t) -> usize;
+    pub fn pthread_attr_set_qos_class_np(
+        attr: *mut pthread_attr_t,
+        qos_class: qos_class_t,
+        relative_priority: c_int,
+    ) -> c_int;
+    pub fn pthread_set_qos_class_self_np(
+        qos_class: qos_class_t,
+        relative_priority: c_int,
+    ) -> c_int;
 }
 
 #[cfg(target_os = "linux")]
