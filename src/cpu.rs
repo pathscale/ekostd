@@ -6,12 +6,12 @@
 //! operating system on every architecture except x86.
 //!
 //! So it comes from the operating system here instead. This is not a reimplementation of feature
-//! detection in general; it is the six aarch64 predicates and the twenty x86-64 predicates that
+//! detection in general; it is the nine aarch64 predicates and the twenty x86-64 predicates that
 //! the backend actually reads, and nothing else. Adding one is adding a field.
 //!
 //! **Not cached.** `std_detect` memoises because `is_x86_feature_detected!` can sit in a hot
 //! loop; the only caller here is `cranelift_native::infer_native_flags`, which runs twice per
-//! compilation unit. Six `sysctl` calls at that rate are not worth a static to get wrong. A
+//! compilation unit. Eleven `sysctl` calls at that rate are not worth a static to get wrong. A
 //! caller that does put this in a loop should cache it itself, or this should grow one.
 //!
 //! The bit positions and sysctl names are the ones `std_detect` uses, which are in turn the ones
@@ -41,6 +41,12 @@ pub struct Aarch64Features {
     pub i8mm: bool,
     /// FEAT_BTI: branch target identification, which changes how pages are mapped executable.
     pub bti: bool,
+    /// FEAT_BF16: BFloat16 arithmetic and `BFMMLA` / `BFDOT` matrix-multiply instructions.
+    pub bf16: bool,
+    /// FEAT_SME with `SME_F32F32` (`FMOPA` 32-bit float outer products).
+    pub sme: bool,
+    /// FEAT_SME2 with `SME_B16F32` (`BFMOPA` BFloat16-to-FP32 outer products).
+    pub sme2: bool,
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -62,6 +68,11 @@ impl Aarch64Features {
 /// `os/darwin/aarch64.rs`, which is where these exact names come from.
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple", not(target_os = "none")))]
 fn detect_aarch64() -> Aarch64Features {
+    let sme = sysctl_flag(c"hw.optional.arm.FEAT_SME")
+        && sysctl_flag(c"hw.optional.arm.SME_F32F32");
+    let sme2 = sme
+        && sysctl_flag(c"hw.optional.arm.FEAT_SME2")
+        && sysctl_flag(c"hw.optional.arm.SME_B16F32");
     Aarch64Features {
         lse: sysctl_flag(c"hw.optional.arm.FEAT_LSE"),
         pauth: sysctl_flag(c"hw.optional.arm.FEAT_PAuth"),
@@ -69,6 +80,9 @@ fn detect_aarch64() -> Aarch64Features {
         dotprod: sysctl_flag(c"hw.optional.arm.FEAT_DotProd"),
         i8mm: sysctl_flag(c"hw.optional.arm.FEAT_I8MM"),
         bti: sysctl_flag(c"hw.optional.arm.FEAT_BTI"),
+        bf16: sysctl_flag(c"hw.optional.arm.FEAT_BF16"),
+        sme,
+        sme2,
     }
 }
 
@@ -107,7 +121,9 @@ fn detect_aarch64() -> Aarch64Features {
 
     let hwcap = unsafe { libc::getauxval(AT_HWCAP) };
     let hwcap2 = unsafe { libc::getauxval(AT_HWCAP2) };
-    let bit = |word: libc::c_ulong, n: u32| word & (1 << n) != 0;
+    let bit = |word: libc::c_ulong, n: u32| ((word as u64) & (1u64 << n)) != 0;
+    let sme = bit(hwcap2, 23) && bit(hwcap2, 31);
+    let sme2 = sme && bit(hwcap2, 37) && bit(hwcap2, 34);
 
     Aarch64Features {
         lse: bit(hwcap, 8),
@@ -116,6 +132,9 @@ fn detect_aarch64() -> Aarch64Features {
         dotprod: bit(hwcap, 20),
         i8mm: bit(hwcap2, 13),
         bti: bit(hwcap2, 17),
+        bf16: bit(hwcap2, 14),
+        sme,
+        sme2,
     }
 }
 
