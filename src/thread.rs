@@ -119,10 +119,112 @@ extern "C" fn detached_trampoline<F: FnOnce() + Send + 'static>(
     core::ptr::null_mut()
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(all(target_os = "macos", not(target_os = "none")))]
+pub(crate) struct RawMutex(core::sync::atomic::AtomicU32);
+
+#[cfg(all(target_os = "macos", not(target_os = "none")))]
+impl RawMutex {
+    const fn new() -> Self {
+        Self(core::sync::atomic::AtomicU32::new(0))
+    }
+
+    #[inline]
+    fn try_lock(&self) -> bool {
+        self.0
+            .compare_exchange(
+                0,
+                1,
+                core::sync::atomic::Ordering::Acquire,
+                core::sync::atomic::Ordering::Relaxed,
+            )
+            .is_ok()
+    }
+
+    #[inline]
+    fn lock(&self) {
+        if self
+            .0
+            .compare_exchange_weak(
+                0,
+                1,
+                core::sync::atomic::Ordering::Acquire,
+                core::sync::atomic::Ordering::Relaxed,
+            )
+            .is_ok()
+        {
+            return;
+        }
+        self.lock_contended();
+    }
+
+    #[cold]
+    fn lock_contended(&self) {
+        for _ in 0..64 {
+            let state = self.0.load(core::sync::atomic::Ordering::Relaxed);
+            if state == 0 {
+                if self
+                    .0
+                    .compare_exchange_weak(
+                        0,
+                        1,
+                        core::sync::atomic::Ordering::Acquire,
+                        core::sync::atomic::Ordering::Relaxed,
+                    )
+                    .is_ok()
+                {
+                    return;
+                }
+            } else if state == 2 {
+                break;
+            }
+            core::hint::spin_loop();
+        }
+        loop {
+            let state = self.0.load(core::sync::atomic::Ordering::Relaxed);
+            if state == 0 {
+                if self
+                    .0
+                    .compare_exchange_weak(
+                        0,
+                        2,
+                        core::sync::atomic::Ordering::Acquire,
+                        core::sync::atomic::Ordering::Relaxed,
+                    )
+                    .is_ok()
+                {
+                    return;
+                }
+                continue;
+            }
+            if state == 1
+                && self
+                    .0
+                    .compare_exchange(
+                        1,
+                        2,
+                        core::sync::atomic::Ordering::Relaxed,
+                        core::sync::atomic::Ordering::Relaxed,
+                    )
+                    .is_err()
+            {
+                continue;
+            }
+            ulock::wait(&self.0, 2, 0);
+        }
+    }
+
+    #[inline]
+    fn unlock(&self) {
+        if self.0.swap(0, core::sync::atomic::Ordering::Release) == 2 {
+            ulock::wake_one(&self.0);
+        }
+    }
+}
+
+#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
 pub(crate) struct RawMutex(core::sync::atomic::AtomicPtr<libc::pthread_mutex_t>);
 
-#[cfg(not(target_os = "none"))]
+#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
 impl RawMutex {
     const fn new() -> Self {
         Self(core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()))
@@ -154,7 +256,7 @@ impl RawMutex {
     }
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
 impl Drop for RawMutex {
     fn drop(&mut self) {
         let ptr = *self.0.get_mut();
@@ -231,7 +333,13 @@ impl<T: ?Sized> Mutex<T> {
                 None
             }
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        if self.inner.try_lock() {
+            Some(Guard { mutex: self })
+        } else {
+            None
+        }
+        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
         if unsafe { libc::pthread_mutex_trylock(self.inner.get()) } == 0 {
             Some(Guard { mutex: self })
         } else {
@@ -251,7 +359,9 @@ impl<T: ?Sized> Mutex<T> {
             let g = self.inner.lock();
             core::mem::forget(g);
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        self.inner.lock();
+        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
         unsafe {
             libc::pthread_mutex_lock(self.inner.get());
         }
@@ -283,7 +393,9 @@ impl<T: ?Sized> Drop for Guard<'_, T> {
         unsafe {
             self.mutex.inner.raw_unlock();
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        self.mutex.inner.unlock();
+        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
         unsafe {
             libc::pthread_mutex_unlock(self.mutex.inner.get());
         }
@@ -512,9 +624,9 @@ impl<T: 'static> ThreadLocal<T> {
 /// sleep rather than poll, because the thing it is waiting for is a compile that may take a
 /// minute, and a poll loop over that is a core spent asking.
 pub struct Condvar {
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "macos"))]
     seq: core::sync::atomic::AtomicU32,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
     inner: core::sync::atomic::AtomicPtr<libc::pthread_cond_t>,
     /// How many threads are inside `wait`.
     ///
@@ -532,15 +644,15 @@ unsafe impl Sync for Condvar {}
 impl Condvar {
     pub const fn new() -> Condvar {
         Condvar {
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "macos"))]
             seq: core::sync::atomic::AtomicU32::new(0),
-            #[cfg(not(target_os = "none"))]
+            #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
             inner: core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()),
             waiters: core::sync::atomic::AtomicUsize::new(0),
         }
     }
 
-    #[cfg(not(target_os = "none"))]
+    #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
     fn raw(&self) -> *mut libc::pthread_cond_t {
         let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
         if !ptr.is_null() {
@@ -549,7 +661,7 @@ impl Condvar {
         self.init_slow()
     }
 
-    #[cfg(not(target_os = "none"))]
+    #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
     #[cold]
     fn init_slow(&self) -> *mut libc::pthread_cond_t {
         let boxed = Box::into_raw(Box::new(libc::PTHREAD_COND_INITIALIZER));
@@ -605,7 +717,16 @@ impl Condvar {
             self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
             mutex.lock()
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        {
+            self.waiters.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+            let seq = self.seq.load(core::sync::atomic::Ordering::SeqCst);
+            mutex.inner.unlock();
+            ulock::wait(&self.seq, seq, 0);
+            self.waiters.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+            mutex.lock()
+        }
+        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
         {
             // Counted while the mutex is held, which is what makes `notify_one`'s answer exact for a
             // notifier that holds the same mutex. See `waiters`.
@@ -644,7 +765,19 @@ impl Condvar {
             let timed_out = start.elapsed() >= dur;
             (mutex.lock(), timed_out)
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        {
+            let start = crate::time::Instant::now();
+            self.waiters.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+            let seq = self.seq.load(core::sync::atomic::Ordering::SeqCst);
+            mutex.inner.unlock();
+            let timeout_us = dur.as_micros().min(u32::MAX as u128).max(1) as u32;
+            ulock::wait(&self.seq, seq, timeout_us);
+            self.waiters.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+            let timed_out = start.elapsed() >= dur;
+            (mutex.lock(), timed_out)
+        }
+        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
         {
             let abstime = cond_abstime(dur);
             self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -666,42 +799,66 @@ impl Condvar {
     /// does not hold it races with a thread entering `wait`, and gets a best-effort answer - a
     /// `false` means nobody had entered `wait` yet, not that nobody ever will.
     pub fn notify_one(&self) -> bool {
-        let had_waiter = self.waiters.fetch_add(0, core::sync::atomic::Ordering::Relaxed) > 0;
-        #[cfg(target_os = "none")]
+        #[cfg(all(target_os = "macos", not(target_os = "none")))]
         {
-            self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
-            let _ = ::libc_rs::sync::futex_wake_one(&self.seq);
-        }
-        #[cfg(not(target_os = "none"))]
-        {
-            let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
-            if !ptr.is_null() {
-                unsafe { libc::pthread_cond_signal(ptr) };
+            self.seq.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+            let had_waiter = self.waiters.load(core::sync::atomic::Ordering::SeqCst) > 0;
+            if had_waiter {
+                ulock::wake_one(&self.seq);
             }
+            had_waiter
         }
-        had_waiter
+        #[cfg(not(all(target_os = "macos", not(target_os = "none"))))]
+        {
+            let had_waiter = self.waiters.fetch_add(0, core::sync::atomic::Ordering::Relaxed) > 0;
+            #[cfg(target_os = "none")]
+            {
+                self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
+                let _ = ::libc_rs::sync::futex_wake_one(&self.seq);
+            }
+            #[cfg(not(target_os = "none"))]
+            {
+                let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
+                if !ptr.is_null() {
+                    unsafe { libc::pthread_cond_signal(ptr) };
+                }
+            }
+            had_waiter
+        }
     }
 
     /// Wake all of them. Returns how many were waiting.
     pub fn notify_all(&self) -> usize {
-        let waiting = self.waiters.fetch_add(0, core::sync::atomic::Ordering::Relaxed);
-        #[cfg(target_os = "none")]
+        #[cfg(all(target_os = "macos", not(target_os = "none")))]
         {
-            self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
-            let _ = ::libc_rs::sync::futex_wake_all(&self.seq);
-        }
-        #[cfg(not(target_os = "none"))]
-        {
-            let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
-            if !ptr.is_null() {
-                unsafe { libc::pthread_cond_broadcast(ptr) };
+            self.seq.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+            let waiting = self.waiters.load(core::sync::atomic::Ordering::SeqCst);
+            if waiting > 0 {
+                ulock::wake_all(&self.seq);
             }
+            waiting
         }
-        waiting
+        #[cfg(not(all(target_os = "macos", not(target_os = "none"))))]
+        {
+            let waiting = self.waiters.fetch_add(0, core::sync::atomic::Ordering::Relaxed);
+            #[cfg(target_os = "none")]
+            {
+                self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
+                let _ = ::libc_rs::sync::futex_wake_all(&self.seq);
+            }
+            #[cfg(not(target_os = "none"))]
+            {
+                let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
+                if !ptr.is_null() {
+                    unsafe { libc::pthread_cond_broadcast(ptr) };
+                }
+            }
+            waiting
+        }
     }
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
 fn cond_abstime(dur: core::time::Duration) -> Option<libc::timespec> {
     if dur.as_secs() > core::ffi::c_long::MAX as u64 {
         return None;
@@ -749,7 +906,7 @@ impl Default for Condvar {
 
 impl Drop for Condvar {
     fn drop(&mut self) {
-        #[cfg(not(target_os = "none"))]
+        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
         {
             let ptr = *self.inner.get_mut();
             if !ptr.is_null() {
@@ -950,6 +1107,16 @@ mod ulock {
                 core::ptr::from_ref(addr).cast_mut().cast(),
                 expected as u64,
                 timeout_us,
+            );
+        }
+    }
+
+    pub(super) fn wake_one(addr: &AtomicU32) {
+        unsafe {
+            __ulock_wake(
+                UL_COMPARE_AND_WAIT | ULF_NO_ERRNO,
+                core::ptr::from_ref(addr).cast_mut().cast(),
+                0,
             );
         }
     }
