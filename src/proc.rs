@@ -44,16 +44,25 @@ fn macos_perf_level0_cpus() -> Option<usize> {
 }
 
 pub fn available_parallelism() -> usize {
+    static CACHED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    let cached = CACHED.load(core::sync::atomic::Ordering::Relaxed);
+    if cached != 0 {
+        return cached;
+    }
     #[cfg(all(target_os = "macos", not(target_os = "none")))]
-    if let Some(pcores) = macos_perf_level0_cpus() {
-        return pcores;
-    }
-    let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
-    if n < 1 {
-        1
+    let resolved = if let Some(pcores) = macos_perf_level0_cpus() {
+        pcores
     } else {
-        n as usize
-    }
+        let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
+        if n < 1 { 1 } else { n as usize }
+    };
+    #[cfg(not(all(target_os = "macos", not(target_os = "none"))))]
+    let resolved = {
+        let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
+        if n < 1 { 1 } else { n as usize }
+    };
+    CACHED.store(resolved, core::sync::atomic::Ordering::Relaxed);
+    resolved
 }
 
 /// End the process with `code`.

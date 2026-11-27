@@ -21,10 +21,17 @@ pub fn var_os(name: &str) -> Option<Vec<u8>> {
     }
     #[cfg(not(target_os = "none"))]
     {
-        let mut c = Vec::with_capacity(name.len() + 1);
-        c.extend_from_slice(name.as_bytes());
-        c.push(0);
-        let p = unsafe { libc::getenv(c.as_ptr().cast()) };
+        let bytes = name.as_bytes();
+        let p = if bytes.len() < 128 {
+            let mut stack_buf = [0u8; 128];
+            stack_buf[..bytes.len()].copy_from_slice(bytes);
+            unsafe { libc::getenv(stack_buf.as_ptr().cast()) }
+        } else {
+            let mut c = Vec::with_capacity(bytes.len() + 1);
+            c.extend_from_slice(bytes);
+            c.push(0);
+            unsafe { libc::getenv(c.as_ptr().cast()) }
+        };
         if p.is_null() {
             return None;
         }
