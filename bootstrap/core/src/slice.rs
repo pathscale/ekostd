@@ -108,10 +108,10 @@ unsafe impl<T> SliceIndex<[T]> for Range<usize> {
         let start = self.start;
         let end = self.end;
         let len = slice.len();
-        match self.get(slice) {
-            Some(s) => s,
-            None => crate::alloc::trap_abort_stderr_3("core::slice::range_index_oob", "start", start, "end", end, "len", len),
+        if start > end || end > len {
+            crate::alloc::trap_abort_stderr_3("core::slice::range_index_oob", "start", start, "end", end, "len", len);
         }
+        unsafe { from_raw_parts(slice.as_ptr().add(start), end - start) }
     }
 
     #[inline(always)]
@@ -119,10 +119,10 @@ unsafe impl<T> SliceIndex<[T]> for Range<usize> {
         let start = self.start;
         let end = self.end;
         let len = slice.len();
-        match self.get_mut(slice) {
-            Some(s) => s,
-            None => crate::alloc::trap_abort_stderr_3("core::slice::range_index_mut_oob", "start", start, "end", end, "len", len),
+        if start > end || end > len {
+            crate::alloc::trap_abort_stderr_3("core::slice::range_index_mut_oob", "start", start, "end", end, "len", len);
         }
+        unsafe { from_raw_parts_mut(slice.as_mut_ptr().add(start), end - start) }
     }
 }
 
@@ -151,12 +151,22 @@ unsafe impl<T> SliceIndex<[T]> for RangeTo<usize> {
 
     #[inline(always)]
     fn index(self, slice: &[T]) -> &[T] {
-        (0..self.end).index(slice)
+        let end = self.end;
+        let len = slice.len();
+        if end > len {
+            crate::alloc::trap_abort_stderr_3("core::slice::range_index_oob", "start", 0, "end", end, "len", len);
+        }
+        unsafe { from_raw_parts(slice.as_ptr(), end) }
     }
 
     #[inline(always)]
     fn index_mut(self, slice: &mut [T]) -> &mut [T] {
-        (0..self.end).index_mut(slice)
+        let end = self.end;
+        let len = slice.len();
+        if end > len {
+            crate::alloc::trap_abort_stderr_3("core::slice::range_index_mut_oob", "start", 0, "end", end, "len", len);
+        }
+        unsafe { from_raw_parts_mut(slice.as_mut_ptr(), end) }
     }
 }
 
@@ -185,12 +195,22 @@ unsafe impl<T> SliceIndex<[T]> for RangeFrom<usize> {
 
     #[inline(always)]
     fn index(self, slice: &[T]) -> &[T] {
-        (self.start..slice.len()).index(slice)
+        let start = self.start;
+        let len = slice.len();
+        if start > len {
+            crate::alloc::trap_abort_stderr_3("core::slice::range_index_oob", "start", start, "end", len, "len", len);
+        }
+        unsafe { from_raw_parts(slice.as_ptr().add(start), len - start) }
     }
 
     #[inline(always)]
     fn index_mut(self, slice: &mut [T]) -> &mut [T] {
-        (self.start..slice.len()).index_mut(slice)
+        let start = self.start;
+        let len = slice.len();
+        if start > len {
+            crate::alloc::trap_abort_stderr_3("core::slice::range_index_mut_oob", "start", start, "end", len, "len", len);
+        }
+        unsafe { from_raw_parts_mut(slice.as_mut_ptr().add(start), len - start) }
     }
 }
 
@@ -709,6 +729,16 @@ impl<T> [T] {
     {
         let len = self.len();
         if len == 0 {
+            return;
+        }
+        if !crate::mem::needs_drop::<T>() {
+            let dst = self.as_mut_ptr();
+            let mut i = 0usize;
+            while i + 1 < len {
+                unsafe { ptr::write(dst.add(i), value.clone()); }
+                i += 1;
+            }
+            unsafe { ptr::write(dst.add(len - 1), value); }
             return;
         }
         let mut i = 0;

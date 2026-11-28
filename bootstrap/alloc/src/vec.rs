@@ -162,6 +162,21 @@ impl<T> Vec<T> {
         if new_len <= self.length { self.truncate(new_len); return; }
         let count = new_len - self.length;
         self.reserve(count);
+        if !mem::needs_drop::<T>() {
+            unsafe {
+                let dst = self.pointer.as_ptr().add(self.length);
+                let mut i = 0usize;
+                while i + 1 < count {
+                    ptr::write(dst.add(i), value.clone());
+                    i += 1;
+                }
+                if count != 0 {
+                    ptr::write(dst.add(count - 1), value);
+                }
+            }
+            self.length = new_len;
+            return;
+        }
         for _ in 1..count { self.push(value.clone()); }
         if count != 0 { self.push(value); }
     }
@@ -174,6 +189,21 @@ impl<T> Vec<T> {
 
     pub fn from_elem(elem: T, n: usize) -> Vec<T> where T: Clone {
         let mut result = Vec::with_capacity(n);
+        if !mem::needs_drop::<T>() {
+            unsafe {
+                let dst: *mut T = result.pointer.as_ptr();
+                let mut i = 0usize;
+                while i + 1 < n {
+                    ptr::write(dst.add(i), elem.clone());
+                    i += 1;
+                }
+                if n != 0 {
+                    ptr::write(dst.add(n - 1), elem);
+                }
+            }
+            result.length = n;
+            return result;
+        }
         for _ in 1..n { result.push(elem.clone()); }
         if n != 0 { result.push(elem); }
         result
@@ -192,6 +222,13 @@ impl<T> Vec<T> {
     }
 
     pub fn truncate(&mut self, length: usize) {
+        if length >= self.length {
+            return;
+        }
+        if !mem::needs_drop::<T>() {
+            self.length = length;
+            return;
+        }
         while self.length > length {
             self.length -= 1;
             unsafe { ptr::drop_in_place(self.pointer.as_ptr().add(self.length)) };
@@ -315,9 +352,11 @@ impl<T> core::borrow::Borrow<[T]> for Vec<T> { fn borrow(&self) -> &[T] { self.a
 impl<T> core::borrow::BorrowMut<[T]> for Vec<T> { fn borrow_mut(&mut self) -> &mut [T] { self.as_mut_slice() } }
 impl<T, I> core::ops::Index<I> for Vec<T> where I: core::slice::SliceIndex<[T]> {
     type Output = I::Output;
+    #[inline(always)]
     fn index(&self, index: I) -> &Self::Output { &self.as_slice()[index] }
 }
 impl<T, I> core::ops::IndexMut<I> for Vec<T> where I: core::slice::SliceIndex<[T]> {
+    #[inline(always)]
     fn index_mut(&mut self, index: I) -> &mut Self::Output { &mut self.as_mut_slice()[index] }
 }
 impl<T: Clone> From<&[T]> for Vec<T> { fn from(values: &[T]) -> Self { let mut v=Self::with_capacity(values.len()); v.extend_from_slice(values); v } }
