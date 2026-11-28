@@ -67,3 +67,20 @@ macro_rules! process_entry {
 }
 
 pub use crate::process_entry;
+
+/// Serial fallback for compiler-emitted non-Darwin GEMM parallel dispatch.
+///
+/// Hosted and single-threaded links resolve `__eko_parallel_for` here, while
+/// `unikernel-rs` overrides this weak symbol with its multi-core WFE/SEV barrier.
+#[no_mangle]
+pub extern "C" fn __eko_parallel_for(
+    total_tasks: usize,
+    ctx: *const u8,
+    worker: extern "C" fn(*const u8, usize),
+) {
+    let mut task = 0usize;
+    while task < total_tasks {
+        worker(ctx, task);
+        task += 1;
+    }
+}
