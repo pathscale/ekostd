@@ -188,6 +188,24 @@ impl<T> Vec<T> {
     }
 
     pub fn from_elem(elem: T, n: usize) -> Vec<T> where T: Clone {
+        // `vec![0u8; n]` and `vec![false; n]`: zeroed memory from the allocator, which hands
+        // out fresh pages without touching them. A one-byte type has no padding, so its one
+        // byte is its whole value and reading it is reading the element.
+        if n != 0 && mem::size_of::<T>() == 1 && mem::align_of::<T>() == 1 && !mem::needs_drop::<T>() {
+            // SAFETY: `elem` is a live one-byte value with no padding.
+            let zero = unsafe { *(&elem as *const T).cast::<u8>() } == 0;
+            if zero {
+                let layout = Layout::array::<T>(n).expect("capacity overflow");
+                // SAFETY: the layout has a nonzero size.
+                let raw = unsafe { alloc::alloc_zeroed(layout) };
+                if raw.is_null() {
+                    alloc::handle_alloc_error(layout);
+                }
+                // SAFETY: `raw` holds `n` zero bytes, each a valid `T` equal to `elem`, in an
+                // allocation of exactly the layout a vector of capacity `n` frees.
+                return unsafe { Vec::from_raw_parts(raw.cast::<T>(), n, n) };
+            }
+        }
         let mut result = Vec::with_capacity(n);
         if !mem::needs_drop::<T>() {
             unsafe {
