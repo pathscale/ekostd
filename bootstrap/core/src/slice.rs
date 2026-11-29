@@ -1069,6 +1069,14 @@ impl<T> [T] {
         if len < 2 {
             return;
         }
+        // Input already in order is left as it is, which is what a stable sort returns for it.
+        let mut sorted = 1;
+        while sorted < len && compare(&self[sorted - 1], &self[sorted]) != Ordering::Greater {
+            sorted += 1;
+        }
+        if sorted == len {
+            return;
+        }
         let mut start = 0;
         while start < len {
             let end = if len - start > RUN { start + RUN } else { len };
@@ -1157,6 +1165,95 @@ impl<T> [T] {
         if mid < end && end < b {
             self.sym_merge(mid, end, b, compare);
         }
+    }
+
+    /// Unstable sort by `Ord`. Input that is already in order costs one pass; short slices are
+    /// insertion sorted; the rest is a three-way quicksort on the median of three that hands a
+    /// slice to the heap sort below once its depth budget is spent, so the worst case stays
+    /// O(n log n). The heap sort alone took the same n log n swaps on sorted input as on any
+    /// other, and most slices a compiler sorts are sorted or nearly so.
+    #[doc(hidden)]
+    pub fn sort_unstable_ord(&mut self)
+    where
+        T: Ord,
+    {
+        let len = self.len();
+        if len < 2 {
+            return;
+        }
+        let mut i = 1;
+        while i < len && self[i - 1].cmp(&self[i]) != Ordering::Greater {
+            i += 1;
+        }
+        if i == len {
+            return;
+        }
+        let mut budget = 2u32;
+        let mut n = len;
+        while n > 1 {
+            n >>= 1;
+            budget += 2;
+        }
+        self.quicksort_ord(budget);
+    }
+
+    fn quicksort_ord(&mut self, budget: u32)
+    where
+        T: Ord,
+    {
+        let len = self.len();
+        if len <= 20 {
+            let mut i = 1;
+            while i < len {
+                let mut j = i;
+                while j > 0 && self[j - 1].cmp(&self[j]) == Ordering::Greater {
+                    self.swap(j - 1, j);
+                    j -= 1;
+                }
+                i += 1;
+            }
+            return;
+        }
+        if budget == 0 {
+            self.sort_unstable_by(Ord::cmp);
+            return;
+        }
+        // The median of the first, middle and last element becomes the pivot, at index 0.
+        let mid = len / 2;
+        let last = len - 1;
+        if self[mid].cmp(&self[0]) == Ordering::Less {
+            self.swap(mid, 0);
+        }
+        if self[last].cmp(&self[0]) == Ordering::Less {
+            self.swap(last, 0);
+        }
+        if self[last].cmp(&self[mid]) == Ordering::Less {
+            self.swap(last, mid);
+        }
+        self.swap(0, mid);
+        // [1, lt) is less than the pivot, [lt, i) equal to it, [gt, len) greater.
+        let mut lt = 1;
+        let mut i = 1;
+        let mut gt = len;
+        while i < gt {
+            match self[i].cmp(&self[0]) {
+                Ordering::Less => {
+                    self.swap(i, lt);
+                    lt += 1;
+                    i += 1;
+                }
+                Ordering::Greater => {
+                    gt -= 1;
+                    self.swap(i, gt);
+                }
+                Ordering::Equal => i += 1,
+            }
+        }
+        self.swap(0, lt - 1);
+        let (left, rest) = self.split_at_mut(lt - 1);
+        let (_, right) = rest.split_at_mut(gt - (lt - 1));
+        left.quicksort_ord(budget - 1);
+        right.quicksort_ord(budget - 1);
     }
 
     /// Heapsort: O(n log n) worst case, in place, not stable.

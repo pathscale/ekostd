@@ -27,7 +27,7 @@ impl<T> [T] {
     #[rustc_allow_incoherent_impl]
     pub fn sort(&mut self) where T: Ord { self.sort_by(Ord::cmp); }
     #[rustc_allow_incoherent_impl]
-    pub fn sort_unstable(&mut self) where T: Ord { self.sort_unstable_by(Ord::cmp); }
+    pub fn sort_unstable(&mut self) where T: Ord { self.sort_unstable_ord(); }
     /// A new vector of this slice repeated `n` times; panics if the length overflows.
     #[rustc_allow_incoherent_impl]
     pub fn repeat(&self, n: usize) -> crate::vec::Vec<T> where T: Copy {
