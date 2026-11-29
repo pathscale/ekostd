@@ -57,7 +57,7 @@ pub use crate::libc_lite as libc;
 pub mod channel;
 pub mod clock;
 pub mod command;
-#[cfg(target_os = "none")]
+#[cfg(any(target_os = "none", target_os = "uefi"))]
 pub mod reactive {
     pub use ::libc_rs::reactive::*;
 }
@@ -97,9 +97,9 @@ impl Errno {
     /// A function returning a pointer to a thread-local, in every modern libc, which is why this
     /// is not a global read. The symbol differs by platform.
     pub fn current() -> Errno {
-        #[cfg(all(target_vendor = "apple", not(target_os = "none")))]
+        #[cfg(all(target_vendor = "apple", not(any(target_os = "none", target_os = "uefi"))))]
         let p = unsafe { libc::__error() };
-        #[cfg(any(target_os = "none", all(unix, not(target_vendor = "apple"))))]
+        #[cfg(any(target_os = "none", target_os = "uefi", all(unix, not(target_vendor = "apple"))))]
         let p = unsafe { libc::__errno_location() };
         Errno(unsafe { *p })
     }
@@ -110,9 +110,9 @@ impl Errno {
     /// `readdir` returns null both at the end of a directory and on an error, and the only way
     /// to tell them apart is to clear `errno` first and read it after.
     pub fn clear() {
-        #[cfg(all(target_vendor = "apple", not(target_os = "none")))]
+        #[cfg(all(target_vendor = "apple", not(any(target_os = "none", target_os = "uefi"))))]
         let p = unsafe { libc::__error() };
-        #[cfg(any(target_os = "none", all(unix, not(target_vendor = "apple"))))]
+        #[cfg(any(target_os = "none", target_os = "uefi", all(unix, not(target_vendor = "apple"))))]
         let p = unsafe { libc::__errno_location() };
         unsafe { *p = 0 };
     }

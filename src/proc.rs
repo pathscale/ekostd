@@ -12,7 +12,7 @@ pub fn id() -> u32 {
 /// `std::thread::available_parallelism` returns a `Result<NonZero<usize>>` because it can fail to
 /// ask. This returns 1 in that case, which is what every caller here does with the error anyway,
 /// and 1 is the answer that cannot be wrong.
-#[cfg(all(target_os = "macos", not(target_os = "none")))]
+#[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
 fn macos_perf_level0_cpus() -> Option<usize> {
     let include_ecores = unsafe { libc::getenv(c"EKO_INCLUDE_ECORES".as_ptr()) };
     if !include_ecores.is_null() {
@@ -49,14 +49,14 @@ pub fn available_parallelism() -> usize {
     if cached != 0 {
         return cached;
     }
-    #[cfg(all(target_os = "macos", not(target_os = "none")))]
+    #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
     let resolved = if let Some(pcores) = macos_perf_level0_cpus() {
         pcores
     } else {
         let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
         if n < 1 { 1 } else { n as usize }
     };
-    #[cfg(not(all(target_os = "macos", not(target_os = "none"))))]
+    #[cfg(not(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))))]
     let resolved = {
         let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
         if n < 1 { 1 } else { n as usize }
@@ -183,7 +183,7 @@ pub fn execve(
     args: &[&str],
     envs: &[&str],
 ) -> Result<core::convert::Infallible, crate::Errno> {
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     {
         let mut arg_slices: alloc::vec::Vec<&[u8]> = alloc::vec::Vec::with_capacity(args.len());
         let mut i = 0usize;
@@ -200,7 +200,7 @@ pub fn execve(
         ::libc_rs::process::execve_bytes(path.as_bytes(), &arg_slices, &env_slices)
             .map_err(|e| crate::Errno(e.0))
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
         if path.is_empty() || path.as_bytes().contains(&0) {
             return Err(crate::Errno(libc::EINVAL));
@@ -269,9 +269,9 @@ pub fn getrusage_self() -> Result<Rusage, crate::Errno> {
     let system_micros = (raw.ru_stime.tv_sec.max(0) as u64)
         .saturating_mul(1_000_000)
         .saturating_add(raw.ru_stime.tv_usec.max(0) as u64);
-    #[cfg(all(target_os = "macos", not(target_os = "none")))]
+    #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
     let max_rss_bytes = raw.ru_maxrss.max(0) as u64;
-    #[cfg(not(all(target_os = "macos", not(target_os = "none"))))]
+    #[cfg(not(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))))]
     let max_rss_bytes = (raw.ru_maxrss.max(0) as u64).saturating_mul(1024);
     Ok(Rusage { user_micros, system_micros, max_rss_bytes })
 }

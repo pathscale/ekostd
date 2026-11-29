@@ -1,0 +1,16 @@
+[package]
+name = "eko-host-std"
+version = "0.0.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/pathscale/ekostd"
+description = "Thin std facade over core, alloc, and ekostd for host proc-macro servers and build scripts."
+keywords = ["no_std", "proc-macro", "eko"]
+categories = ["no-std"]
+
+[lib]
+name = "std"
+path = "src/lib.rs"
+
+[dependencies]
+eko = { package = "ekostd", path = "../.." }

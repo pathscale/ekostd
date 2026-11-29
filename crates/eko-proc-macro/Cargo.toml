@@ -1,0 +1,20 @@
+[package]
+name = "eko-proc-macro"
+version = "0.0.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/pathscale/ekostd"
+description = "The no_std + alloc proc_macro crate and out-of-process server runtime for EKO."
+keywords = ["no_std", "proc-macro", "eko"]
+categories = ["no-std", "development-tools::procedural-macro-helpers"]
+
+[lib]
+name = "proc_macro"
+path = "src/lib.rs"
+
+[features]
+default = []
+host-std = ["dep:std"]
+
+[dependencies]
+std = { package = "eko-host-std", path = "../eko-host-std", optional = true }

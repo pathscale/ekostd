@@ -987,3 +987,116 @@ impl crate::str::FromStr for IpAddr {
         }
     }
 }
+
+/// A decimal port with no sign, no leading `+`, and a value that fits in `u16`.
+fn parse_port_bytes(bytes: &[u8]) -> crate::result::Result<u16, AddrParseError> {
+    if bytes.is_empty() || bytes.len() > 5 {
+        return crate::result::Result::Err(AddrParseError(()));
+    }
+    let mut value: u32 = 0;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b < b'0' || b > b'9' {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        value = value * 10 + (b - b'0') as u32;
+        i += 1;
+    }
+    if value > u16::MAX as u32 {
+        return crate::result::Result::Err(AddrParseError(()));
+    }
+    crate::result::Result::Ok(value as u16)
+}
+
+/// `a.b.c.d:port`
+fn parse_socket_v4_bytes(bytes: &[u8]) -> crate::result::Result<SocketAddrV4, AddrParseError> {
+    let mut colon = bytes.len();
+    while colon > 0 {
+        colon -= 1;
+        if bytes[colon] == b':' {
+            let ip = parse_ipv4_bytes(&bytes[..colon])?;
+            let port = parse_port_bytes(&bytes[colon + 1..])?;
+            return crate::result::Result::Ok(SocketAddrV4::new(ip, port));
+        }
+    }
+    crate::result::Result::Err(AddrParseError(()))
+}
+
+/// `[v6]:port` or `[v6%scope]:port` with a decimal scope id.
+fn parse_socket_v6_bytes(bytes: &[u8]) -> crate::result::Result<SocketAddrV6, AddrParseError> {
+    if bytes.first() != crate::option::Option::Some(&b'[') {
+        return crate::result::Result::Err(AddrParseError(()));
+    }
+    let mut close = 1usize;
+    while close < bytes.len() && bytes[close] != b']' {
+        close += 1;
+    }
+    if close >= bytes.len() || bytes.get(close + 1) != crate::option::Option::Some(&b':') {
+        return crate::result::Result::Err(AddrParseError(()));
+    }
+    let inner = &bytes[1..close];
+    let mut percent = inner.len();
+    let mut i = 0usize;
+    while i < inner.len() {
+        if inner[i] == b'%' {
+            percent = i;
+            break;
+        }
+        i += 1;
+    }
+    let ip = parse_ipv6_bytes(&inner[..percent])?;
+    let mut scope_id: u32 = 0;
+    if percent < inner.len() {
+        let scope = &inner[percent + 1..];
+        if scope.is_empty() || scope.len() > 10 {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        let mut value: u64 = 0;
+        let mut j = 0usize;
+        while j < scope.len() {
+            let b = scope[j];
+            if b < b'0' || b > b'9' {
+                return crate::result::Result::Err(AddrParseError(()));
+            }
+            value = value * 10 + (b - b'0') as u64;
+            j += 1;
+        }
+        if value > u32::MAX as u64 {
+            return crate::result::Result::Err(AddrParseError(()));
+        }
+        scope_id = value as u32;
+    }
+    let port = parse_port_bytes(&bytes[close + 2..])?;
+    crate::result::Result::Ok(SocketAddrV6::new(ip, port, 0, scope_id))
+}
+
+impl crate::str::FromStr for SocketAddrV4 {
+    type Err = AddrParseError;
+
+    fn from_str(s: &str) -> crate::result::Result<Self, Self::Err> {
+        parse_socket_v4_bytes(s.as_bytes())
+    }
+}
+
+impl crate::str::FromStr for SocketAddrV6 {
+    type Err = AddrParseError;
+
+    fn from_str(s: &str) -> crate::result::Result<Self, Self::Err> {
+        parse_socket_v6_bytes(s.as_bytes())
+    }
+}
+
+impl crate::str::FromStr for SocketAddr {
+    type Err = AddrParseError;
+
+    fn from_str(s: &str) -> crate::result::Result<Self, Self::Err> {
+        if let crate::result::Result::Ok(v4) = parse_socket_v4_bytes(s.as_bytes()) {
+            crate::result::Result::Ok(SocketAddr::V4(v4))
+        } else if let crate::result::Result::Ok(v6) = parse_socket_v6_bytes(s.as_bytes()) {
+            crate::result::Result::Ok(SocketAddr::V6(v6))
+        } else {
+            crate::result::Result::Err(AddrParseError(()))
+        }
+    }
+}

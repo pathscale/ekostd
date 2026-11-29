@@ -83,6 +83,12 @@ atomic_int!(AtomicU8,u8); atomic_int!(AtomicU16,u16); atomic_int!(AtomicU32,u32)
 atomic_int!(AtomicUsize,usize); atomic_int!(AtomicIsize,isize); atomic_int!(AtomicI32,i32); atomic_int!(AtomicI64,i64);
 atomic_int!(AtomicI8,i8); atomic_int!(AtomicI16,i16);
 
+/// The older initializer constants (deprecated in std, still used by crates such as
+/// `autocfg`): each is the corresponding atomic holding zero or `false`.
+pub const ATOMIC_BOOL_INIT: AtomicBool = AtomicBool::new(false);
+pub const ATOMIC_USIZE_INIT: AtomicUsize = AtomicUsize::new(0);
+pub const ATOMIC_ISIZE_INIT: AtomicIsize = AtomicIsize::new(0);
+
 #[repr(transparent)] pub struct AtomicPtr<T>(UnsafeCell<*mut T>); unsafe impl<T> Sync for AtomicPtr<T> {} unsafe impl<T> Send for AtomicPtr<T> {}
 impl<T> AtomicPtr<T> {
     pub const fn new(p:*mut T)->Self{Self(UnsafeCell::new(p))}

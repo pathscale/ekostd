@@ -1,0 +1,465 @@
+//! Filesystem operations wrapping `eko::file`, `eko::fs`, and `eko::libc_lite`.
+
+use alloc_crate::string::String;
+use alloc_crate::vec::Vec;
+use core::fmt;
+
+use eko::libc_lite as libc;
+
+use crate::ffi::OsString;
+use crate::io::{self, Error, Read, Seek, SeekFrom, Write};
+use crate::path::{Path, PathBuf};
+
+const SEEK_END: libc::c_int = 2;
+
+pub struct File {
+    inner: eko::file::File,
+}
+
+impl File {
+    pub fn open<P: AsRef<Path>>(path: P) -> io::Result<File> {
+        eko::file::File::open(path.as_ref().as_eko())
+            .map(|inner| File { inner })
+            .map_err(Error::from_eko)
+    }
+
+    pub fn create<P: AsRef<Path>>(path: P) -> io::Result<File> {
+        eko::file::File::create(path.as_ref().as_eko())
+            .map(|inner| File { inner })
+            .map_err(Error::from_eko)
+    }
+
+    pub fn options() -> OpenOptions {
+        OpenOptions::new()
+    }
+
+    pub fn metadata(&self) -> io::Result<Metadata> {
+        self.inner
+            .metadata()
+            .map(|inner| Metadata { inner })
+            .map_err(Error::from_eko)
+    }
+
+    pub fn sync_all(&self) -> io::Result<()> {
+        self.inner.sync_all().map_err(Error::from_eko)
+    }
+
+    pub fn sync_data(&self) -> io::Result<()> {
+        self.inner.sync_all().map_err(Error::from_eko)
+    }
+
+    pub fn set_len(&self, size: u64) -> io::Result<()> {
+        let rc = unsafe { libc::ftruncate(self.inner.as_raw_fd(), size as i64) };
+        if rc != 0 {
+            Err(Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl fmt::Debug for File {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("File").field(&self.inner.as_raw_fd()).finish()
+    }
+}
+
+impl Read for File {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.inner.read(buf).map_err(Error::from_eko)
+    }
+}
+
+impl Read for &File {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let take = buf.len().min(1 << 30);
+        let n = unsafe { libc::read(self.inner.as_raw_fd(), buf.as_mut_ptr().cast(), take) };
+        if n < 0 {
+            Err(Error::last_os_error())
+        } else {
+            Ok(n as usize)
+        }
+    }
+}
+
+impl Write for File {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let take = buf.len().min(1 << 30);
+        let n = unsafe { libc::write(self.inner.as_raw_fd(), buf.as_ptr().cast(), take) };
+        if n < 0 {
+            Err(Error::last_os_error())
+        } else {
+            Ok(n as usize)
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Write for &File {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let take = buf.len().min(1 << 30);
+        let n = unsafe { libc::write(self.inner.as_raw_fd(), buf.as_ptr().cast(), take) };
+        if n < 0 {
+            Err(Error::last_os_error())
+        } else {
+            Ok(n as usize)
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Seek for File {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        let (offset, whence) = match pos {
+            SeekFrom::Start(n) => (n as libc::off_t, libc::SEEK_SET),
+            SeekFrom::Current(n) => (n as libc::off_t, libc::SEEK_CUR),
+            SeekFrom::End(n) => (n as libc::off_t, SEEK_END),
+        };
+        let n = unsafe { libc::lseek(self.inner.as_raw_fd(), offset, whence) };
+        if n < 0 {
+            Err(Error::last_os_error())
+        } else {
+            Ok(n as u64)
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct OpenOptions {
+    read: bool,
+    write: bool,
+    append: bool,
+    truncate: bool,
+    create: bool,
+    create_new: bool,
+}
+
+impl OpenOptions {
+    pub fn new() -> OpenOptions {
+        OpenOptions {
+            read: false,
+            write: false,
+            append: false,
+            truncate: false,
+            create: false,
+            create_new: false,
+        }
+    }
+
+    pub fn read(&mut self, read: bool) -> &mut OpenOptions {
+        self.read = read;
+        self
+    }
+
+    pub fn write(&mut self, write: bool) -> &mut OpenOptions {
+        self.write = write;
+        self
+    }
+
+    pub fn append(&mut self, append: bool) -> &mut OpenOptions {
+        self.append = append;
+        self
+    }
+
+    pub fn truncate(&mut self, truncate: bool) -> &mut OpenOptions {
+        self.truncate = truncate;
+        self
+    }
+
+    pub fn create(&mut self, create: bool) -> &mut OpenOptions {
+        self.create = create;
+        self
+    }
+
+    pub fn create_new(&mut self, create_new: bool) -> &mut OpenOptions {
+        self.create_new = create_new;
+        self
+    }
+
+    pub fn open<P: AsRef<Path>>(&self, path: P) -> io::Result<File> {
+        let access = match (self.read, self.write || self.append) {
+            (true, false) => libc::O_RDONLY,
+            (false, true) => libc::O_WRONLY,
+            (true, true) => libc::O_RDWR,
+            (false, false) => return Err(Error::from(io::ErrorKind::InvalidInput)),
+        };
+        let mut flags = access;
+        if self.append {
+            flags |= libc::O_APPEND;
+        }
+        if self.truncate {
+            flags |= libc::O_TRUNC;
+        }
+        if self.create_new {
+            flags |= libc::O_CREAT | libc::O_EXCL;
+        } else if self.create {
+            flags |= libc::O_CREAT;
+        }
+        let c = path.as_ref().as_eko().as_c();
+        let fd = unsafe { libc::open3(c.as_ptr().cast(), flags, 0o666) };
+        if fd < 0 {
+            Err(Error::last_os_error())
+        } else {
+            Ok(File { inner: unsafe { eko::file::File::from_raw_fd(fd) } })
+        }
+    }
+}
+
+impl Default for OpenOptions {
+    fn default() -> OpenOptions {
+        OpenOptions::new()
+    }
+}
+
+pub struct Metadata {
+    inner: eko::file::Metadata,
+}
+
+impl Metadata {
+    pub fn is_dir(&self) -> bool {
+        self.inner.is_dir()
+    }
+    pub fn is_file(&self) -> bool {
+        self.inner.is_file()
+    }
+    pub fn is_symlink(&self) -> bool {
+        self.inner.is_symlink()
+    }
+    pub fn len(&self) -> u64 {
+        self.inner.len()
+    }
+    pub fn file_type(&self) -> FileType {
+        FileType {
+            is_dir: self.inner.is_dir(),
+            is_file: self.inner.is_file(),
+            is_symlink: self.inner.is_symlink(),
+        }
+    }
+    pub fn permissions(&self) -> Permissions {
+        Permissions { mode: self.inner.mode() }
+    }
+}
+
+impl fmt::Debug for Metadata {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Metadata")
+            .field("len", &self.len())
+            .field("is_dir", &self.is_dir())
+            .field("is_file", &self.is_file())
+            .finish()
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+pub struct FileType {
+    is_dir: bool,
+    is_file: bool,
+    is_symlink: bool,
+}
+
+impl FileType {
+    pub fn is_dir(&self) -> bool {
+        self.is_dir
+    }
+    pub fn is_file(&self) -> bool {
+        self.is_file
+    }
+    pub fn is_symlink(&self) -> bool {
+        self.is_symlink
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Permissions {
+    mode: u32,
+}
+
+impl Permissions {
+    pub fn readonly(&self) -> bool {
+        self.mode & 0o200 == 0
+    }
+    pub fn set_readonly(&mut self, readonly: bool) {
+        if readonly {
+            self.mode &= !0o222;
+        } else {
+            self.mode |= 0o200;
+        }
+    }
+}
+
+pub struct DirEntry {
+    path: PathBuf,
+}
+
+impl DirEntry {
+    pub fn path(&self) -> PathBuf {
+        self.path.clone()
+    }
+
+    pub fn file_name(&self) -> OsString {
+        self.path
+            .file_name()
+            .map(|s| s.to_os_string())
+            .unwrap_or_else(OsString::new)
+    }
+
+    pub fn metadata(&self) -> io::Result<Metadata> {
+        symlink_metadata(&self.path)
+    }
+
+    pub fn file_type(&self) -> io::Result<FileType> {
+        self.metadata().map(|m| m.file_type())
+    }
+}
+
+impl fmt::Debug for DirEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("DirEntry").field(&self.path).finish()
+    }
+}
+
+pub struct ReadDir {
+    entries: alloc_crate::vec::IntoIter<PathBuf>,
+}
+
+impl Iterator for ReadDir {
+    type Item = io::Result<DirEntry>;
+    fn next(&mut self) -> Option<io::Result<DirEntry>> {
+        self.entries.next().map(|path| Ok(DirEntry { path }))
+    }
+}
+
+pub struct DirBuilder {
+    recursive: bool,
+}
+
+impl DirBuilder {
+    pub fn new() -> DirBuilder {
+        DirBuilder { recursive: false }
+    }
+    pub fn recursive(&mut self, recursive: bool) -> &mut Self {
+        self.recursive = recursive;
+        self
+    }
+    pub fn create<P: AsRef<Path>>(&self, path: P) -> io::Result<()> {
+        if self.recursive {
+            create_dir_all(path)
+        } else {
+            create_dir(path)
+        }
+    }
+}
+
+impl Default for DirBuilder {
+    fn default() -> DirBuilder {
+        DirBuilder::new()
+    }
+}
+
+pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
+    eko::file::read(path.as_ref().as_eko()).map_err(Error::from_eko)
+}
+
+pub fn read_to_string<P: AsRef<Path>>(path: P) -> io::Result<String> {
+    eko::file::read_to_string(path.as_ref().as_eko()).map_err(Error::from_eko)
+}
+
+pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result<()> {
+    eko::file::write(path.as_ref().as_eko(), contents).map_err(Error::from_eko)
+}
+
+pub fn create_dir<P: AsRef<Path>>(path: P) -> io::Result<()> {
+    let c = path.as_ref().as_eko().as_c();
+    if unsafe { libc::mkdir(c.as_ptr().cast(), 0o777) } != 0 {
+        Err(Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+pub fn create_dir_all<P: AsRef<Path>>(path: P) -> io::Result<()> {
+    eko::file::create_dir_all(path.as_ref().as_eko()).map_err(Error::from_eko)
+}
+
+pub fn remove_file<P: AsRef<Path>>(path: P) -> io::Result<()> {
+    eko::file::remove_file(path.as_ref().as_eko()).map_err(Error::from_eko)
+}
+
+pub fn remove_dir<P: AsRef<Path>>(path: P) -> io::Result<()> {
+    eko::fs::rmdir(path.as_ref().as_os_str().as_encoded_bytes()).map_err(Error::from_errno)
+}
+
+pub fn remove_dir_all<P: AsRef<Path>>(path: P) -> io::Result<()> {
+    let p = path.as_ref();
+    let meta = symlink_metadata(p)?;
+    if meta.is_dir() && !meta.is_symlink() {
+        for entry in read_dir(p)? {
+            let entry = entry?;
+            let child_path = entry.path();
+            if entry.file_type()?.is_dir() {
+                remove_dir_all(&child_path)?;
+            } else {
+                remove_file(&child_path)?;
+            }
+        }
+        remove_dir(p)
+    } else {
+        remove_file(p)
+    }
+}
+
+pub fn metadata<P: AsRef<Path>>(path: P) -> io::Result<Metadata> {
+    eko::file::metadata(path.as_ref().as_eko())
+        .map(|inner| Metadata { inner })
+        .map_err(Error::from_eko)
+}
+
+pub fn symlink_metadata<P: AsRef<Path>>(path: P) -> io::Result<Metadata> {
+    eko::file::symlink_metadata(path.as_ref().as_eko())
+        .map(|inner| Metadata { inner })
+        .map_err(Error::from_eko)
+}
+
+pub fn read_dir<P: AsRef<Path>>(path: P) -> io::Result<ReadDir> {
+    let entries = eko::file::read_dir(path.as_ref().as_eko())
+        .map_err(Error::from_eko)?
+        .into_iter()
+        .map(PathBuf::from_eko)
+        .collect::<Vec<_>>();
+    Ok(ReadDir { entries: entries.into_iter() })
+}
+
+pub fn read_link<P: AsRef<Path>>(path: P) -> io::Result<PathBuf> {
+    eko::file::read_link(path.as_ref().as_eko())
+        .map(PathBuf::from_eko)
+        .map_err(Error::from_eko)
+}
+
+pub fn copy<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> io::Result<u64> {
+    eko::file::copy(from.as_ref().as_eko(), to.as_ref().as_eko()).map_err(Error::from_eko)
+}
+
+pub fn rename<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> io::Result<()> {
+    eko::file::rename(from.as_ref().as_eko(), to.as_ref().as_eko()).map_err(Error::from_eko)
+}
+
+pub fn hard_link<P: AsRef<Path>, Q: AsRef<Path>>(original: P, link: Q) -> io::Result<()> {
+    eko::file::hard_link(original.as_ref().as_eko(), link.as_ref().as_eko())
+        .map_err(Error::from_eko)
+}
+
+pub fn canonicalize<P: AsRef<Path>>(path: P) -> io::Result<PathBuf> {
+    eko::file::canonicalize(path.as_ref().as_eko())
+        .map(PathBuf::from_eko)
+        .map_err(Error::from_eko)
+}
+
+pub fn exists<P: AsRef<Path>>(path: P) -> io::Result<bool> {
+    Ok(path.as_ref().exists())
+}

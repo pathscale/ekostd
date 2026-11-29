@@ -247,6 +247,7 @@ pub mod future {
 
     #[lang = "future_trait"]
     pub trait Future {
+        #[lang = "future_output"]
         type Output;
         #[lang = "poll"]
         fn poll(self: crate::pin::Pin<&mut Self>, cx: &mut crate::task::Context<'_>) -> crate::task::Poll<Self::Output>;
@@ -393,6 +394,16 @@ pub mod error {
     pub trait Error: crate::fmt::Debug + crate::fmt::Display {
         fn source(&self) -> crate::option::Option<&(dyn Error + 'static)> {
             crate::option::Option::None
+        }
+
+        /// Deprecated in std in favor of `Display`; kept for crates that still override it.
+        fn description(&self) -> &str {
+            "description() is deprecated; use Display"
+        }
+
+        /// Deprecated in std in favor of `source`.
+        fn cause(&self) -> crate::option::Option<&dyn Error> {
+            self.source()
         }
 
         #[doc(hidden)]

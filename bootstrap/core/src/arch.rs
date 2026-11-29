@@ -17,6 +17,12 @@ pub macro global_asm("assembly template", $(operands,)* $(options($(option),*))?
     /* compiler built-in */
 }
 
+/// Naked function inline assembly. Expanded by the compiler.
+#[rustc_builtin_macro]
+pub macro naked_asm("assembly template", $(operands,)* $(options($(option),*))?) {
+    /* compiler built-in */
+}
+
 #[cfg(target_arch = "aarch64")]
 pub mod aarch64 {
     #![allow(non_camel_case_types)]

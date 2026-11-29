@@ -23,7 +23,7 @@ path = "src/lib.rs"
 default = []
 libc-rs = []
 
-[target.'cfg(target_os = "none")'.dependencies]
+[target.'cfg(any(target_os = "none", target_os = "uefi"))'.dependencies]
 libc-rs = { version = "^0.2.6" }
 
 # The parity tests compare `libc_lite` with this crate. Nothing else may use it.

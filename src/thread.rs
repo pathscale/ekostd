@@ -33,7 +33,7 @@ where
 {
     let raw = Box::into_raw(Box::new(f));
 
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     {
         match unsafe {
             ::libc_rs::thread::spawn_thread(
@@ -51,7 +51,7 @@ where
         }
     }
 
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
         let mut attr: libc::pthread_attr_t = unsafe { core::mem::zeroed() };
         let init_rc = unsafe { libc::pthread_attr_init(&mut attr) };
@@ -104,13 +104,13 @@ where
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(any(target_os = "none", target_os = "uefi"))]
 extern "C" fn detached_trampoline_rs<F: FnOnce() + Send + 'static>(arg: *mut u8) {
     let f: Box<F> = unsafe { Box::from_raw(arg.cast()) };
     (*f)();
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(any(target_os = "none", target_os = "uefi")))]
 extern "C" fn detached_trampoline<F: FnOnce() + Send + 'static>(
     arg: *mut libc::c_void,
 ) -> *mut libc::c_void {
@@ -119,10 +119,10 @@ extern "C" fn detached_trampoline<F: FnOnce() + Send + 'static>(
     core::ptr::null_mut()
 }
 
-#[cfg(all(target_os = "macos", not(target_os = "none")))]
+#[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
 pub(crate) struct RawMutex(core::sync::atomic::AtomicU32);
 
-#[cfg(all(target_os = "macos", not(target_os = "none")))]
+#[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
 impl RawMutex {
     const fn new() -> Self {
         Self(core::sync::atomic::AtomicU32::new(0))
@@ -221,10 +221,10 @@ impl RawMutex {
     }
 }
 
-#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
 pub(crate) struct RawMutex(core::sync::atomic::AtomicPtr<libc::pthread_mutex_t>);
 
-#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
 impl RawMutex {
     const fn new() -> Self {
         Self(core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()))
@@ -256,7 +256,7 @@ impl RawMutex {
     }
 }
 
-#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
 impl Drop for RawMutex {
     fn drop(&mut self) {
         let ptr = *self.0.get_mut();
@@ -276,9 +276,9 @@ impl Drop for RawMutex {
 /// ignore it - which is the right answer for a compiler session: a request that panicked left the
 /// session as it was, because the panic containment is what decides that, not the lock.
 pub struct Mutex<T: ?Sized> {
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     pub(crate) inner: ::libc_rs::sync::FutexMutex<()>,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     pub(crate) inner: RawMutex,
     value: core::cell::UnsafeCell<T>,
 }
@@ -308,9 +308,9 @@ impl<T> Mutex<T> {
     // why the two are separate blocks - `std::sync::Mutex` splits them the same way.
     pub const fn new(value: T) -> Mutex<T> {
         Mutex {
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             inner: ::libc_rs::sync::FutexMutex::new(()),
-            #[cfg(not(target_os = "none"))]
+            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
             inner: RawMutex::new(),
             value: core::cell::UnsafeCell::new(value),
         }
@@ -324,7 +324,7 @@ impl<T: ?Sized> Mutex<T> {
     /// and the honest answer while a request is running is that there is no idle moment - so
     /// failing to take the lock *is* the answer, not a retry to paper over.
     pub fn try_lock(&self) -> Option<Guard<'_, T>> {
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             if let Some(g) = self.inner.try_lock() {
                 core::mem::forget(g);
@@ -333,13 +333,13 @@ impl<T: ?Sized> Mutex<T> {
                 None
             }
         }
-        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
         if self.inner.try_lock() {
             Some(Guard { mutex: self })
         } else {
             None
         }
-        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         if unsafe { libc::pthread_mutex_trylock(self.inner.get()) } == 0 {
             Some(Guard { mutex: self })
         } else {
@@ -354,14 +354,14 @@ impl<T: ?Sized> Mutex<T> {
     /// guard rather than a result. `std::sync::Mutex::lock` returns one only to carry poisoning,
     /// which this does not have.
     pub fn lock(&self) -> Guard<'_, T> {
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             let g = self.inner.lock();
             core::mem::forget(g);
         }
-        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
         self.inner.lock();
-        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         unsafe {
             libc::pthread_mutex_lock(self.inner.get());
         }
@@ -389,13 +389,13 @@ impl<T: ?Sized> core::ops::DerefMut for Guard<'_, T> {
 
 impl<T: ?Sized> Drop for Guard<'_, T> {
     fn drop(&mut self) {
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         unsafe {
             self.mutex.inner.raw_unlock();
         }
-        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
         self.mutex.inner.unlock();
-        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         unsafe {
             libc::pthread_mutex_unlock(self.mutex.inner.get());
         }
@@ -460,7 +460,7 @@ impl<T: 'static> ThreadLocal<T> {
         }
     }
 
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     fn key(&self) -> Option<usize> {
         use core::sync::atomic::Ordering;
         unsafe extern "C" fn drop_box_rs<T>(raw: *mut u8) {
@@ -491,7 +491,7 @@ impl<T: 'static> ThreadLocal<T> {
         }
     }
 
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     fn key(&self) -> Option<libc::pthread_key_t> {
         use core::sync::atomic::Ordering;
         // The destructor is monomorphised per `T`, so it knows what to drop without a registry.
@@ -554,7 +554,7 @@ impl<T: 'static> ThreadLocal<T> {
     pub fn with<R>(&self, init: impl FnOnce() -> T, f: impl FnOnce(&mut T) -> R) -> Option<R> {
         let key = self.key()?;
         unsafe {
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             let ptr = {
                 let existing = ::libc_rs::thread::tls_get(key);
                 if existing.is_null() {
@@ -565,7 +565,7 @@ impl<T: 'static> ThreadLocal<T> {
                     existing.cast::<T>()
                 }
             };
-            #[cfg(not(target_os = "none"))]
+            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
             let ptr = {
                 let existing = libc::pthread_getspecific(key);
                 if existing.is_null() {
@@ -591,7 +591,7 @@ impl<T: 'static> ThreadLocal<T> {
     pub fn with_ref<R>(&self, init: impl FnOnce() -> T, f: impl FnOnce(&T) -> R) -> Option<R> {
         let key = self.key()?;
         unsafe {
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             let ptr = {
                 let existing = ::libc_rs::thread::tls_get(key);
                 if existing.is_null() {
@@ -602,7 +602,7 @@ impl<T: 'static> ThreadLocal<T> {
                     existing.cast::<T>()
                 }
             };
-            #[cfg(not(target_os = "none"))]
+            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
             let ptr = {
                 let existing = libc::pthread_getspecific(key);
                 if existing.is_null() {
@@ -624,9 +624,9 @@ impl<T: 'static> ThreadLocal<T> {
 /// sleep rather than poll, because the thing it is waiting for is a compile that may take a
 /// minute, and a poll loop over that is a core spent asking.
 pub struct Condvar {
-    #[cfg(any(target_os = "none", target_os = "macos"))]
+    #[cfg(any(target_os = "none", target_os = "uefi", target_os = "macos"))]
     seq: core::sync::atomic::AtomicU32,
-    #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+    #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
     inner: core::sync::atomic::AtomicPtr<libc::pthread_cond_t>,
     /// How many threads are inside `wait`.
     ///
@@ -644,15 +644,15 @@ unsafe impl Sync for Condvar {}
 impl Condvar {
     pub const fn new() -> Condvar {
         Condvar {
-            #[cfg(any(target_os = "none", target_os = "macos"))]
+            #[cfg(any(target_os = "none", target_os = "uefi", target_os = "macos"))]
             seq: core::sync::atomic::AtomicU32::new(0),
-            #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+            #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
             inner: core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()),
             waiters: core::sync::atomic::AtomicUsize::new(0),
         }
     }
 
-    #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+    #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
     fn raw(&self) -> *mut libc::pthread_cond_t {
         let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
         if !ptr.is_null() {
@@ -661,7 +661,7 @@ impl Condvar {
         self.init_slow()
     }
 
-    #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+    #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
     #[cold]
     fn init_slow(&self) -> *mut libc::pthread_cond_t {
         let boxed = Box::into_raw(Box::new(libc::PTHREAD_COND_INITIALIZER));
@@ -708,7 +708,7 @@ impl Condvar {
         // The guard must not run its `Drop` and unlock: `pthread_cond_wait` does the unlocking,
         // and unlocking twice is undefined.
         core::mem::forget(guard);
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             let seq = self.seq.load(core::sync::atomic::Ordering::Acquire);
             self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -717,7 +717,7 @@ impl Condvar {
             self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
             mutex.lock()
         }
-        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
         {
             self.waiters.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
             let seq = self.seq.load(core::sync::atomic::Ordering::SeqCst);
@@ -726,7 +726,7 @@ impl Condvar {
             self.waiters.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
             mutex.lock()
         }
-        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         {
             // Counted while the mutex is held, which is what makes `notify_one`'s answer exact for a
             // notifier that holds the same mutex. See `waiters`.
@@ -750,7 +750,7 @@ impl Condvar {
         }
         let mutex = guard.mutex;
         core::mem::forget(guard);
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             let start = crate::time::Instant::now();
             let seq = self.seq.load(core::sync::atomic::Ordering::Acquire);
@@ -765,7 +765,7 @@ impl Condvar {
             let timed_out = start.elapsed() >= dur;
             (mutex.lock(), timed_out)
         }
-        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
         {
             let start = crate::time::Instant::now();
             self.waiters.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
@@ -777,7 +777,7 @@ impl Condvar {
             let timed_out = start.elapsed() >= dur;
             (mutex.lock(), timed_out)
         }
-        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         {
             let abstime = cond_abstime(dur);
             self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -799,7 +799,7 @@ impl Condvar {
     /// does not hold it races with a thread entering `wait`, and gets a best-effort answer - a
     /// `false` means nobody had entered `wait` yet, not that nobody ever will.
     pub fn notify_one(&self) -> bool {
-        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
         {
             self.seq.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
             let had_waiter = self.waiters.load(core::sync::atomic::Ordering::SeqCst) > 0;
@@ -808,15 +808,15 @@ impl Condvar {
             }
             had_waiter
         }
-        #[cfg(not(all(target_os = "macos", not(target_os = "none"))))]
+        #[cfg(not(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))))]
         {
             let had_waiter = self.waiters.fetch_add(0, core::sync::atomic::Ordering::Relaxed) > 0;
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
                 let _ = ::libc_rs::sync::futex_wake_one(&self.seq);
             }
-            #[cfg(not(target_os = "none"))]
+            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
             {
                 let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
                 if !ptr.is_null() {
@@ -829,7 +829,7 @@ impl Condvar {
 
     /// Wake all of them. Returns how many were waiting.
     pub fn notify_all(&self) -> usize {
-        #[cfg(all(target_os = "macos", not(target_os = "none")))]
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
         {
             self.seq.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
             let waiting = self.waiters.load(core::sync::atomic::Ordering::SeqCst);
@@ -838,15 +838,15 @@ impl Condvar {
             }
             waiting
         }
-        #[cfg(not(all(target_os = "macos", not(target_os = "none"))))]
+        #[cfg(not(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))))]
         {
             let waiting = self.waiters.fetch_add(0, core::sync::atomic::Ordering::Relaxed);
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
                 let _ = ::libc_rs::sync::futex_wake_all(&self.seq);
             }
-            #[cfg(not(target_os = "none"))]
+            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
             {
                 let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
                 if !ptr.is_null() {
@@ -858,7 +858,7 @@ impl Condvar {
     }
 }
 
-#[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
 fn cond_abstime(dur: core::time::Duration) -> Option<libc::timespec> {
     if dur.as_secs() > core::ffi::c_long::MAX as u64 {
         return None;
@@ -906,7 +906,7 @@ impl Default for Condvar {
 
 impl Drop for Condvar {
     fn drop(&mut self) {
-        #[cfg(all(not(target_os = "none"), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         {
             let ptr = *self.inner.get_mut();
             if !ptr.is_null() {
@@ -1086,7 +1086,7 @@ const RW_WRITER_BIT: u32 = 1 << 31;
 const RW_WAITERS_BIT: u32 = 1 << 30;
 const RW_READER_MASK: u32 = 0x3fff_ffff;
 
-#[cfg(all(target_os = "macos", not(target_os = "none")))]
+#[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
 mod ulock {
     use core::ffi::{c_int, c_void};
     use core::sync::atomic::AtomicU32;
@@ -1218,7 +1218,7 @@ impl<T: ?Sized> RwLock<T> {
                 s = self.state.load(Ordering::Relaxed);
                 continue;
             }
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 if (s & RW_WAITERS_BIT) == 0 {
                     match self.state.compare_exchange_weak(
@@ -1236,7 +1236,7 @@ impl<T: ?Sized> RwLock<T> {
                 }
                 let _ = ::libc_rs::sync::futex_wait(&self.state, s, None);
             }
-            #[cfg(all(target_os = "macos", not(target_os = "none")))]
+            #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
             {
                 if (s & RW_WAITERS_BIT) == 0 {
                     match self.state.compare_exchange_weak(
@@ -1254,7 +1254,7 @@ impl<T: ?Sized> RwLock<T> {
                 }
                 ulock::wait(&self.state, s, 1000);
             }
-            #[cfg(all(not(target_os = "macos"), not(target_os = "none")))]
+            #[cfg(all(not(target_os = "macos"), not(any(target_os = "none", target_os = "uefi"))))]
             unsafe {
                 libc::sched_yield();
             }
@@ -1308,7 +1308,7 @@ impl<T: ?Sized> RwLock<T> {
                 s = self.state.load(Ordering::Relaxed);
                 continue;
             }
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 if (s & RW_WAITERS_BIT) == 0 {
                     match self.state.compare_exchange_weak(
@@ -1326,7 +1326,7 @@ impl<T: ?Sized> RwLock<T> {
                 }
                 let _ = ::libc_rs::sync::futex_wait(&self.state, s, None);
             }
-            #[cfg(all(target_os = "macos", not(target_os = "none")))]
+            #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
             {
                 if (s & RW_WAITERS_BIT) == 0 {
                     match self.state.compare_exchange_weak(
@@ -1344,7 +1344,7 @@ impl<T: ?Sized> RwLock<T> {
                 }
                 ulock::wait(&self.state, s, 1000);
             }
-            #[cfg(all(not(target_os = "macos"), not(target_os = "none")))]
+            #[cfg(all(not(target_os = "macos"), not(any(target_os = "none", target_os = "uefi"))))]
             unsafe {
                 libc::sched_yield();
             }
@@ -1376,11 +1376,11 @@ impl<T: ?Sized> Drop for ReadGuard<'_, T> {
         let prev = self.lock.state.fetch_sub(1, Ordering::Release);
         if (prev & RW_READER_MASK) == 1 && (prev & RW_WAITERS_BIT) != 0 {
             self.lock.state.fetch_and(!RW_WAITERS_BIT, Ordering::Relaxed);
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 let _ = ::libc_rs::sync::futex_wake_all(&self.lock.state);
             }
-            #[cfg(all(target_os = "macos", not(target_os = "none")))]
+            #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
             ulock::wake_all(&self.lock.state);
         }
     }
@@ -1409,11 +1409,11 @@ impl<T: ?Sized> Drop for WriteGuard<'_, T> {
         use core::sync::atomic::Ordering;
         let prev = self.lock.state.fetch_and(!(RW_WRITER_BIT | RW_WAITERS_BIT), Ordering::Release);
         if (prev & RW_WAITERS_BIT) != 0 {
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 let _ = ::libc_rs::sync::futex_wake_all(&self.lock.state);
             }
-            #[cfg(all(target_os = "macos", not(target_os = "none")))]
+            #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
             ulock::wake_all(&self.lock.state);
         }
     }
@@ -1436,11 +1436,11 @@ impl ThreadId {
 /// hands out, which is fine for every use here: the identifier is compared for equality and
 /// printed, never used as a dense index.
 pub fn current_id() -> ThreadId {
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     {
         ThreadId(::libc_rs::thread::current_thread_id())
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
         ThreadId(unsafe { libc::pthread_self() } as usize as u64)
     }
@@ -1566,9 +1566,9 @@ use alloc::vec::Vec;
 /// half: `coupled`'s frontend worker and its batch compiler both need the value the thread
 /// produced, and a scoped borrow of data the parent owns.
 pub struct JoinHandle<T> {
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     handle: Option<::libc_rs::thread::ThreadHandle>,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     tid: libc::pthread_t,
     // Some until a successful join or detach. The worker owns a separate Arc.
     slot: Option<alloc::sync::Arc<ThreadResult<T>>>,
@@ -1584,7 +1584,7 @@ struct ThreadResult<T> {
 // Arc destruction cannot overlap either access because each accessor owns an Arc.
 unsafe impl<T: Send> Sync for ThreadResult<T> {}
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(any(target_os = "none", target_os = "uefi")))]
 unsafe extern "C" {
     fn pthread_detach(thread: libc::pthread_t) -> core::ffi::c_int;
     fn pthread_equal(left: libc::pthread_t, right: libc::pthread_t) -> core::ffi::c_int;
@@ -1598,7 +1598,7 @@ struct SpawnPayload<F, T> {
     slot: alloc::sync::Arc<ThreadResult<T>>,
 }
 
-#[cfg(target_os = "none")]
+#[cfg(any(target_os = "none", target_os = "uefi"))]
 extern "C" fn spawn_trampoline_rs<F: FnOnce() -> T + Send + 'static, T>(arg: *mut u8) {
     let payload: Box<SpawnPayload<F, T>> = unsafe { Box::from_raw(arg.cast()) };
     let SpawnPayload { f, slot } = *payload;
@@ -1607,7 +1607,7 @@ extern "C" fn spawn_trampoline_rs<F: FnOnce() -> T + Send + 'static, T>(arg: *mu
     slot.finished.store(true, core::sync::atomic::Ordering::Release);
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(any(target_os = "none", target_os = "uefi")))]
 extern "C" fn spawn_trampoline<F: FnOnce() -> T + Send + 'static, T>(
     arg: *mut libc::c_void,
 ) -> *mut libc::c_void {
@@ -1667,7 +1667,7 @@ impl Builder {
         let payload =
             Box::into_raw(Box::new(SpawnPayload { f, slot: alloc::sync::Arc::clone(&slot) }));
 
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             let stack = if self.stack_bytes == 0 {
                 ::libc_rs::thread::DEFAULT_STACK_BYTES
@@ -1691,7 +1691,7 @@ impl Builder {
             }
         }
 
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
             let mut attr: libc::pthread_attr_t = unsafe { core::mem::zeroed() };
             let init_rc = unsafe { libc::pthread_attr_init(&mut attr) };
@@ -1765,11 +1765,11 @@ impl<T> JoinHandle<T> {
     /// Whether this still-owned native thread is the caller.
     /// Returns false after successful join or detach, without using a stale native ID.
     pub fn is_current_thread(&self) -> bool {
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             self.slot.is_some() && self.handle.as_ref().is_some_and(|h| h.is_current())
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
             self.slot.is_some() && unsafe { pthread_equal(self.tid, libc::pthread_self()) != 0 }
         }
@@ -1786,13 +1786,13 @@ impl<T> JoinHandle<T> {
         if self.is_current_thread() {
             return Err(Errno(libc::EINVAL));
         }
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             if let Some(handle) = self.handle.take() {
                 handle.join().map_err(|e| Errno(e.0))?;
             }
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
             let rc = unsafe { libc::pthread_join(self.tid, core::ptr::null_mut()) };
             if rc != 0 {
@@ -1820,13 +1820,13 @@ impl<T> JoinHandle<T> {
         if self.slot.is_none() {
             return Ok(());
         }
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             if let Some(handle) = self.handle.take() {
                 handle.detach().map_err(|e| Errno(e.0))?;
             }
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
             let rc = unsafe { pthread_detach(self.tid) };
             if rc != 0 {
@@ -1843,9 +1843,9 @@ impl<T> Drop for JoinHandle<T> {
     /// use try_detach explicitly to handle a native error while retaining the handle.
     fn drop(&mut self) {
         if let Err(err) = self.try_detach() {
-            #[cfg(target_os = "none")]
+            #[cfg(any(target_os = "none", target_os = "uefi"))]
             panic!("JoinHandle::try_detach failed");
-            #[cfg(not(target_os = "none"))]
+            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
             unsafe {
                 let mut buf = [0u8; 96];
                 let prefix = b"trap: cause=eko::thread::JoinHandle::drop_detach_failed errno=";
@@ -1884,9 +1884,9 @@ impl<T> Drop for JoinHandle<T> {
 
 /// The handle a scoped thread is started through.
 pub struct Scope<'scope, 'env: 'scope> {
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     handles: *mut Vec<::libc_rs::thread::ThreadHandle>,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     handles: *mut Vec<libc::pthread_t>,
     _marker: core::marker::PhantomData<(&'scope (), &'env ())>,
 }
@@ -1895,14 +1895,14 @@ struct ScopedPayload<F> {
     f: F,
 }
 
-#[cfg(target_os = "none")]
+#[cfg(any(target_os = "none", target_os = "uefi"))]
 extern "C" fn scoped_trampoline_rs<F: FnOnce() + Send>(arg: *mut u8) {
     let payload: Box<ScopedPayload<F>> = unsafe { Box::from_raw(arg.cast()) };
     let ScopedPayload { f } = *payload;
     f();
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(any(target_os = "none", target_os = "uefi")))]
 extern "C" fn scoped_trampoline<F: FnOnce() + Send>(arg: *mut libc::c_void) -> *mut libc::c_void {
     let payload: Box<ScopedPayload<F>> = unsafe { Box::from_raw(arg.cast()) };
     let ScopedPayload { f } = *payload;
@@ -1922,7 +1922,7 @@ impl<'scope, 'env> Scope<'scope, 'env> {
         // The concrete payload retains 'scope in its type. scope joins it before borrowed data expires.
         let payload = Box::into_raw(Box::new(ScopedPayload { f }));
 
-        #[cfg(target_os = "none")]
+        #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
             match unsafe {
                 ::libc_rs::thread::spawn_thread(
@@ -1944,7 +1944,7 @@ impl<'scope, 'env> Scope<'scope, 'env> {
             }
         }
 
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
             let mut tid: libc::pthread_t = unsafe { core::mem::zeroed() };
             let rc = unsafe {
@@ -1977,7 +1977,7 @@ pub fn scope<'env, F, T>(f: F) -> T
 where
     F: for<'scope> FnOnce(&'scope Scope<'scope, 'env>) -> T,
 {
-    #[cfg(target_os = "none")]
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
     {
         let mut handles: Vec<::libc_rs::thread::ThreadHandle> = Vec::new();
         let sc = Scope {
@@ -1990,7 +1990,7 @@ where
         }
         out
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
         let mut handles: Vec<libc::pthread_t> = Vec::new();
         let sc = Scope {

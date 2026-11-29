@@ -37,9 +37,11 @@ impl<E> EntryOutcome for core::result::Result<(), E> {
     }
 }
 
+use core::sync::atomic::{AtomicUsize, Ordering};
+
 /// Emits the process entry point for `main_fn`.
 ///
-/// On freestanding `aarch64-unknown-none` with `target_os = "none"`, delegates to
+/// On freestanding `aarch64-unknown-none` / `aarch64-unknown-uefi`, delegates to
 /// `::libc_rs::process_entry!` (emitting `_start`, stack initialization, and panic handler)
 /// with `#[allow(unsafe_code)]` so crates with `#![deny(unsafe_code)]` compile cleanly.
 /// On hosted targets (when `not(test)`), emits a standard `fn main()` that exits with
@@ -47,14 +49,14 @@ impl<E> EntryOutcome for core::result::Result<(), E> {
 #[macro_export]
 macro_rules! process_entry {
     ($main_fn:path) => {
-        #[cfg(all(target_os = "none", target_arch = "aarch64", target_os = "none"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         #[allow(unsafe_code)]
         mod _eko_process_entry {
             use super::*;
             ::libc_rs::process_entry!($main_fn);
         }
 
-        #[cfg(not(all(target_os = "none", target_arch = "aarch64", target_os = "none")))]
+        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
         #[cfg(not(test))]
         #[allow(unsafe_code)]
         fn main() {
@@ -68,19 +70,38 @@ macro_rules! process_entry {
 
 pub use crate::process_entry;
 
-/// Serial fallback for compiler-emitted non-Darwin GEMM parallel dispatch.
+/// Hook signature for multi-core parallel-for dispatch (`__eko_parallel_for`).
+pub type ParallelForHook = extern "C" fn(usize, *const u8, extern "C" fn(*const u8, usize));
+
+static PARALLEL_FOR_HOOK: AtomicUsize = AtomicUsize::new(0);
+
+/// Registers a multi-core parallel-for dispatch hook invoked by [`__eko_parallel_for`].
+#[inline]
+pub fn set_parallel_for_hook(hook: ParallelForHook) {
+    PARALLEL_FOR_HOOK.store(hook as usize, Ordering::Release);
+}
+
+/// Compiler-emitted non-Darwin GEMM parallel dispatch entry point.
 ///
-/// Hosted and single-threaded links resolve `__eko_parallel_for` here, while
-/// `unikernel-rs` overrides this weak symbol with its multi-core WFE/SEV barrier.
+/// Dispatches to the hook registered via [`set_parallel_for_hook`] when present;
+/// otherwise runs the serial fallback loop on the calling thread.
+#[inline]
 #[no_mangle]
 pub extern "C" fn __eko_parallel_for(
     total_tasks: usize,
     ctx: *const u8,
     worker: extern "C" fn(*const u8, usize),
 ) {
-    let mut task = 0usize;
-    while task < total_tasks {
-        worker(ctx, task);
-        task += 1;
+    let raw = PARALLEL_FOR_HOOK.load(Ordering::Acquire);
+    if raw != 0 {
+        // SAFETY: `PARALLEL_FOR_HOOK` only stores valid `ParallelForHook` function pointers.
+        let hook: ParallelForHook = unsafe { core::mem::transmute(raw) };
+        hook(total_tasks, ctx, worker)
+    } else {
+        let mut task = 0usize;
+        while task < total_tasks {
+            worker(ctx, task);
+            task += 1;
+        }
     }
 }

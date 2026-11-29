@@ -78,17 +78,17 @@ pub const fn is_real() -> bool {
 /// inside a phase at once - and useless for anything that needs to be true afterwards.
 #[inline]
 pub fn cpu_id() -> u16 {
-    #[cfg(all(target_arch = "aarch64", target_vendor = "apple", not(target_os = "none")))]
+    #[cfg(all(target_arch = "aarch64", target_vendor = "apple", not(any(target_os = "none", target_os = "uefi"))))]
     {
         current_cpu()
     }
-    #[cfg(not(all(target_arch = "aarch64", target_vendor = "apple", not(target_os = "none"))))]
+    #[cfg(not(all(target_arch = "aarch64", target_vendor = "apple", not(any(target_os = "none", target_os = "uefi")))))]
     {
         0
     }
 }
 
-#[cfg(all(target_arch = "aarch64", target_vendor = "apple", not(target_os = "none")))]
+#[cfg(all(target_arch = "aarch64", target_vendor = "apple", not(any(target_os = "none", target_os = "uefi"))))]
 #[inline]
 fn current_cpu() -> u16 {
     let value: u64;
