@@ -903,12 +903,26 @@ impl<T> [T] {
         RChunks { rest: self, size }
     }
 
+    /// As `rchunks`, lending each piece mutably.
+    pub fn rchunks_mut(&mut self, size: usize) -> RChunksMut<'_, T> {
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::rchunks_mut_zero_size", "len", self.len()); }
+        RChunksMut { rest: self, size }
+    }
+
     /// Consecutive pieces of `size` elements from the end; what does not fill a piece is the remainder.
     pub fn rchunks_exact(&self, size: usize) -> RChunksExact<'_, T> {
         if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::rchunks_exact_zero_size", "len", self.len()); }
         let rem = self.len() % size;
         let (remainder, rest) = self.split_at(rem);
         RChunksExact { rest, remainder, size }
+    }
+
+    /// As `rchunks_exact`, lending each piece mutably. The remainder is not visited.
+    pub fn rchunks_exact_mut(&mut self, size: usize) -> RChunksExactMut<'_, T> {
+        if size == 0 { crate::alloc::trap_abort_stderr_1("core::slice::rchunks_exact_mut_zero_size", "len", self.len()); }
+        let rem = self.len() % size;
+        let (rem, rest) = self.split_at_mut(rem);
+        RChunksExactMut { rest, rem, size }
     }
 
     /// Copies elements from `src` range to `dest` index within the slice.
@@ -1426,6 +1440,45 @@ impl<'a, T> Iterator for RChunks<'a, T> {
 }
 impl<T> ExactSizeIterator for RChunks<'_, T> {}
 
+pub struct RChunksMut<'a, T: 'a> {
+    rest: &'a mut [T],
+    size: usize,
+}
+impl<'a, T> Iterator for RChunksMut<'a, T> {
+    type Item = &'a mut [T];
+    fn next(&mut self) -> Option<&'a mut [T]> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        let whole = crate::mem::replace(&mut self.rest, &mut []);
+        let len = whole.len();
+        let at = len.saturating_sub(self.size);
+        let ptr = whole.as_mut_ptr();
+        self.rest = unsafe { from_raw_parts_mut(ptr, at) };
+        Some(unsafe { from_raw_parts_mut(ptr.add(at), len - at) })
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = (self.rest.len() + self.size - 1) / self.size;
+        (n, Some(n))
+    }
+}
+impl<'a, T> DoubleEndedIterator for RChunksMut<'a, T> {
+    fn next_back(&mut self) -> Option<&'a mut [T]> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        let whole = crate::mem::replace(&mut self.rest, &mut []);
+        let len = whole.len();
+        let rem = len % self.size;
+        let front = if rem == 0 { self.size } else { rem };
+        let ptr = whole.as_mut_ptr();
+        self.rest = unsafe { from_raw_parts_mut(ptr.add(front), len - front) };
+        Some(unsafe { from_raw_parts_mut(ptr, front) })
+    }
+}
+impl<T> ExactSizeIterator for RChunksMut<'_, T> {}
+impl<T> crate::iter::FusedIterator for RChunksMut<'_, T> {}
+
 pub struct RChunksExact<'a, T: 'a> {
     rest: &'a [T],
     remainder: &'a [T],
@@ -1452,6 +1505,50 @@ impl<'a, T> Iterator for RChunksExact<'a, T> {
     }
 }
 impl<T> ExactSizeIterator for RChunksExact<'_, T> {}
+
+pub struct RChunksExactMut<'a, T: 'a> {
+    rest: &'a mut [T],
+    rem: &'a mut [T],
+    size: usize,
+}
+impl<'a, T> RChunksExactMut<'a, T> {
+    /// Returns the leading elements that do not fill a piece.
+    pub fn into_remainder(self) -> &'a mut [T] {
+        self.rem
+    }
+}
+impl<'a, T> Iterator for RChunksExactMut<'a, T> {
+    type Item = &'a mut [T];
+    fn next(&mut self) -> Option<&'a mut [T]> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        let whole = crate::mem::replace(&mut self.rest, &mut []);
+        let len = whole.len();
+        let at = len - self.size;
+        let ptr = whole.as_mut_ptr();
+        self.rest = unsafe { from_raw_parts_mut(ptr, at) };
+        Some(unsafe { from_raw_parts_mut(ptr.add(at), self.size) })
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.rest.len() / self.size;
+        (n, Some(n))
+    }
+}
+impl<'a, T> DoubleEndedIterator for RChunksExactMut<'a, T> {
+    fn next_back(&mut self) -> Option<&'a mut [T]> {
+        if self.rest.is_empty() {
+            return None;
+        }
+        let whole = crate::mem::replace(&mut self.rest, &mut []);
+        let len = whole.len();
+        let ptr = whole.as_mut_ptr();
+        self.rest = unsafe { from_raw_parts_mut(ptr.add(self.size), len - self.size) };
+        Some(unsafe { from_raw_parts_mut(ptr, self.size) })
+    }
+}
+impl<T> ExactSizeIterator for RChunksExactMut<'_, T> {}
+impl<T> crate::iter::FusedIterator for RChunksExactMut<'_, T> {}
 
 impl<T: PartialEq<U>, U, const N: usize> PartialEq<[U; N]> for [T] {
     fn eq(&self, other: &[U; N]) -> bool {
