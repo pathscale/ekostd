@@ -147,6 +147,7 @@ pub unsafe fn write_volatile<T>(dst: *mut T, src: T) {
     unsafe { intrinsics::volatile_store(dst, src) }
 }
 
+#[cfg(eko_lang_drop_glue)]
 #[rustc_diagnostic_item = "ptr_drop_in_place"]
 #[inline(always)]
 pub const unsafe fn drop_in_place<T: PointeeSized>(to_drop: *mut T)
@@ -156,6 +157,19 @@ where
     unsafe { drop_glue(&mut *to_drop) }
 }
 
+/// Without a `drop_glue` lang item the compiler replaces the body of `drop_in_place` itself.
+#[cfg(not(eko_lang_drop_glue))]
+#[lang = "drop_in_place"]
+#[rustc_diagnostic_item = "ptr_drop_in_place"]
+#[allow(unconditional_recursion)]
+pub const unsafe fn drop_in_place<T: PointeeSized>(to_drop: *mut T)
+where
+    T: [const] Destruct,
+{
+    unsafe { drop_in_place(to_drop) }
+}
+
+#[cfg(eko_lang_drop_glue)]
 #[lang = "drop_glue"]
 const unsafe fn drop_glue<T: PointeeSized>(_: &mut T)
 where

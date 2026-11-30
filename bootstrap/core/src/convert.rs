@@ -2,7 +2,6 @@ use crate::clone::Clone;
 use crate::marker::{Copy, Sized};
 
 pub const trait From<T>: Sized {
-    #[lang = "from"]
     fn from(value: T) -> Self;
 }
 

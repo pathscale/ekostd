@@ -1,9 +1,9 @@
 //! Architecture-specific operations.
 //!
-//! Only the NEON operations that crates in our own graphs call are here, and they are written as ordinary
-//! lane-by-lane Rust over plain arrays. That keeps this `core` free of vector language items, so any
-//! compiler that can compile a loop can compile these; turning them back into vector instructions is the
-//! optimizer's job.
+//! Only the NEON, SSE2, AVX and AVX2 operations that crates in our own graphs call are here, and they are
+//! written as ordinary lane-by-lane Rust over plain arrays. That keeps this `core` free of vector language
+//! items, so any compiler that can compile a loop can compile these; turning them back into vector
+//! instructions is the optimizer's job. `CPUID` and `XGETBV` are inline assembly.
 
 /// Inline assembly. Expanded by the compiler.
 #[rustc_builtin_macro]
@@ -21,6 +21,328 @@ pub macro global_asm("assembly template", $(operands,)* $(options($(option),*))?
 #[rustc_builtin_macro]
 pub macro naked_asm("assembly template", $(operands,)* $(options($(option),*))?) {
     /* compiler built-in */
+}
+
+#[cfg(target_arch = "x86_64")]
+pub mod x86_64 {
+    #![allow(non_camel_case_types)]
+    // The SSE2, AVX and AVX2 operations that crates in our own graphs call (`memchr`, `hashbrown`),
+    // written lane by lane like the NEON ones in `aarch64`, and the `CPUID` and `XGETBV` instructions,
+    // which are inline assembly because no loop computes them. Signatures, `unsafe` and
+    // `#[target_feature]` are upstream's.
+    //
+    // A vector is an aligned `repr(C)` struct, not a `repr(simd)` type, so it is passed in memory, not
+    // in an XMM or YMM register. Everything that calls these is compiled against this `core`, so that
+    // is consistent; it would not be across an `extern "C"` boundary that takes or returns a vector.
+    use crate::clone::Clone;
+    use crate::marker::Copy;
+
+    /// 128 bits in memory order: byte `i` is the byte a store writes at offset `i`.
+    #[repr(C, align(16))]
+    pub struct __m128i(pub(crate) [i64; 2]);
+    /// 256 bits in memory order: byte `i` is the byte a store writes at offset `i`.
+    #[repr(C, align(32))]
+    pub struct __m256i(pub(crate) [i64; 4]);
+
+    impl Copy for __m128i {}
+    impl Clone for __m128i { fn clone(&self) -> Self { *self } }
+    impl crate::fmt::Debug for __m128i {
+        fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+            crate::fmt::Debug::fmt(&self.0, f)
+        }
+    }
+    impl Copy for __m256i {}
+    impl Clone for __m256i { fn clone(&self) -> Self { *self } }
+    impl crate::fmt::Debug for __m256i {
+        fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+            crate::fmt::Debug::fmt(&self.0, f)
+        }
+    }
+
+    // A vector's bytes are its memory, so a byte view is the same 16 or 32 bytes reinterpreted.
+    fn bytes128(a: __m128i) -> [i8; 16] { unsafe { crate::mem::transmute::<__m128i, [i8; 16]>(a) } }
+    fn from_bytes128(b: [i8; 16]) -> __m128i { unsafe { crate::mem::transmute::<[i8; 16], __m128i>(b) } }
+    fn bytes256(a: __m256i) -> [i8; 32] { unsafe { crate::mem::transmute::<__m256i, [i8; 32]>(a) } }
+    fn from_bytes256(b: [i8; 32]) -> __m256i { unsafe { crate::mem::transmute::<[i8; 32], __m256i>(b) } }
+
+    /// One loop over the bytes: byte `i` of the result is `$body`.
+    macro_rules! byte_lanes {
+        ($n:expr, |$i:ident| $body:expr) => {{
+            let mut out = [0i8; $n];
+            let mut $i = 0;
+            while $i < $n { out[$i] = $body; $i += 1; }
+            out
+        }};
+    }
+
+    // SSE2: 128 bits.
+
+    /// Sixteen copies of `a`.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_set1_epi8(a: i8) -> __m128i { from_bytes128([a; 16]) }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_setzero_si128() -> __m128i { __m128i([0; 2]) }
+    /// All ones in each byte where `a` and `b` are equal, zero elsewhere.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cmpeq_epi8(a: __m128i, b: __m128i) -> __m128i {
+        let (a, b) = (bytes128(a), bytes128(b));
+        from_bytes128(byte_lanes!(16, |i| if a[i] == b[i] { -1 } else { 0 }))
+    }
+    /// All ones in each byte where `a` is greater than `b` as signed bytes, zero elsewhere.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cmpgt_epi8(a: __m128i, b: __m128i) -> __m128i {
+        let (a, b) = (bytes128(a), bytes128(b));
+        from_bytes128(byte_lanes!(16, |i| if a[i] > b[i] { -1 } else { 0 }))
+    }
+    /// Bit `i` is the top bit of byte `i`; bits 16 to 31 are zero.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_movemask_epi8(a: __m128i) -> i32 {
+        let a = bytes128(a);
+        let mut mask = 0i32;
+        let mut i = 0;
+        while i < 16 {
+            if a[i] < 0 { mask = mask | (1i32 << (i as u32)); }
+            i += 1;
+        }
+        mask
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_and_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([a.0[0] & b.0[0], a.0[1] & b.0[1]]) }
+    /// `!a & b`.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_andnot_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([!a.0[0] & b.0[0], !a.0[1] & b.0[1]]) }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_or_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([a.0[0] | b.0[0], a.0[1] | b.0[1]]) }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_xor_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([a.0[0] ^ b.0[0], a.0[1] ^ b.0[1]]) }
+    /// The low 32 bits.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cvtsi128_si32(a: __m128i) -> i32 { a.0[0] as i32 }
+    /// The low 64 bits.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cvtsi128_si64(a: __m128i) -> i64 { a.0[0] }
+    /// Each byte is `a - b`, wrapping.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_sub_epi8(a: __m128i, b: __m128i) -> __m128i {
+        let (a, b) = (bytes128(a), bytes128(b));
+        from_bytes128(byte_lanes!(16, |i| a[i].wrapping_sub(b[i])))
+    }
+    /// Each byte is the smaller of the two, compared as unsigned.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_min_epu8(a: __m128i, b: __m128i) -> __m128i {
+        let (a, b) = (bytes128(a), bytes128(b));
+        from_bytes128(byte_lanes!(16, |i| if (a[i] as u8) < (b[i] as u8) { a[i] } else { b[i] }))
+    }
+    /// Each byte is the larger of the two, compared as unsigned.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_max_epu8(a: __m128i, b: __m128i) -> __m128i {
+        let (a, b) = (bytes128(a), bytes128(b));
+        from_bytes128(byte_lanes!(16, |i| if (a[i] as u8) > (b[i] as u8) { a[i] } else { b[i] }))
+    }
+    /// The same 16-bit value in each of the eight lanes.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_set1_epi16(a: i16) -> __m128i {
+        let lane = a as u16 as u64;
+        let word = (lane | lane << 16 | lane << 32 | lane << 48) as i64;
+        __m128i([word, word])
+    }
+    /// Each 16-bit lane shifted right by `IMM8` bits, zeros shifted in; a count above 15 gives zero.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_srli_epi16<const IMM8: i32>(a: __m128i) -> __m128i {
+        let mut out = [0i64; 2];
+        let mut half = 0;
+        while half < 2 {
+            let mut lane = 0;
+            while lane < 4 {
+                let value = ((a.0[half] as u64) >> (16 * lane)) as u16;
+                let shifted = if IMM8 as u32 > 15 { 0 } else { value >> (IMM8 as u32) };
+                out[half] |= ((shifted as u64) << (16 * lane)) as i64;
+                lane += 1;
+            }
+            half += 1;
+        }
+        __m128i(out)
+    }
+    /// The eight signed 16-bit lanes of `a`, then of `b`, each saturated to an unsigned byte.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_packus_epi16(a: __m128i, b: __m128i) -> __m128i {
+        let mut out = [0i8; 16];
+        let mut i = 0;
+        while i < 16 {
+            let source = if i < 8 { a } else { b };
+            let lane = i % 8;
+            let value = ((source.0[lane / 4] as u64) >> (16 * (lane % 4))) as u16 as i16;
+            let byte = if value < 0 { 0u8 } else if value > 255 { 255u8 } else { value as u8 };
+            out[i] = byte as i8;
+            i += 1;
+        }
+        from_bytes128(out)
+    }
+    /// Reads 16 bytes. Defined for any `mem_addr`, aligned or not, as the unaligned load is.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub unsafe fn _mm_load_si128(mem_addr: *const __m128i) -> __m128i {
+        unsafe { crate::ptr::read_unaligned(mem_addr) }
+    }
+    /// Reads 16 bytes. `mem_addr` need not be aligned.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub unsafe fn _mm_loadu_si128(mem_addr: *const __m128i) -> __m128i {
+        unsafe { crate::ptr::read_unaligned(mem_addr) }
+    }
+    /// Writes 16 bytes. Defined for any `mem_addr`, aligned or not, as the unaligned store is.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub unsafe fn _mm_store_si128(mem_addr: *mut __m128i, a: __m128i) {
+        unsafe { crate::ptr::write_unaligned(mem_addr, a) }
+    }
+    /// Writes 16 bytes. `mem_addr` need not be aligned.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub unsafe fn _mm_storeu_si128(mem_addr: *mut __m128i, a: __m128i) {
+        unsafe { crate::ptr::write_unaligned(mem_addr, a) }
+    }
+
+    // AVX and AVX2: 256 bits. Upstream puts set1, setzero, load and store under AVX and the rest under AVX2.
+
+    /// Thirty-two copies of `a`.
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_set1_epi8(a: i8) -> __m256i { from_bytes256([a; 32]) }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_setzero_si256() -> __m256i { __m256i([0; 4]) }
+    /// Reads 32 bytes. Defined for any `mem_addr`, aligned or not, as the unaligned load is.
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub unsafe fn _mm256_load_si256(mem_addr: *const __m256i) -> __m256i {
+        unsafe { crate::ptr::read_unaligned(mem_addr) }
+    }
+    /// Reads 32 bytes. `mem_addr` need not be aligned.
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub unsafe fn _mm256_loadu_si256(mem_addr: *const __m256i) -> __m256i {
+        unsafe { crate::ptr::read_unaligned(mem_addr) }
+    }
+    /// Writes 32 bytes. `mem_addr` need not be aligned.
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub unsafe fn _mm256_storeu_si256(mem_addr: *mut __m256i, a: __m256i) {
+        unsafe { crate::ptr::write_unaligned(mem_addr, a) }
+    }
+    /// All ones in each byte where `a` and `b` are equal, zero elsewhere.
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_cmpeq_epi8(a: __m256i, b: __m256i) -> __m256i {
+        let (a, b) = (bytes256(a), bytes256(b));
+        from_bytes256(byte_lanes!(32, |i| if a[i] == b[i] { -1 } else { 0 }))
+    }
+    /// Bit `i` is the top bit of byte `i`, all 32 bits, so the result is negative when byte 31's top bit is set.
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_movemask_epi8(a: __m256i) -> i32 {
+        let a = bytes256(a);
+        let mut mask = 0i32;
+        let mut i = 0;
+        while i < 32 {
+            if a[i] < 0 { mask = mask | (1i32 << (i as u32)); }
+            i += 1;
+        }
+        mask
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_and_si256(a: __m256i, b: __m256i) -> __m256i {
+        __m256i([a.0[0] & b.0[0], a.0[1] & b.0[1], a.0[2] & b.0[2], a.0[3] & b.0[3]])
+    }
+    /// `!a & b`.
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_andnot_si256(a: __m256i, b: __m256i) -> __m256i {
+        __m256i([!a.0[0] & b.0[0], !a.0[1] & b.0[1], !a.0[2] & b.0[2], !a.0[3] & b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_or_si256(a: __m256i, b: __m256i) -> __m256i {
+        __m256i([a.0[0] | b.0[0], a.0[1] | b.0[1], a.0[2] | b.0[2], a.0[3] | b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_xor_si256(a: __m256i, b: __m256i) -> __m256i {
+        __m256i([a.0[0] ^ b.0[0], a.0[1] ^ b.0[1], a.0[2] ^ b.0[2], a.0[3] ^ b.0[3]])
+    }
+
+    // CPUID and XGETBV.
+
+    /// The four registers `CPUID` leaves behind.
+    #[derive(crate::clone::Clone, crate::marker::Copy, crate::cmp::PartialEq, crate::cmp::Eq, crate::fmt::Debug)]
+    pub struct CpuidResult {
+        pub eax: u32,
+        pub ebx: u32,
+        pub ecx: u32,
+        pub edx: u32,
+    }
+
+    /// `CPUID` with `leaf` in `eax` and `sub_leaf` in `ecx`. `rbx` is reserved by the code generator,
+    /// so its value is moved out through a scratch register and restored, as upstream does.
+    #[inline]
+    pub fn __cpuid_count(leaf: u32, sub_leaf: u32) -> CpuidResult {
+        let eax: u32;
+        let ebx: u32;
+        let ecx: u32;
+        let edx: u32;
+        unsafe {
+            crate::arch::asm!(
+                "mov {0:r}, rbx",
+                "cpuid",
+                "xchg {0:r}, rbx",
+                out(reg) ebx,
+                inout("eax") leaf => eax,
+                inout("ecx") sub_leaf => ecx,
+                out("edx") edx,
+                options(nostack, preserves_flags),
+            );
+        }
+        CpuidResult { eax, ebx, ecx, edx }
+    }
+    /// `CPUID` with `leaf` in `eax` and zero in `ecx`.
+    #[inline]
+    pub fn __cpuid(leaf: u32) -> CpuidResult { __cpuid_count(leaf, 0) }
+    /// The extended control register `xcr_no`: `edx` is the high half, `eax` the low one. Raises #UD
+    /// unless the operating system has set `CR4.OSXSAVE`.
+    #[inline]
+    #[target_feature(enable = "xsave")]
+    pub unsafe fn _xgetbv(xcr_no: u32) -> u64 {
+        let eax: u32;
+        let edx: u32;
+        unsafe {
+            crate::arch::asm!(
+                "xgetbv",
+                in("ecx") xcr_no,
+                out("eax") eax,
+                out("edx") edx,
+                options(nomem, nostack, preserves_flags),
+            );
+        }
+        ((edx as u64) << 32) | (eax as u64)
+    }
 }
 
 #[cfg(target_arch = "aarch64")]

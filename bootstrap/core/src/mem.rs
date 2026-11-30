@@ -1,7 +1,7 @@
 use crate::marker::{Destruct, PointeeSized};
 use crate::ops::{Deref, DerefMut};
 
-#[lang = "maybe_dangling"]
+#[cfg_attr(eko_lang_maybe_dangling, lang = "maybe_dangling")]
 #[repr(transparent)]
 pub struct MaybeDangling<P: PointeeSized>(P);
 

@@ -32,13 +32,11 @@ pub trait MetaSized: PointeeSized {}
 #[lang = "sized"]
 #[fundamental]
 #[rustc_deny_explicit_impl]
-#[rustc_dyn_incompatible_trait]
 #[rustc_coinductive]
 pub trait Sized: MetaSized {}
 
 #[lang = "unsize"]
 #[rustc_deny_explicit_impl]
-#[rustc_dyn_incompatible_trait]
 pub trait Unsize<T: PointeeSized>: PointeeSized {}
 
 #[lang = "copy"]
@@ -47,7 +45,6 @@ pub trait Copy: Clone {}
 
 #[lang = "destruct"]
 #[rustc_deny_explicit_impl]
-#[rustc_dyn_incompatible_trait]
 pub const trait Destruct: PointeeSized {}
 
 #[lang = "bikeshed_guaranteed_no_drop"]
@@ -57,7 +54,6 @@ pub trait BikeshedGuaranteedNoDrop {}
 #[lang = "tuple_trait"]
 #[fundamental]
 #[rustc_deny_explicit_impl]
-#[rustc_dyn_incompatible_trait]
 pub trait Tuple {}
 
 #[rustc_diagnostic_item = "Send"]

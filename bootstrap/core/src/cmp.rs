@@ -13,6 +13,9 @@ pub const trait PartialEq<Rhs: PointeeSized = Self>: PointeeSized {
 #[rustc_diagnostic_item = "Eq"]
 pub const trait Eq: [const] PartialEq<Self> + PointeeSized {
     fn assert_fields_are_eq(&self) {}
+    /// The name some compilers expand `derive(Eq)` to.
+    #[doc(hidden)]
+    fn assert_receiver_is_total_eq(&self) {}
 }
 
 pub struct AssertParamIsEq<T: Eq + PointeeSized> {

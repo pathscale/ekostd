@@ -62,18 +62,15 @@ pub fn wrapping_mul<T: Copy>(a: T, b: T) -> T;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
-#[rustc_comptime]
-pub fn size_of<T>() -> usize;
+pub const fn size_of<T>() -> usize;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
-#[rustc_comptime]
-pub fn align_of<T>() -> usize;
+pub const fn align_of<T>() -> usize;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
-#[rustc_comptime]
-pub fn needs_drop<T: ?Sized>() -> bool;
+pub const fn needs_drop<T: ?Sized>() -> bool;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
