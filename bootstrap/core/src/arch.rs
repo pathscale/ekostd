@@ -343,6 +343,39 @@ pub mod x86_64 {
         }
         ((edx as u64) << 32) | (eax as u64)
     }
+
+    /// Orders every earlier store before every later one (`SFENCE`).
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub unsafe fn _mm_sfence() {
+        unsafe { crate::arch::asm!("sfence", options(nostack, preserves_flags)) }
+    }
+
+    /// Orders every earlier load and store before every later one (`MFENCE`).
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub unsafe fn _mm_mfence() {
+        unsafe { crate::arch::asm!("mfence", options(nostack, preserves_flags)) }
+    }
+
+    /// Reads 16 bytes from an aligned address with the non-temporal hint (`MOVNTDQA`), which is
+    /// what makes a read of write-combining memory use the streaming load buffers.
+    #[inline]
+    #[target_feature(enable = "sse4.1")]
+    pub unsafe fn _mm_stream_load_si128(mem_addr: *const __m128i) -> __m128i {
+        let mut out = __m128i([0; 2]);
+        unsafe {
+            crate::arch::asm!(
+                "movntdqa {t}, xmmword ptr [{p}]",
+                "movdqu xmmword ptr [{o}], {t}",
+                p = in(reg) mem_addr,
+                o = in(reg) &mut out as *mut __m128i,
+                t = out(xmm_reg) _,
+                options(nostack, preserves_flags),
+            );
+        }
+        out
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
