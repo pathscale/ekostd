@@ -1,4 +1,4 @@
-//! A monotonic nanosecond counter that needs no operating system.
+//! A monotonic nanosecond counter that needs no operating system on aarch64.
 //!
 //! # Why this module exists at all
 //!
@@ -29,11 +29,18 @@
 //! mistake was made once already, in the `ps-st3` benchmark harness, and it made a queue's
 //! latency look three orders of magnitude worse than it was.
 //!
-//! **Off aarch64 there is no counter here and `now_ns` returns zero.** [`is_real`] says so, and
-//! the reports print it, so a table of zeros is never read as a fast compiler.
+//! **Off aarch64, on a unix host, `now_ns` is `clock_gettime(CLOCK_MONOTONIC)`**, the clock
+//! [`crate::time::Instant`] reads: nanoseconds already, with nothing to scale, and a resolution
+//! the kernel sets (1 ns on Linux). It costs a vDSO call rather than one instruction. x86-64 has
+//! `rdtsc`, but its frequency is not something user space can read on every part, and a
+//! calibrated frequency would be a second clock whose unit no test could hold.
 //!
-//! The consequence for callers: a region shorter than ~42 ns reads as either 0 or 42, so time
-//! regions coarser than that, or count them instead.
+//! **Anywhere else (neither aarch64 nor unix) there is no clock here and `now_ns` returns zero.**
+//! [`is_real`] says so, and the reports print it, so a table of zeros is never read as a fast
+//! compiler.
+//!
+//! The consequence for callers on aarch64: a region shorter than ~42 ns reads as either 0 or 42,
+//! so time regions coarser than that, or count them instead.
 //!
 //! Until 16 November 2026 this was ekopathrs's `clock` crate. It is general, not compiler
 //! specific, so it lives here and every consumer (ekod, ekors, the door transport in
@@ -57,7 +64,17 @@ pub fn now_ns() -> u64 {
         // `tests/counts_nanoseconds.rs` fails if this scaling is dropped or applied twice.
         ((ticks as u128 * 1_000_000_000) / hz.max(1) as u128) as u64
     }
-    #[cfg(not(target_arch = "aarch64"))]
+    #[cfg(all(unix, not(target_arch = "aarch64")))]
+    {
+        let mut ts = crate::libc_lite::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: `ts` is a live, writable `timespec`, and the call writes nothing else. The
+        // result is not checked, as in `time::Instant::now`: `CLOCK_MONOTONIC` does not fail
+        // given a valid pointer, and a clock that read zero anyway is a constant, which a
+        // caller waiting for it to advance has to bound its wait against.
+        unsafe { crate::libc_lite::clock_gettime(crate::libc_lite::CLOCK_MONOTONIC, &mut ts) };
+        ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+    }
+    #[cfg(not(any(target_arch = "aarch64", unix)))]
     {
         0
     }
@@ -67,7 +84,7 @@ pub fn now_ns() -> u64 {
 ///
 /// The reports print this, so a table in the wrong unit is never read as a fast compiler.
 pub const fn is_real() -> bool {
-    cfg!(target_arch = "aarch64")
+    cfg!(any(target_arch = "aarch64", unix))
 }
 
 /// Which CPU this code is running on, as the kernel last set it.

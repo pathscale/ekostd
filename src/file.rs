@@ -168,6 +168,9 @@ fn err(what: &'static str) -> Error {
 ///
 /// Closes on drop. There is no `sync_all`: nothing here writes anything a crash must not lose,
 /// and adding one would imply a durability guarantee the compiler does not make.
+///
+/// Opened close-on-exec, so a child another thread starts never inherits it. `Stdio::from` still
+/// works: the child moves it above 0, 1 and 2 and `dup2`s it back, which clears the flag on the copy.
 pub struct File {
     fd: libc::c_int,
 }
@@ -176,7 +179,7 @@ impl File {
     /// Open for reading.
     pub fn open(path: impl AsRef<Path>) -> Result<File> {
         let c = path.as_ref().as_c();
-        let fd = unsafe { libc::open2(c.as_ptr().cast(), libc::O_RDONLY) };
+        let fd = unsafe { libc::open2(c.as_ptr().cast(), libc::O_RDONLY | libc::O_CLOEXEC) };
         if fd < 0 {
             return Err(err("open"));
         }
@@ -187,7 +190,11 @@ impl File {
     pub fn create(path: impl AsRef<Path>) -> Result<File> {
         let c = path.as_ref().as_c();
         let fd = unsafe {
-            libc::open3(c.as_ptr().cast(), libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC, 0o644)
+            libc::open3(
+                c.as_ptr().cast(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_TRUNC | libc::O_CLOEXEC,
+                0o644,
+            )
         };
         if fd < 0 {
             return Err(err("create"));
@@ -199,7 +206,11 @@ impl File {
     pub fn append(path: impl AsRef<Path>) -> Result<File> {
         let c = path.as_ref().as_c();
         let fd = unsafe {
-            libc::open3(c.as_ptr().cast(), libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND, 0o644)
+            libc::open3(
+                c.as_ptr().cast(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND | libc::O_CLOEXEC,
+                0o644,
+            )
         };
         if fd < 0 {
             return Err(err("append"));
@@ -210,7 +221,7 @@ impl File {
     /// Open an existing file for both reading and writing.
     pub fn open_rw(path: impl AsRef<Path>) -> Result<File> {
         let c = path.as_ref().as_c();
-        let fd = unsafe { libc::open2(c.as_ptr().cast(), libc::O_RDWR) };
+        let fd = unsafe { libc::open2(c.as_ptr().cast(), libc::O_RDWR | libc::O_CLOEXEC) };
         if fd < 0 {
             return Err(err("open"));
         }
@@ -225,7 +236,11 @@ impl File {
     pub fn create_rw(path: impl AsRef<Path>) -> Result<File> {
         let c = path.as_ref().as_c();
         let fd = unsafe {
-            libc::open3(c.as_ptr().cast(), libc::O_RDWR | libc::O_CREAT | libc::O_TRUNC, 0o644)
+            libc::open3(
+                c.as_ptr().cast(),
+                libc::O_RDWR | libc::O_CREAT | libc::O_TRUNC | libc::O_CLOEXEC,
+                0o644,
+            )
         };
         if fd < 0 {
             return Err(err("create"));

@@ -68,9 +68,9 @@ pub const F_UNLCK: c_int = 2;
 
 // glibc types the resource id of `getrlimit` and `setrlimit` unsigned; macOS and musl type it `c_int`.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-pub(crate) type rlimit_resource_t = core::ffi::c_uint;
+pub type rlimit_resource_t = core::ffi::c_uint;
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-pub(crate) type rlimit_resource_t = c_int;
+pub type rlimit_resource_t = c_int;
 
 pub const RLIMIT_CPU: rlimit_resource_t = 0;
 #[cfg(target_os = "macos")]
