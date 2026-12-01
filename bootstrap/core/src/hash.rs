@@ -227,3 +227,156 @@ impl Hash for crate::convert::Infallible {
 impl Hash for crate::alloc::Layout {
     fn hash<H: Hasher>(&self, state: &mut H) { self.size().hash(state); self.align().hash(state); }
 }
+
+#[inline]
+fn sip_round(v0: &mut u64, v1: &mut u64, v2: &mut u64, v3: &mut u64) {
+    *v0 = v0.wrapping_add(*v1);
+    *v1 = (*v1 << 13) | (*v1 >> (64 - 13));
+    *v1 ^= *v0;
+    *v0 = (*v0 << 32) | (*v0 >> (64 - 32));
+
+    *v2 = v2.wrapping_add(*v3);
+    *v3 = (*v3 << 16) | (*v3 >> (64 - 16));
+    *v3 ^= *v2;
+
+    *v0 = v0.wrapping_add(*v3);
+    *v3 = (*v3 << 21) | (*v3 >> (64 - 21));
+    *v3 ^= *v0;
+
+    *v2 = v2.wrapping_add(*v1);
+    *v1 = (*v1 << 17) | (*v1 >> (64 - 17));
+    *v1 ^= *v2;
+    *v2 = (*v2 << 32) | (*v2 >> (64 - 32));
+}
+
+/// An implementation of SipHash 2-4.
+pub struct SipHasher {
+    v0: u64,
+    v1: u64,
+    v2: u64,
+    v3: u64,
+    length: usize,
+    tail: u64,
+    ntail: usize,
+}
+
+impl SipHasher {
+    /// Creates a new `SipHasher` with the two initial keys set to 0.
+    #[inline]
+    pub const fn new() -> Self {
+        Self::new_with_keys(0, 0)
+    }
+
+    /// Creates a `SipHasher` that is keyed off the provided keys.
+    #[inline]
+    pub const fn new_with_keys(key0: u64, key1: u64) -> Self {
+        Self {
+            v0: 0x736f6d6570736575 ^ key0,
+            v1: 0x646f72616e646f6d ^ key1,
+            v2: 0x6c7967656e657261 ^ key0,
+            v3: 0x7465646279746573 ^ key1,
+            length: 0,
+            tail: 0,
+            ntail: 0,
+        }
+    }
+}
+
+impl crate::clone::Clone for SipHasher {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self {
+            v0: self.v0,
+            v1: self.v1,
+            v2: self.v2,
+            v3: self.v3,
+            length: self.length,
+            tail: self.tail,
+            ntail: self.ntail,
+        }
+    }
+}
+
+impl Default for SipHasher {
+    #[inline]
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Hasher for SipHasher {
+    #[inline]
+    fn write(&mut self, msg: &[u8]) {
+        let len = msg.len();
+        self.length = self.length.wrapping_add(len);
+
+        let mut i = 0;
+        if self.ntail != 0 {
+            let needed = 8 - self.ntail;
+            if len < needed {
+                while i < len {
+                    self.tail |= (msg[i] as u64) << ((self.ntail + i) * 8);
+                    i += 1;
+                }
+                self.ntail += len;
+                return;
+            }
+            while i < needed {
+                self.tail |= (msg[i] as u64) << ((self.ntail + i) * 8);
+                i += 1;
+            }
+            let m = self.tail;
+            self.v3 ^= m;
+            sip_round(&mut self.v0, &mut self.v1, &mut self.v2, &mut self.v3);
+            sip_round(&mut self.v0, &mut self.v1, &mut self.v2, &mut self.v3);
+            self.v0 ^= m;
+            self.tail = 0;
+            self.ntail = 0;
+        }
+
+        while i + 8 <= len {
+            let m = (msg[i] as u64)
+                | ((msg[i + 1] as u64) << 8)
+                | ((msg[i + 2] as u64) << 16)
+                | ((msg[i + 3] as u64) << 24)
+                | ((msg[i + 4] as u64) << 32)
+                | ((msg[i + 5] as u64) << 40)
+                | ((msg[i + 6] as u64) << 48)
+                | ((msg[i + 7] as u64) << 56);
+            self.v3 ^= m;
+            sip_round(&mut self.v0, &mut self.v1, &mut self.v2, &mut self.v3);
+            sip_round(&mut self.v0, &mut self.v1, &mut self.v2, &mut self.v3);
+            self.v0 ^= m;
+            i += 8;
+        }
+
+        while i < len {
+            self.tail |= (msg[i] as u64) << (self.ntail * 8);
+            self.ntail += 1;
+            i += 1;
+        }
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        let mut v0 = self.v0;
+        let mut v1 = self.v1;
+        let mut v2 = self.v2;
+        let mut v3 = self.v3;
+
+        let b: u64 = ((self.length as u64 & 0xff) << 56) | self.tail;
+
+        v3 ^= b;
+        sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        v0 ^= b;
+
+        v2 ^= 0xff;
+        sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        sip_round(&mut v0, &mut v1, &mut v2, &mut v3);
+
+        v0 ^ v1 ^ v2 ^ v3
+    }
+}
