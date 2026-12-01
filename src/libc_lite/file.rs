@@ -133,6 +133,7 @@ pub const EBADF: c_int = 9;
 pub const ENOMEM: c_int = 12;
 pub const EINTR: c_int = 4;
 pub const EACCES: c_int = 13;
+pub const EFAULT: c_int = 14;
 pub const EEXIST: c_int = 17;
 pub const EISDIR: c_int = 21;
 pub const ETXTBSY: c_int = 26;
