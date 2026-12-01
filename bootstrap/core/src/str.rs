@@ -433,8 +433,8 @@ impl str {
     }
 
     #[inline(always)]
-    pub fn bytes(&self) -> crate::iter::Copied<slice::Iter<'_, u8>> {
-        self.as_bytes().iter().copied()
+    pub fn bytes(&self) -> Bytes<'_> {
+        Bytes(self.as_bytes().iter().copied())
     }
 }
 
@@ -1210,6 +1210,53 @@ impl crate::iter::DoubleEndedIterator for Chars<'_> {
         Some(character)
     }
 }
+
+/// The bytes of a string slice, as `str::bytes` returns them.
+pub struct Bytes<'a>(crate::iter::Copied<slice::Iter<'a, u8>>);
+impl Clone for Bytes<'_> {
+    fn clone(&self) -> Self { Bytes(self.0.clone()) }
+}
+impl crate::fmt::Debug for Bytes<'_> {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.debug_tuple_field1_finish("Bytes", &self.0)
+    }
+}
+impl crate::iter::Iterator for Bytes<'_> {
+    type Item = u8;
+    #[inline]
+    fn next(&mut self) -> Option<u8> { self.0.next() }
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) { self.0.size_hint() }
+    #[inline]
+    fn count(self) -> usize where Self: crate::marker::Sized { self.0.size_hint().0 }
+    #[inline]
+    fn last(mut self) -> Option<u8> where Self: crate::marker::Sized { self.0.next_back() }
+    #[inline]
+    fn nth(&mut self, n: usize) -> Option<u8> { self.0.nth(n) }
+    #[inline]
+    fn all<F: crate::ops::FnMut(u8) -> bool>(&mut self, f: F) -> bool where Self: crate::marker::Sized { self.0.all(f) }
+    #[inline]
+    fn any<F: crate::ops::FnMut(u8) -> bool>(&mut self, f: F) -> bool where Self: crate::marker::Sized { self.0.any(f) }
+    #[inline]
+    fn find<P: crate::ops::FnMut(&u8) -> bool>(&mut self, predicate: P) -> Option<u8> where Self: crate::marker::Sized {
+        self.0.find(predicate)
+    }
+    #[inline]
+    fn position<P: crate::ops::FnMut(u8) -> bool>(&mut self, predicate: P) -> Option<usize> where Self: crate::marker::Sized {
+        self.0.position(predicate)
+    }
+}
+impl crate::iter::DoubleEndedIterator for Bytes<'_> {
+    #[inline]
+    fn next_back(&mut self) -> Option<u8> { self.0.next_back() }
+    #[inline]
+    fn nth_back(&mut self, n: usize) -> Option<u8> { self.0.nth_back(n) }
+}
+impl crate::iter::ExactSizeIterator for Bytes<'_> {
+    #[inline]
+    fn len(&self) -> usize { self.0.size_hint().0 }
+}
+impl crate::iter::FusedIterator for Bytes<'_> {}
 
 impl crate::fmt::Debug for Utf8Error {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
