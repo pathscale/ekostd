@@ -116,6 +116,7 @@ pub fn trunc(x: f64) -> f64 {
     }
 }
 
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
 fn isqrt_u128(mut n: u128) -> u128 {
     let mut res: u128 = 0;
     let mut bit: u128 = 1u128 << 106;
@@ -135,50 +136,114 @@ fn isqrt_u128(mut n: u128) -> u128 {
 }
 
 /// The non-negative square root of `x`, rounded to nearest-even under IEEE-754.
+#[inline]
 pub fn sqrt(x: f64) -> f64 {
-    let bits = x.to_bits();
-    let sign = bits >> 63;
-    let exp_raw = ((bits >> 52) & 0x7ff) as i32;
-    let frac = bits & 0x000f_ffff_ffff_ffff;
-
-    if exp_raw == 0x7ff {
-        if frac != 0 {
-            return f64::from_bits(bits | 0x0008_0000_0000_0000);
+    #[cfg(target_arch = "aarch64")]
+    {
+        let out: f64;
+        // SAFETY: `fsqrt` is a pure scalar IEEE-754 square root instruction on aarch64.
+        unsafe {
+            core::arch::asm!(
+                "fsqrt {out:d}, {x:d}",
+                x = in(vreg) x,
+                out = lateout(vreg) out,
+                options(pure, nomem, nostack, preserves_flags),
+            );
         }
-        return if sign == 0 { x } else { f64::NAN };
+        out
     }
-    if (bits & 0x7fff_ffff_ffff_ffff) == 0 {
-        return x;
+    #[cfg(target_arch = "x86_64")]
+    {
+        let out: f64;
+        // SAFETY: `sqrtsd` is a pure scalar IEEE-754 square root instruction in baseline x86-64 SSE2.
+        unsafe {
+            core::arch::asm!(
+                "sqrtsd {out}, {x}",
+                x = in(xmm_reg) x,
+                out = lateout(xmm_reg) out,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        out
     }
-    if sign != 0 {
-        return f64::NAN;
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    {
+        let bits = x.to_bits();
+        let sign = bits >> 63;
+        let exp_raw = ((bits >> 52) & 0x7ff) as i32;
+        let frac = bits & 0x000f_ffff_ffff_ffff;
+
+        if exp_raw == 0x7ff {
+            if frac != 0 {
+                return f64::from_bits(bits | 0x0008_0000_0000_0000);
+            }
+            return if sign == 0 { x } else { f64::NAN };
+        }
+        if (bits & 0x7fff_ffff_ffff_ffff) == 0 {
+            return x;
+        }
+        if sign != 0 {
+            return f64::NAN;
+        }
+
+        let (mut m, mut e) = if exp_raw == 0 {
+            let shift = frac.leading_zeros() - 11;
+            (frac << shift, 1 - 1023 - (shift as i32))
+        } else {
+            (frac | (1u64 << 52), exp_raw - 1023)
+        };
+
+        if (e & 1) != 0 {
+            m <<= 1;
+            e -= 1;
+        }
+        let e_out = e / 2;
+
+        let scaled = (m as u128) << 54;
+        let q = isqrt_u128(scaled);
+        let q_sig = (q >> 1) as u64;
+        let q_rounded = q_sig + ((q & 1) as u64);
+
+        let out_bits = (((e_out + 1023) as u64) << 52) + (q_rounded - (1u64 << 52));
+        f64::from_bits(out_bits)
     }
-
-    let (mut m, mut e) = if exp_raw == 0 {
-        let shift = frac.leading_zeros() - 11;
-        (frac << shift, 1 - 1023 - (shift as i32))
-    } else {
-        (frac | (1u64 << 52), exp_raw - 1023)
-    };
-
-    if (e & 1) != 0 {
-        m <<= 1;
-        e -= 1;
-    }
-    let e_out = e / 2;
-
-    let scaled = (m as u128) << 54;
-    let q = isqrt_u128(scaled);
-    let q_sig = (q >> 1) as u64;
-    let q_rounded = q_sig + ((q & 1) as u64);
-
-    let out_bits = (((e_out + 1023) as u64) << 52) + (q_rounded - (1u64 << 52));
-    f64::from_bits(out_bits)
 }
 
 /// The non-negative square root of `x` (`f32`), rounded to nearest-even under IEEE-754.
+#[inline]
 pub fn sqrt_f32(x: f32) -> f32 {
-    sqrt(x as f64) as f32
+    #[cfg(target_arch = "aarch64")]
+    {
+        let out: f32;
+        // SAFETY: `fsqrt` is a pure scalar IEEE-754 square root instruction on aarch64.
+        unsafe {
+            core::arch::asm!(
+                "fsqrt {out:s}, {x:s}",
+                x = in(vreg) x,
+                out = lateout(vreg) out,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        out
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        let out: f32;
+        // SAFETY: `sqrtss` is a pure scalar IEEE-754 square root instruction in baseline x86-64 SSE.
+        unsafe {
+            core::arch::asm!(
+                "sqrtss {out}, {x}",
+                x = in(xmm_reg) x,
+                out = lateout(xmm_reg) out,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        out
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    {
+        sqrt(x as f64) as f32
+    }
 }
 
 fn trunc_f64_bits(x: f64) -> f64 {
