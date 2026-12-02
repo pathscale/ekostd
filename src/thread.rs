@@ -1592,6 +1592,10 @@ unsafe extern "C" {
 
 // Native handle operations require exclusive access; the result is shared with the worker.
 unsafe impl<T: Send> Send for JoinHandle<T> {}
+// &JoinHandle<T> exposes no interior mutation or unsynchronized access to tid/slot;
+// join(self) consumes by value, matching std::thread::JoinHandle<T>: Sync (even on musl
+// where libc::pthread_t is *mut c_void).
+unsafe impl<T: Send> Sync for JoinHandle<T> {}
 
 struct SpawnPayload<F, T> {
     f: F,
