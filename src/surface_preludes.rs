@@ -27,6 +27,10 @@ impl<T: Send + Sync> Arc<T> {
         Self { inner: alloc::sync::Arc::new(value) }
     }
 
+    pub fn get(&self) -> T where T: Copy {
+        *core::ops::Deref::deref(self)
+    }
+
     pub fn clone(&self) -> Self {
         Self { inner: self.inner.clone() }
     }
@@ -536,6 +540,14 @@ pub mod sc_core {
         Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
         ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
     };
+
+    pub fn par_for<F: FnMut(i32)>(start: i32, end: i32, mut body: F) {
+        let mut i = start;
+        while i < end {
+            body(i);
+            i += 1;
+        }
+    }
 }
 
 #[cfg(test)]

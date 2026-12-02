@@ -410,7 +410,73 @@ pub mod error {
         pub struct Internal;
     }
 
+    use crate::any::TypeId;
+    use crate::marker::PhantomData;
+    use crate::option::Option::{self, None, Some};
+
+    /// A typed request for additional information supplied by an error.
+    /// The erased slot is owned by request_value or request_ref.
+    pub struct Request<'a> {
+        tag: TypeId,
+        reference: bool,
+        slot: *mut (),
+        filled: bool,
+        lifetime: PhantomData<&'a mut &'a ()>,
+    }
+
+    impl<'a> Request<'a> {
+        pub fn provide_value<T: 'static>(&mut self, value: T) -> &mut Self {
+            if !self.reference && !self.filled && self.tag == TypeId::of::<T>() {
+                // SAFETY: the matching tag and mode identify an Option<T> slot.
+                unsafe {
+                    *(self.slot as *mut Option<T>) = Some(value);
+                }
+                self.filled = true;
+            }
+            self
+        }
+
+        pub fn provide_ref<T: ?Sized + 'static>(&mut self, value: &'a T) -> &mut Self {
+            if self.reference && !self.filled && self.tag == TypeId::of::<T>() {
+                // SAFETY: request_ref owns an Option<&'a T> slot, including fat references.
+                unsafe {
+                    *(self.slot as *mut Option<&'a T>) = Some(value);
+                }
+                self.filled = true;
+            }
+            self
+        }
+    }
+
+    pub fn request_value<T: 'static>(error: &dyn Error) -> Option<T> {
+        let mut slot: Option<T> = None;
+        let mut request = Request {
+            tag: TypeId::of::<T>(),
+            reference: false,
+            slot: &mut slot as *mut Option<T> as *mut (),
+            filled: false,
+            lifetime: PhantomData,
+        };
+        error.provide(&mut request);
+        slot
+    }
+
+    pub fn request_ref<'a, T: ?Sized + 'static>(error: &'a dyn Error) -> Option<&'a T> {
+        let mut slot: Option<&'a T> = None;
+        let mut request = Request {
+            tag: TypeId::of::<T>(),
+            reference: true,
+            slot: &mut slot as *mut Option<&'a T> as *mut (),
+            filled: false,
+            lifetime: PhantomData,
+        };
+        error.provide(&mut request);
+        slot
+    }
+
     pub trait Error: crate::fmt::Debug + crate::fmt::Display {
+        fn provide<'a>(&'a self, _request: &mut Request<'a>) {}
+
         fn source(&self) -> crate::option::Option<&(dyn Error + 'static)> {
             crate::option::Option::None
         }

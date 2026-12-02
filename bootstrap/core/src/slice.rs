@@ -559,6 +559,68 @@ impl<T> [T] {
         self as *mut [T] as *mut T
     }
 
+    pub unsafe fn align_to<U>(&self) -> (&[T], &[U], &[T]) {
+        let t_size = crate::mem::size_of::<T>();
+        let u_size = crate::mem::size_of::<U>();
+        let u_align = crate::mem::align_of::<U>();
+        if t_size == 0 || u_size == 0 {
+            return (self, &[], &[]);
+        }
+        let addr = self.as_ptr() as usize;
+        let rem = addr & (u_align - 1);
+        let mis = if rem == 0 { 0 } else { u_align - rem };
+        if mis % t_size != 0 {
+            return (self, &[], &[]);
+        }
+        let head_elems = mis / t_size;
+        if head_elems > self.len() {
+            return (self, &[], &[]);
+        }
+        let rem_elems = self.len() - head_elems;
+        let mut mid_elems = (rem_elems * t_size) / u_size;
+        while mid_elems > 0 && (mid_elems * u_size) % t_size != 0 {
+            mid_elems -= 1;
+        }
+        let mid_t_elems = (mid_elems * u_size) / t_size;
+        unsafe {
+            let base = self.as_ptr();
+            let head = from_raw_parts(base, head_elems);
+            let middle = from_raw_parts(base.add(head_elems) as *const U, mid_elems);
+            let tail = from_raw_parts(base.add(head_elems + mid_t_elems), rem_elems - mid_t_elems);
+            (head, middle, tail)
+        }
+    }
+
+    pub unsafe fn align_to_mut<U>(&mut self) -> (&mut [T], &mut [U], &mut [T]) {
+        let t_size = crate::mem::size_of::<T>();
+        let u_size = crate::mem::size_of::<U>();
+        let u_align = crate::mem::align_of::<U>();
+        if t_size == 0 || u_size == 0 {
+            return (self, &mut [], &mut []);
+        }
+        let total = self.len();
+        let addr = self.as_mut_ptr() as usize;
+        let rem = addr & (u_align - 1);
+        let mis = if rem == 0 { 0 } else { u_align - rem };
+        if mis % t_size != 0 || (mis / t_size) > total {
+            return (self, &mut [], &mut []);
+        }
+        let head_elems = mis / t_size;
+        let rem_elems = total - head_elems;
+        let mut mid_elems = (rem_elems * t_size) / u_size;
+        while mid_elems > 0 && (mid_elems * u_size) % t_size != 0 {
+            mid_elems -= 1;
+        }
+        let mid_t_elems = (mid_elems * u_size) / t_size;
+        unsafe {
+            let base = self.as_mut_ptr();
+            let head = from_raw_parts_mut(base, head_elems);
+            let middle = from_raw_parts_mut(base.add(head_elems) as *mut U, mid_elems);
+            let tail = from_raw_parts_mut(base.add(head_elems + mid_t_elems), rem_elems - mid_t_elems);
+            (head, middle, tail)
+        }
+    }
+
     #[inline(always)]
     pub const fn as_ptr_range(&self) -> Range<*const T> {
         let start = self.as_ptr();
