@@ -23,6 +23,9 @@ impl<P> Pin<P> where P: Deref {
 }
 impl<P> Pin<P> where P: DerefMut {
     pub fn as_mut(&mut self) -> Pin<&mut P::Target> { Pin { pointer: self.pointer.deref_mut() } }
+    pub fn set(&mut self, value: P::Target) where P::Target: Sized {
+        unsafe { *self.as_mut().get_unchecked_mut() = value }
+    }
     pub unsafe fn into_inner_unchecked(self) -> P { self.pointer }
 }
 impl<P: Deref> Deref for Pin<P> {

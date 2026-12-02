@@ -28,6 +28,10 @@ impl<T> Box<T> {
 }
 
 impl<T: ?Sized> Box<T> {
+    pub fn into_pin(boxed: Self) -> core::pin::Pin<Self> {
+        unsafe { core::pin::Pin::new_unchecked(boxed) }
+    }
+
     pub unsafe fn from_raw(raw: *mut T) -> Self {
         Self(Unique { pointer: unsafe { NonNull::new_unchecked(raw) }, _marker: core::marker::PhantomData })
     }
@@ -112,6 +116,12 @@ impl<T: ?Sized + core::marker::Unsize<U>, U: ?Sized> core::ops::DispatchFromDyn<
 impl<T> From<T> for Box<T> {
     fn from(value: T) -> Self {
         Self::new(value)
+    }
+}
+
+impl<T: ?Sized> From<Box<T>> for core::pin::Pin<Box<T>> {
+    fn from(boxed: Box<T>) -> Self {
+        Box::into_pin(boxed)
     }
 }
 
