@@ -396,6 +396,13 @@ impl<T: ZeroablePrimitive> NonZero<T> {
 
 macro_rules! nonzero {
     ($name:ident, $t:ty) => {
+        impl crate::str::FromStr for $name {
+            type Err = ParseIntError;
+            fn from_str(src: &str) -> Result<Self, Self::Err> {
+                let value = <$t as crate::str::FromStr>::from_str(src)?;
+                Self::new(value).ok_or(ParseIntError { kind: IntErrorKind::Zero })
+            }
+        }
         impl $name {
             pub const fn leading_zeros(self) -> u32 { self.0.leading_zeros() }
             pub const fn trailing_zeros(self) -> u32 { self.0.trailing_zeros() }

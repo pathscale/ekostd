@@ -187,6 +187,12 @@ impl fmt::Debug for Path {
     }
 }
 
+impl Default for &Path {
+    fn default() -> Self {
+        Path::new("")
+    }
+}
+
 impl ToOwned for Path {
     type Owned = PathBuf;
     fn to_owned(&self) -> PathBuf {
@@ -203,6 +209,12 @@ impl AsRef<Path> for Path {
 impl AsRef<OsStr> for Path {
     fn as_ref(&self) -> &OsStr {
         &self.inner
+    }
+}
+
+impl AsRef<OsStr> for Cow<'_, Path> {
+    fn as_ref(&self) -> &OsStr {
+        Cow::as_ref(self).as_os_str()
     }
 }
 
@@ -419,27 +431,15 @@ impl From<String> for PathBuf {
     }
 }
 
-impl From<&str> for PathBuf {
-    fn from(s: &str) -> PathBuf {
-        PathBuf { inner: OsString::from(s) }
+impl<T: ?Sized + AsRef<OsStr>> From<&T> for PathBuf {
+    fn from(s: &T) -> PathBuf {
+        PathBuf { inner: s.as_ref().to_os_string() }
     }
 }
 
-impl From<&String> for PathBuf {
-    fn from(s: &String) -> PathBuf {
-        PathBuf { inner: OsString::from(s) }
-    }
-}
-
-impl From<&OsStr> for PathBuf {
-    fn from(s: &OsStr) -> PathBuf {
-        PathBuf { inner: s.to_os_string() }
-    }
-}
-
-impl From<&Path> for PathBuf {
-    fn from(p: &Path) -> PathBuf {
-        p.to_path_buf()
+impl<'a> From<Cow<'a, Path>> for PathBuf {
+    fn from(p: Cow<'a, Path>) -> PathBuf {
+        p.into_owned()
     }
 }
 

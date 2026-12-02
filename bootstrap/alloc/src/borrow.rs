@@ -47,6 +47,10 @@ impl<'a, B: ?Sized + ToOwned> Cow<'a, B> {
     }
 }
 
+impl<B: ?Sized + ToOwned> core::convert::AsRef<B> for Cow<'_, B> {
+    fn as_ref(&self) -> &B { Cow::as_ref(self) }
+}
+
 impl<B: ?Sized + ToOwned> core::ops::Deref for Cow<'_, B> {
     type Target = B;
     fn deref(&self) -> &B { self.as_ref() }

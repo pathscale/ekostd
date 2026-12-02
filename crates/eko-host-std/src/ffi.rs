@@ -107,6 +107,12 @@ impl fmt::Debug for OsStr {
     }
 }
 
+impl Default for &OsStr {
+    fn default() -> Self {
+        OsStr::new("")
+    }
+}
+
 impl ToOwned for OsStr {
     type Owned = OsString;
     fn to_owned(&self) -> OsString {
@@ -135,6 +141,12 @@ impl AsRef<OsStr> for String {
 impl AsRef<Path> for OsStr {
     fn as_ref(&self) -> &Path {
         Path::new(self)
+    }
+}
+
+impl AsRef<Path> for Cow<'_, OsStr> {
+    fn as_ref(&self) -> &Path {
+        Path::new(Cow::as_ref(self))
     }
 }
 
@@ -247,6 +259,12 @@ impl From<&String> for OsString {
 impl From<&OsStr> for OsString {
     fn from(s: &OsStr) -> OsString {
         s.to_os_string()
+    }
+}
+
+impl<'a> From<Cow<'a, OsStr>> for OsString {
+    fn from(s: Cow<'a, OsStr>) -> OsString {
+        s.into_owned()
     }
 }
 
