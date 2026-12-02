@@ -35,6 +35,15 @@ impl Copy for Ordering {}
 const impl Clone for Ordering {
     fn clone(&self) -> Self { *self }
 }
+impl crate::fmt::Debug for Ordering {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str(match self {
+            Less => "Less",
+            Equal => "Equal",
+            Greater => "Greater",
+        })
+    }
+}
 
 #[lang = "partial_ord"]
 #[rustc_diagnostic_item = "PartialOrd"]

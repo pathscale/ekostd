@@ -10,7 +10,13 @@
 extern crate alloc as alloc_crate;
 extern crate eko;
 
-pub mod collections;
+#[path = "collections.rs"]
+mod collections_impl;
+
+pub mod collections {
+    pub use crate::collections_impl::*;
+    pub use alloc_crate::collections::{linked_list, LinkedList};
+}
 pub mod env;
 pub mod ffi;
 pub mod fs;

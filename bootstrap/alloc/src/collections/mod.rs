@@ -2,11 +2,13 @@ pub mod btree_map;
 pub mod binary_heap;
 pub mod btree_set;
 pub mod vec_deque;
+pub mod linked_list;
 
 pub use binary_heap::BinaryHeap;
 pub use btree_map::BTreeMap;
 pub use btree_set::BTreeSet;
 pub use vec_deque::VecDeque;
+pub use linked_list::LinkedList;
 
 /// The error of a fallible reservation.
 #[derive(Clone, PartialEq, Eq, Debug)]

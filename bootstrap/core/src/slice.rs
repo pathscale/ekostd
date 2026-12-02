@@ -1393,7 +1393,12 @@ impl<'a, T> Iterator for Windows<'a, T> {
         self.rest = &self.rest[1..];
         Some(window)
     }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = if self.rest.len() < self.size { 0 } else { self.rest.len() - self.size + 1 };
+        (n, Some(n))
+    }
 }
+impl<T> ExactSizeIterator for Windows<'_, T> {}
 
 impl<T> crate::default::Default for &[T] {
     fn default() -> Self { &[] }
@@ -1433,7 +1438,13 @@ impl<'a, T> Iterator for Chunks<'a, T> {
         self.rest = rest;
         Some(piece)
     }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.rest.len();
+        let n = len / self.size + (len % self.size != 0) as usize;
+        (n, Some(n))
+    }
 }
+impl<T> ExactSizeIterator for Chunks<'_, T> {}
 
 pub struct ChunksExact<'a, T: 'a> {
     rest: &'a [T],
@@ -1509,7 +1520,8 @@ impl<'a, T> Iterator for ChunksMut<'a, T> {
         Some(unsafe { from_raw_parts_mut(ptr, at) })
     }
     fn size_hint(&self) -> (usize, Option<usize>) {
-        let n = (self.rest.len() + self.size - 1) / self.size;
+        let len = self.rest.len();
+        let n = len / self.size + (len % self.size != 0) as usize;
         (n, Some(n))
     }
 }
