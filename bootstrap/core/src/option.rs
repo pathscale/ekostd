@@ -151,6 +151,22 @@ impl<T> Option<T> {
             _ => None,
         }
     }
+
+    pub fn zip_with<U, R, F: FnOnce(T, U) -> R>(self, other: Option<U>, f: F) -> Option<R> {
+        match (self, other) {
+            (Some(a), Some(b)) => Some(f(a, b)),
+            _ => None,
+        }
+    }
+}
+
+impl<T, U> Option<(T, U)> {
+    pub const fn unzip(self) -> (Option<T>, Option<U>) {
+        match self {
+            Some((a, b)) => (Some(a), Some(b)),
+            None => (None, None),
+        }
+    }
 }
 
 impl<'a, T> Option<&'a T> {

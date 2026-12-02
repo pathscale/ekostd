@@ -490,6 +490,12 @@ pub mod ro_core {
         Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
         ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
     };
+
+    /// Construct a ring with the capacity supplied as a native const argument.
+    #[allow(non_snake_case)]
+    pub const fn NewStaticRing<T, const N: usize>() -> StaticRing<T, N> {
+        StaticRing::new()
+    }
 }
 
 /// Native prelude for Rortran.

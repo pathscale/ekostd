@@ -264,6 +264,14 @@ pub trait Read {
         self
     }
 
+    /// Transforms this reader into an iterator over its bytes.
+    fn bytes(self) -> Bytes<Self>
+    where
+        Self: Sized,
+    {
+        Bytes { inner: self }
+    }
+
     fn take(self, limit: u64) -> Take<Self>
     where
         Self: Sized,
@@ -291,6 +299,28 @@ impl Read for &[u8] {
         buf[..n].copy_from_slice(head);
         *self = tail;
         Ok(n)
+    }
+}
+
+/// An iterator over the bytes of a reader.
+#[derive(Debug)]
+pub struct Bytes<R> {
+    inner: R,
+}
+
+impl<R: Read> Iterator for Bytes<R> {
+    type Item = Result<u8>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let mut buf = [0u8; 1];
+        loop {
+            match self.inner.read(&mut buf) {
+                Ok(0) => return None,
+                Ok(_) => return Some(Ok(buf[0])),
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Some(Err(e)),
+            }
+        }
     }
 }
 
