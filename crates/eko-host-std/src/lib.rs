@@ -42,6 +42,7 @@ pub use core::num;
 pub use core::ops;
 pub use core::option;
 pub use core::pin;
+pub use core::primitive;
 pub use core::ptr;
 pub use core::result;
 pub use core::task;
