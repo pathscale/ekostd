@@ -1,5 +1,5 @@
 use crate::marker::{Copy, Unpin};
-use crate::ops::{Deref, DerefMut};
+use crate::ops::{CoerceUnsized, Deref, DerefMut, DispatchFromDyn};
 
 #[lang = "pin"]
 #[fundamental]
@@ -7,6 +7,9 @@ use crate::ops::{Deref, DerefMut};
 pub struct Pin<Ptr> { pub pointer: Ptr }
 
 impl<Ptr: crate::ops::LegacyReceiver> crate::ops::LegacyReceiver for Pin<Ptr> {}
+
+impl<P, U> CoerceUnsized<Pin<U>> for Pin<P> where P: CoerceUnsized<U> {}
+impl<P, U> DispatchFromDyn<Pin<U>> for Pin<P> where P: DispatchFromDyn<U> {}
 
 impl<P, T: Unpin> Pin<P> where P: Deref<Target = T> {
     pub fn new(pointer: P) -> Self { Self { pointer } }
