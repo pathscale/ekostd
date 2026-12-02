@@ -33,6 +33,47 @@ impl From<u8> for ExitCode {
     }
 }
 
+/// Conversion of a normal main return value into a process status.
+pub trait Termination {
+    fn report(self) -> ExitCode;
+}
+
+impl Termination for () {
+    fn report(self) -> ExitCode {
+        ExitCode::SUCCESS
+    }
+}
+
+impl Termination for ExitCode {
+    fn report(self) -> ExitCode {
+        self
+    }
+}
+
+impl<T: Termination, E: fmt::Debug> Termination for Result<T, E> {
+    fn report(self) -> ExitCode {
+        match self {
+            Ok(value) => value.report(),
+            Err(error) => {
+                crate::eprintln!("Error: {:?}", error);
+                ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+impl ExitCode {
+    pub fn exit_process(self) -> ! {
+        exit(i32::from(self.0))
+    }
+}
+
+/// Typed adapter for generated normal-entry code.
+#[doc(hidden)]
+pub fn __eko_main<T: Termination>(main: fn() -> T) -> ! {
+    main().report().exit_process()
+}
+
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ExitStatus {
     code: i32,
