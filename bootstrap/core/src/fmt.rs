@@ -426,6 +426,7 @@ pub fn write(output: &mut dyn Write, args: Arguments<'_>) -> Result {
             let index = if tag & 8 != 0 {
                 let index = bytes[offset] as usize | ((bytes[offset + 1] as usize) << 8);
                 offset += 2;
+                next = index + 1;
                 index
             } else { let index = next; next += 1; index };
             if tag & 16 != 0 {

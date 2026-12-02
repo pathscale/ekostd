@@ -29,17 +29,17 @@ impl<T> Vec<T> {
         Self { pointer: unsafe { NonNull::new_unchecked(pointer) }, length: 0, capacity, _owns: core::marker::PhantomData }
     }
 
-    pub fn len(&self) -> usize { self.length }
-    pub fn capacity(&self) -> usize { self.capacity }
-    pub fn is_empty(&self) -> bool { self.length == 0 }
-    pub fn as_ptr(&self) -> *const T { self.pointer.as_ptr() }
-    pub fn as_mut_ptr(&mut self) -> *mut T { self.pointer.as_ptr() }
+    pub const fn len(&self) -> usize { self.length }
+    pub const fn capacity(&self) -> usize { self.capacity }
+    pub const fn is_empty(&self) -> bool { self.length == 0 }
+    pub const fn as_ptr(&self) -> *const T { self.pointer.as_ptr() }
+    pub const fn as_mut_ptr(&mut self) -> *mut T { self.pointer.as_ptr() }
 
-    pub fn as_slice(&self) -> &[T] {
+    pub const fn as_slice(&self) -> &[T] {
         unsafe { slice::from_raw_parts(self.as_ptr(), self.length) }
     }
 
-    pub fn as_mut_slice(&mut self) -> &mut [T] {
+    pub const fn as_mut_slice(&mut self) -> &mut [T] {
         unsafe { slice::from_raw_parts_mut(self.as_mut_ptr(), self.length) }
     }
 

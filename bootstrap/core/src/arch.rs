@@ -326,6 +326,21 @@ pub mod x86_64 {
     /// `CPUID` with `leaf` in `eax` and zero in `ecx`.
     #[inline]
     pub fn __cpuid(leaf: u32) -> CpuidResult { __cpuid_count(leaf, 0) }
+    /// The 64-bit time-stamp counter (`RDTSC`): `edx` in the high half, `eax` in the low half.
+    #[inline]
+    pub unsafe fn _rdtsc() -> u64 {
+        let eax: u32;
+        let edx: u32;
+        unsafe {
+            crate::arch::asm!(
+                "rdtsc",
+                out("eax") eax,
+                out("edx") edx,
+                options(nomem, nostack, preserves_flags),
+            );
+        }
+        ((edx as u64) << 32) | (eax as u64)
+    }
     /// The extended control register `xcr_no`: `edx` is the high half, `eax` the low one. Raises #UD
     /// unless the operating system has set `CR4.OSXSAVE`.
     #[inline]
@@ -405,6 +420,7 @@ pub mod x86_64 {
     pub const _MM_HINT_T2: i32 = 1;
     pub const _MM_HINT_ET0: i32 = 7;
     pub const _MM_HINT_ET1: i32 = 6;
+    pub const _XCR_XFEATURE_ENABLED_MASK: u32 = 0;
 
     fn bytes512(a: __m512i) -> [i8; 64] { unsafe { crate::mem::transmute::<__m512i, [i8; 64]>(a) } }
     fn from_bytes512(b: [i8; 64]) -> __m512i { unsafe { crate::mem::transmute::<[i8; 64], __m512i>(b) } }
@@ -510,6 +526,27 @@ pub mod x86_64 {
     #[inline]
     #[target_feature(enable = "sse2")]
     pub fn _mm_set1_epi64x(a: i64) -> __m128i { __m128i([a, a]) }
+    /// `e0` in the low 64 bits, `e1` in the high 64 bits.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_set_epi64x(e1: i64, e0: i64) -> __m128i { __m128i([e0, e1]) }
+    /// Carry-less 64x64 -> 128-bit product (`PCLMULQDQ`): bit 0 of `IMM8` picks the half of `a`, bit 4 picks the half of `b`.
+    #[inline]
+    #[target_feature(enable = "pclmulqdq")]
+    #[rustc_legacy_const_generics(2)]
+    pub fn _mm_clmulepi64_si128<const IMM8: i32>(a: __m128i, b: __m128i) -> __m128i {
+        let x = a.0[(IMM8 & 1) as usize] as u64 as u128;
+        let y = b.0[((IMM8 >> 4) & 1) as usize] as u64 as u128;
+        let mut prod = 0u128;
+        let mut bit = 0u32;
+        while bit < 64 {
+            if ((y >> bit) & 1) != 0 {
+                prod ^= x << bit;
+            }
+            bit += 1;
+        }
+        __m128i([prod as u64 as i64, (prod >> 64) as u64 as i64])
+    }
     /// Each byte is `a + b`, wrapping.
     #[inline]
     #[target_feature(enable = "sse2")]
@@ -748,6 +785,12 @@ pub mod x86_64 {
         out[at] = b.0[0];
         out[at + 1] = b.0[1];
         __m256i(out)
+    }
+    /// Both 128-bit lanes of the result hold `a` (`VBROADCASTI128`).
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_broadcastsi128_si256(a: __m128i) -> __m256i {
+        __m256i([a.0[0], a.0[1], a.0[0], a.0[1]])
     }
 
     // AVX-512: 512 bits and the masks. `avx512f` is the base, `avx512bw` adds the byte and word forms and
@@ -1509,10 +1552,10 @@ pub mod aarch64 {
     }
     /// Called as `vget_lane_u64::<LANE>(v)` or `vget_lane_u64(v, LANE)`.
     #[rustc_legacy_const_generics(1)]
-    pub unsafe fn vget_lane_u64<const LANE: i32>(v: uint64x1_t) -> u64 { v.0[LANE as usize] }
+    pub fn vget_lane_u64<const LANE: i32>(v: uint64x1_t) -> u64 { v.0[LANE as usize] }
     /// Called as `vgetq_lane_u64::<LANE>(v)` or `vgetq_lane_u64(v, LANE)`.
     #[rustc_legacy_const_generics(1)]
-    pub unsafe fn vgetq_lane_u64<const LANE: i32>(v: uint64x2_t) -> u64 { v.0[LANE as usize] }
+    pub fn vgetq_lane_u64<const LANE: i32>(v: uint64x2_t) -> u64 { v.0[LANE as usize] }
 
     pub fn vaddl_u8(a: uint8x8_t, b: uint8x8_t) -> uint16x8_t {
         lanes!(8, uint16x8_t, |i| (a.0[i] as u16) + (b.0[i] as u16))
