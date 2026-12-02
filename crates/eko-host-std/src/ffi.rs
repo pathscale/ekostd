@@ -213,6 +213,25 @@ impl OsString {
     }
 }
 
+/// Join vectors of borrowed OS strings without converting them to UTF-8.
+/// Exported through the host prelude for build scripts that use slice-style join.
+pub trait OsStrJoin {
+    fn join(&self, separator: &OsStr) -> OsString;
+}
+
+impl OsStrJoin for Vec<&OsStr> {
+    fn join(&self, separator: &OsStr) -> OsString {
+        let mut joined = OsString::new();
+        for (index, part) in self.iter().enumerate() {
+            if index != 0 {
+                joined.push(separator);
+            }
+            joined.push(*part);
+        }
+        joined
+    }
+}
+
 impl Deref for OsString {
     type Target = OsStr;
     fn deref(&self) -> &OsStr {

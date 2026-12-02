@@ -228,6 +228,7 @@ pub mod prelude {
         pub use alloc_crate::string::{String, ToString};
         pub use alloc_crate::vec::Vec;
         pub use core::prelude::v1::*;
+        pub use crate::ffi::OsStrJoin as _;
         pub use crate::{dbg, eprint, eprintln, format, print, println, thread_local, vec};
     }
 
