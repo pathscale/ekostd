@@ -411,6 +411,10 @@ impl<T> Default for Arc<[T]> {
     fn default() -> Arc<[T]> { Arc::from(Vec::new()) }
 }
 
+impl Default for Arc<str> {
+    fn default() -> Self { Self::from("") }
+}
+
 impl<T: Clone> Arc<T> {
     /// The value without a copy when this is the only strong reference, else a clone of it.
     pub fn unwrap_or_clone(this: Self) -> T {

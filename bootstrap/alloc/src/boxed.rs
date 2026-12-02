@@ -259,6 +259,19 @@ impl<'a, T> core::iter::IntoIterator for &'a Box<[T]> {
 
 impl<T> Default for Box<[T]> { fn default() -> Self { crate::vec::Vec::new().into_boxed_slice() } }
 
+impl Default for Box<str> {
+    fn default() -> Self { crate::string::String::new().into_boxed_str() }
+}
+
+impl Default for Box<core::ffi::CStr> {
+    fn default() -> Self {
+        let bytes: Box<[u8]> = Box::from([0u8]);
+        let raw = Box::into_raw(bytes);
+        // SAFETY: CStr has the same layout as this slice, including its sole NUL.
+        unsafe { Box::from_raw(raw as *mut core::ffi::CStr) }
+    }
+}
+
 impl<T> core::iter::FromIterator<T> for Box<[T]> {
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         iter.into_iter().collect::<crate::vec::Vec<T>>().into_boxed_slice()

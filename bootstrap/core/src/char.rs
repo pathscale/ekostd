@@ -1,5 +1,48 @@
 pub use crate::str::ParseCharError;
 
+/// An integer that is not a Unicode scalar value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CharTryFromError(());
+
+impl crate::fmt::Display for CharTryFromError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str("converted integer out of range for `char`")
+    }
+}
+
+impl crate::error::Error for CharTryFromError {}
+
+impl crate::convert::TryFrom<u32> for char {
+    type Error = CharTryFromError;
+
+    #[inline]
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        char::from_u32(value).ok_or(CharTryFromError(()))
+    }
+}
+
+/// A character whose code point does not fit in the target integer type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TryFromCharError(());
+
+impl crate::fmt::Display for TryFromCharError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str("unicode code point out of range")
+    }
+}
+
+impl crate::error::Error for TryFromCharError {}
+
+impl crate::convert::TryFrom<char> for u8 {
+    type Error = TryFromCharError;
+
+    #[inline]
+    fn try_from(value: char) -> Result<Self, Self::Error> {
+        <u8 as crate::convert::TryFrom<u32>>::try_from(value as u32)
+            .map_err(|_| TryFromCharError(()))
+    }
+}
+
 pub const fn from_u32(i: u32) -> Option<char> {
     char::from_u32(i)
 }
