@@ -80,6 +80,7 @@ pub mod proc;
 pub mod rt;
 pub mod signal;
 pub mod socket;
+pub mod surface_preludes;
 pub mod thread;
 pub mod time;
 
