@@ -297,6 +297,18 @@ impl<I: core::iter::Iterator + ?Sized> core::iter::Iterator for Box<I> {
     fn size_hint(&self) -> (usize, Option<usize>) { (**self).size_hint() }
 }
 
+impl<I: core::iter::DoubleEndedIterator + ?Sized> core::iter::DoubleEndedIterator for Box<I> {
+    fn next_back(&mut self) -> Option<I::Item> { (**self).next_back() }
+    fn nth_back(&mut self, n: usize) -> Option<I::Item> { (**self).nth_back(n) }
+}
+
+impl<I: core::iter::ExactSizeIterator + ?Sized> core::iter::ExactSizeIterator for Box<I> {
+    fn len(&self) -> usize { (**self).len() }
+    fn is_empty(&self) -> bool { (**self).is_empty() }
+}
+
+impl<I: core::iter::FusedIterator + ?Sized> core::iter::FusedIterator for Box<I> {}
+
 impl Box<dyn core::any::Any> {
     #[inline]
     pub fn downcast<T: core::any::Any>(self) -> Result<Box<T>, Self> {
