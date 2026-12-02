@@ -367,6 +367,16 @@ impl str {
         rest
     }
 
+    /// Legacy alias for `trim_start_matches`.
+    pub fn trim_left_matches<P: Pattern>(&self, pat: P) -> &str {
+        self.trim_start_matches(pat)
+    }
+
+    /// Legacy alias for `trim_end_matches`.
+    pub fn trim_right_matches<P: Pattern>(&self, pat: P) -> &str {
+        self.trim_end_matches(pat)
+    }
+
     pub fn chars(&self) -> Chars<'_> {
         Chars { rest: self }
     }
@@ -412,6 +422,18 @@ impl str {
             }
         }
         unsafe { from_utf8_unchecked(&bytes[..0]) }
+    }
+
+    /// Legacy alias for `trim_start`.
+    #[inline(always)]
+    pub fn trim_left(&self) -> &str {
+        self.trim_start()
+    }
+
+    /// Legacy alias for `trim_end`.
+    #[inline(always)]
+    pub fn trim_right(&self) -> &str {
+        self.trim_end()
     }
 
     /// Without the ASCII whitespace at the start.
