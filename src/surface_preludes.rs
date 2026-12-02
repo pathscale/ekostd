@@ -8,10 +8,64 @@ pub use core::{option::Option, result::Result};
 use core::{
     any::Any,
     cell::{Cell, UnsafeCell},
+    future::Future,
     marker::PhantomData,
     mem::MaybeUninit,
+    pin::Pin,
     sync::atomic::{AtomicUsize, Ordering},
+    task::{Context, Poll},
 };
+
+/// Shared ownership for surface languages. Assignment moves the handle;
+/// a second owner requires an explicit clone. The payload is shared-only.
+pub struct Arc<T: Send + Sync> {
+    inner: alloc::sync::Arc<T>,
+}
+
+impl<T: Send + Sync> Arc<T> {
+    pub fn new(value: T) -> Self {
+        Self { inner: alloc::sync::Arc::new(value) }
+    }
+
+    pub fn clone(&self) -> Self {
+        Self { inner: self.inner.clone() }
+    }
+}
+
+impl<T: Send + Sync> core::ops::Deref for Arc<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.inner
+    }
+}
+
+/// Move-only awaitable handle to a spawned task.
+///
+/// The runtime supplies its existing join handle via `from_handle`.
+/// The boxed handle avoids a dependency on the scheduler (which depends
+/// on this crate). Awaiting preserves the runtime cancellation result:
+/// Some(output) on completion, None on cancellation.
+#[must_use]
+pub struct Task<T: Send + 'static> {
+    inner: Pin<Box<dyn Future<Output = Option<T>> + Send + 'static>>,
+}
+
+impl<T: Send + 'static> Task<T> {
+    /// Wrap a runtime join handle, such as the one returned by nagoya spawn.
+    /// This allocates storage for the handle; it does not spawn another task.
+    pub fn from_handle(handle: impl Future<Output = Option<T>> + Send + 'static) -> Self {
+        Self { inner: Box::pin(handle) }
+    }
+}
+
+impl<T: Send + 'static> Future for Task<T> {
+    type Output = Option<T>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        self.get_mut().inner.as_mut().poll(context)
+    }
+}
 
 pub type Slice<'a, T> = &'a [T];
 pub type MutSlice<'a, T> = &'a mut [T];
@@ -429,6 +483,39 @@ impl<'a, T> RortranArray2Mut<'a, T> {
 
 unsafe impl<T: Send> Send for RortranArray2Mut<'_, T> {}
 unsafe impl<T: Sync> Sync for RortranArray2Mut<'_, T> {}
+
+/// Native prelude for Ro.
+pub mod ro_core {
+    pub use super::{
+        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
+        ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
+    };
+}
+
+/// Native prelude for Rortran.
+pub mod rortran_core {
+    pub use super::{
+        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
+        ReactiveGraph, Result, RortranArray2, RortranArray2Mut, Signal, SignalId, Slice,
+        StaticRing, Task, Vec,
+    };
+}
+
+/// Native prelude for Rython.
+pub mod rython_core {
+    pub use super::{
+        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
+        ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
+    };
+}
+
+/// Native prelude for sc++.
+pub mod sc_core {
+    pub use super::{
+        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
+        ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
+    };
+}
 
 #[cfg(test)]
 mod tests {
