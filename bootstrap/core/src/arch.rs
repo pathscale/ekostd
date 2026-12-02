@@ -1420,6 +1420,7 @@ pub mod aarch64 {
         )*};
     }
     vector_pair! {
+        uint16x8x2_t: uint16x8_t;
         float32x2x2_t: float32x2_t;
         float32x4x2_t: float32x4_t;
         float64x2x2_t: float64x2_t;
@@ -1467,6 +1468,8 @@ pub mod aarch64 {
         )*};
     }
     vector_quad! {
+        uint16x8x4_t: uint16x8_t;
+        uint8x16x4_t: uint8x16_t;
         float32x4x4_t: float32x4_t;
         float64x2x4_t: float64x2_t;
     }
@@ -2162,6 +2165,113 @@ pub mod aarch64 {
             (a.0[0] as u64) + (a.0[1] as u64),
             (a.0[2] as u64) + (a.0[3] as u64),
         ])
+    }
+
+    // Unsigned widening, pairwise and byte operations used by zlib-rs.
+
+    #[inline]
+    pub fn vaddw_u8(a: uint16x8_t, b: uint8x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i].wrapping_add(b.0[i] as u16))
+    }
+    #[inline]
+    pub fn vaddw_high_u8(a: uint16x8_t, b: uint8x16_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i].wrapping_add(b.0[i + 8] as u16))
+    }
+    #[inline]
+    pub fn vdupq_n_u16(value: u16) -> uint16x8_t { uint16x8_t([value; 8]) }
+    #[inline]
+    pub fn vget_high_u32(a: uint32x4_t) -> uint32x2_t {
+        uint32x2_t([a.0[2], a.0[3]])
+    }
+    #[inline]
+    #[rustc_legacy_const_generics(1)]
+    pub fn vget_lane_u32<const N: i32>(v: uint32x2_t) -> u32 {
+        const { assert!(N >= 0 && N < 2); }
+        v.0[N as usize]
+    }
+    #[inline]
+    pub fn vget_low_u8(a: uint8x16_t) -> uint8x8_t {
+        lanes!(8, uint8x8_t, |i| a.0[i])
+    }
+    #[inline]
+    pub fn vget_low_u16(a: uint16x8_t) -> uint16x4_t {
+        lanes!(4, uint16x4_t, |i| a.0[i])
+    }
+    #[inline]
+    pub fn vget_low_u32(a: uint32x4_t) -> uint32x2_t {
+        uint32x2_t([a.0[0], a.0[1]])
+    }
+
+    /// Reads 64 consecutive bytes into four vectors, without an alignment requirement.
+    #[inline]
+    pub unsafe fn vld1q_u8_x4(a: *const u8) -> uint8x16x4_t {
+        unsafe {
+            uint8x16x4_t(
+                vld1q_u8(a),
+                vld1q_u8(a.add(16)),
+                vld1q_u8(a.add(32)),
+                vld1q_u8(a.add(48)),
+            )
+        }
+    }
+    /// Reads 64 bytes and deinterleaves them into four vectors.
+    #[inline]
+    pub unsafe fn vld4q_u8(a: *const u8) -> uint8x16x4_t {
+        unsafe {
+            let bytes = crate::ptr::read_unaligned(a as *const [u8; 64]);
+            uint8x16x4_t(
+                lanes!(16, uint8x16_t, |i| bytes[4 * i]),
+                lanes!(16, uint8x16_t, |i| bytes[4 * i + 1]),
+                lanes!(16, uint8x16_t, |i| bytes[4 * i + 2]),
+                lanes!(16, uint8x16_t, |i| bytes[4 * i + 3]),
+            )
+        }
+    }
+    #[inline]
+    pub fn vmlal_u16(a: uint32x4_t, b: uint16x4_t, c: uint16x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i].wrapping_add((b.0[i] as u32) * (c.0[i] as u32)))
+    }
+    #[inline]
+    pub fn vmlal_high_u16(a: uint32x4_t, b: uint16x8_t, c: uint16x8_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i].wrapping_add((b.0[i + 4] as u32) * (c.0[i + 4] as u32)))
+    }
+    #[inline]
+    pub fn vpadalq_u8(a: uint16x8_t, b: uint8x16_t) -> uint16x8_t {
+        let sums = vpaddlq_u8(b);
+        lanes!(8, uint16x8_t, |i| a.0[i].wrapping_add(sums.0[i]))
+    }
+    #[inline]
+    pub fn vpadalq_u16(a: uint32x4_t, b: uint16x8_t) -> uint32x4_t {
+        vaddq_u32(a, vpaddlq_u16(b))
+    }
+    #[inline]
+    pub fn vpadd_u32(a: uint32x2_t, b: uint32x2_t) -> uint32x2_t {
+        uint32x2_t([a.0[0].wrapping_add(a.0[1]), b.0[0].wrapping_add(b.0[1])])
+    }
+    #[inline]
+    pub fn vrev16q_u8(a: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| a.0[i ^ 1])
+    }
+    #[inline]
+    #[rustc_legacy_const_generics(2)]
+    pub fn vsetq_lane_u32<const N: i32>(a: u32, mut b: uint32x4_t) -> uint32x4_t {
+        const { assert!(N >= 0 && N < 4); }
+        b.0[N as usize] = a;
+        b
+    }
+    #[inline]
+    #[rustc_legacy_const_generics(1)]
+    pub fn vshlq_n_u32<const N: i32>(a: uint32x4_t) -> uint32x4_t {
+        const { assert!(N >= 0 && N < 32); }
+        lanes!(4, uint32x4_t, |i| a.0[i] << (N as u32))
+    }
+    /// Keeps the top N bits of each lane of a and inserts b shifted right by N.
+    #[inline]
+    #[rustc_legacy_const_generics(2)]
+    pub fn vsriq_n_u8<const N: i32>(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        const { assert!(N >= 1 && N <= 8); }
+        let mask = (0xffu16 >> (N as u32)) as u8;
+        lanes!(16, uint8x16_t, |i| (a.0[i] & !mask) | ((b.0[i] as u16 >> (N as u32)) as u8))
     }
 
     pub unsafe fn vld1q_f32_x2(ptr: *const f32) -> float32x4x2_t {

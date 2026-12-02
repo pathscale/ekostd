@@ -30,7 +30,7 @@ pub mod thread;
 pub use core::any;
 pub use core::arch;
 pub use core::array;
-pub use core::ascii;
+pub use eko::ascii;
 pub use core::cell;
 pub use core::char;
 pub use core::clone;

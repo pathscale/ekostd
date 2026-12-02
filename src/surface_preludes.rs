@@ -93,6 +93,9 @@ impl<T, const N: usize> StaticRing<T, N> {
         }
     }
 
+    #[allow(non_snake_case)]
+    pub fn Split(&mut self) -> (Producer<'_, T>, Consumer<'_, T>) { self.split() }
+
     /// Borrow the storage exclusively for the lifetime of both endpoints.
     /// Pending messages survive a subsequent split.
     pub fn split(&mut self) -> (Producer<'_, T>, Consumer<'_, T>) {
@@ -150,6 +153,9 @@ pub struct Consumer<'a, T> {
 }
 
 impl<T> Producer<'_, T> {
+    #[allow(non_snake_case)]
+    pub fn GrantOne(&mut self) -> Option<GrantMut<'_, T>> { self.grant() }
+
     /// Reserve a slot without publishing it. Returns None immediately if full.
     pub fn grant(&mut self) -> Option<GrantMut<'_, T>> {
         let n = self.ring.slots.len();
@@ -180,6 +186,9 @@ impl<T> Producer<'_, T> {
 }
 
 impl<T> Consumer<'_, T> {
+    #[allow(non_snake_case)]
+    pub fn Pop(&mut self) -> Option<T> { self.try_recv() }
+
     /// Receive one published item, or return immediately if empty.
     pub fn try_recv(&mut self) -> Option<T> {
         let head = self.ring.head.load(Ordering::Relaxed);
@@ -205,6 +214,9 @@ pub struct GrantMut<'a, T> {
 }
 
 impl<T> GrantMut<'_, T> {
+    #[allow(non_snake_case)]
+    pub fn Write(&mut self, value: T) -> &mut T { self.write(value) }
+
     /// Initialize the slot (or replace its unpublished value).
     pub fn write(&mut self, value: T) -> &mut T {
         if self.initialized {
@@ -238,6 +250,9 @@ impl<T> GrantMut<'_, T> {
     pub unsafe fn assume_initialized(&mut self) {
         self.initialized = true;
     }
+
+    #[allow(non_snake_case)]
+    pub fn Commit(self) { self.commit() }
 
     /// Publish the initialized value. An empty grant is an error.
     pub fn commit(mut self) {

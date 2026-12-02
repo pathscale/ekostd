@@ -58,6 +58,7 @@ extern crate alloc;
 
 pub use crate::libc_lite as libc;
 
+pub mod ascii;
 pub mod channel;
 pub mod clock;
 pub mod command;
