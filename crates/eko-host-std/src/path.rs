@@ -487,3 +487,37 @@ impl fmt::Debug for PathBuf {
         fmt::Debug::fmt(self.as_path(), f)
     }
 }
+
+impl From<&Path> for Box<Path> {
+    fn from(value: &Path) -> Self {
+        let os: Box<OsStr> = Box::from(value.as_os_str());
+        unsafe { Box::from_raw(Box::into_raw(os) as *mut Path) }
+    }
+}
+
+impl From<PathBuf> for Box<Path> {
+    fn from(value: PathBuf) -> Self {
+        let os: Box<OsStr> = Box::from(value.into_os_string());
+        unsafe { Box::from_raw(Box::into_raw(os) as *mut Path) }
+    }
+}
+
+impl From<&Path> for alloc_crate::sync::Arc<Path> {
+    fn from(value: &Path) -> Self {
+        use alloc_crate::sync::Arc;
+        let os: Arc<OsStr> = Arc::from(value.as_os_str());
+        unsafe { Arc::from_raw(Arc::into_raw(os) as *const Path) }
+    }
+}
+
+impl From<PathBuf> for alloc_crate::sync::Arc<Path> {
+    fn from(value: PathBuf) -> Self {
+        Self::from(value.as_path())
+    }
+}
+
+impl Clone for Box<Path> {
+    fn clone(&self) -> Self {
+        Self::from(&**self)
+    }
+}

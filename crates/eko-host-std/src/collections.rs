@@ -14,7 +14,7 @@ pub mod hash_map {
     use core::mem;
     use core::ops::Index;
 
-    use crate::hash::RandomState;
+    pub use crate::hash::{DefaultHasher, RandomState};
 
     #[derive(Clone)]
     enum Slot<K, V> {

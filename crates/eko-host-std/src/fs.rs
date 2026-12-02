@@ -40,6 +40,14 @@ impl File {
             .map_err(Error::from_eko)
     }
 
+    pub fn set_permissions(&self, perm: Permissions) -> io::Result<()> {
+        if unsafe { libc::fchmod(self.inner.as_raw_fd(), perm.mode as _) } != 0 {
+            Err(Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn sync_all(&self) -> io::Result<()> {
         self.inner.sync_all().map_err(Error::from_eko)
     }
@@ -138,6 +146,7 @@ pub struct OpenOptions {
     truncate: bool,
     create: bool,
     create_new: bool,
+    pub(crate) mode: u32,
 }
 
 impl OpenOptions {
@@ -149,6 +158,7 @@ impl OpenOptions {
             truncate: false,
             create: false,
             create_new: false,
+            mode: 0o666,
         }
     }
 
@@ -202,7 +212,7 @@ impl OpenOptions {
             flags |= libc::O_CREAT;
         }
         let c = path.as_ref().as_eko().as_c();
-        let fd = unsafe { libc::open3(c.as_ptr().cast(), flags, 0o666) };
+        let fd = unsafe { libc::open3(c.as_ptr().cast(), flags, self.mode as _) };
         if fd < 0 {
             Err(Error::last_os_error())
         } else {
@@ -277,7 +287,7 @@ impl FileType {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Permissions {
-    mode: u32,
+    pub(crate) mode: u32,
 }
 
 impl Permissions {
@@ -462,4 +472,31 @@ pub fn canonicalize<P: AsRef<Path>>(path: P) -> io::Result<PathBuf> {
 
 pub fn exists<P: AsRef<Path>>(path: P) -> io::Result<bool> {
     Ok(path.as_ref().exists())
+}
+
+pub fn set_permissions<P: AsRef<Path>>(path: P, perm: Permissions) -> io::Result<()> {
+    let c = path.as_ref().as_eko().as_c();
+    if unsafe { libc::chmod(c.as_ptr().cast(), perm.mode as _) } != 0 {
+        Err(Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+impl crate::os::fd::AsRawFd for File {
+    fn as_raw_fd(&self) -> crate::os::fd::RawFd {
+        self.inner.as_raw_fd()
+    }
+}
+
+impl crate::os::fd::IntoRawFd for File {
+    fn into_raw_fd(self) -> crate::os::fd::RawFd {
+        self.inner.into_raw_fd()
+    }
+}
+
+impl crate::os::fd::FromRawFd for File {
+    unsafe fn from_raw_fd(fd: crate::os::fd::RawFd) -> Self {
+        Self { inner: unsafe { eko::file::File::from_raw_fd(fd) } }
+    }
 }

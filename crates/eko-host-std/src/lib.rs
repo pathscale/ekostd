@@ -15,6 +15,7 @@ pub mod env;
 pub mod ffi;
 pub mod fs;
 pub mod io;
+pub mod os;
 pub mod path;
 pub mod process;
 pub mod sync;
@@ -288,14 +289,30 @@ pub mod hash {
         }
     }
 
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(Clone, Copy, Debug)]
     pub struct RandomState {
         seed: u64,
     }
 
     impl RandomState {
         pub fn new() -> RandomState {
-            RandomState { seed: 0xcbf2_9ce4_8422_2325 }
+            static NEXT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+            let nonce = NEXT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let mut seed = [0u8; 8];
+            if let Ok(mut file) = crate::fs::File::open("/dev/urandom") {
+                if crate::io::Read::read_exact(&mut file, &mut seed).is_ok() {
+                    return RandomState { seed: u64::from_ne_bytes(seed) ^ nonce };
+                }
+            }
+            let now = crate::time::SystemTime::now()
+                .duration_since(crate::time::UNIX_EPOCH).unwrap_or_default();
+            RandomState { seed: (now.as_nanos() as u64) ^ (u64::from(crate::process::id()) << 32) ^ nonce }
+        }
+    }
+
+    impl Default for RandomState {
+        fn default() -> Self {
+            Self::new()
         }
     }
 

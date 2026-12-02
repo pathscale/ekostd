@@ -201,3 +201,25 @@ pub mod consts {
     pub const EXE_SUFFIX: &str = "";
     pub const EXE_EXTENSION: &str = "";
 }
+
+pub struct SplitPaths<'a> {
+    inner: core::slice::Split<'a, u8, fn(&u8) -> bool>,
+}
+
+pub fn split_paths<T: AsRef<OsStr> + ?Sized>(paths: &T) -> SplitPaths<'_> {
+    fn separator(byte: &u8) -> bool { *byte == b':' }
+    SplitPaths { inner: paths.as_ref().as_encoded_bytes().split(separator) }
+}
+
+impl Iterator for SplitPaths<'_> {
+    type Item = PathBuf;
+    fn next(&mut self) -> Option<PathBuf> {
+        self.inner.next().map(|part| PathBuf::from(OsStr::from_bytes(part)))
+    }
+}
+
+impl DoubleEndedIterator for SplitPaths<'_> {
+    fn next_back(&mut self) -> Option<PathBuf> {
+        self.inner.next_back().map(|part| PathBuf::from(OsStr::from_bytes(part)))
+    }
+}

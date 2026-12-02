@@ -310,3 +310,37 @@ impl fmt::Write for OsString {
         Ok(())
     }
 }
+
+impl From<&OsStr> for Box<OsStr> {
+    fn from(value: &OsStr) -> Self {
+        let bytes: Box<[u8]> = Box::from(value.as_encoded_bytes());
+        unsafe { Box::from_raw(Box::into_raw(bytes) as *mut OsStr) }
+    }
+}
+
+impl From<OsString> for Box<OsStr> {
+    fn from(value: OsString) -> Self {
+        let bytes = value.into_vec().into_boxed_slice();
+        unsafe { Box::from_raw(Box::into_raw(bytes) as *mut OsStr) }
+    }
+}
+
+impl From<&OsStr> for alloc_crate::sync::Arc<OsStr> {
+    fn from(value: &OsStr) -> Self {
+        use alloc_crate::sync::Arc;
+        let bytes: Arc<[u8]> = Arc::from(value.as_encoded_bytes());
+        unsafe { Arc::from_raw(Arc::into_raw(bytes) as *const OsStr) }
+    }
+}
+
+impl From<OsString> for alloc_crate::sync::Arc<OsStr> {
+    fn from(value: OsString) -> Self {
+        Self::from(value.as_os_str())
+    }
+}
+
+impl Clone for Box<OsStr> {
+    fn clone(&self) -> Self {
+        Self::from(&**self)
+    }
+}

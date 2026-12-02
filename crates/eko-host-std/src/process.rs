@@ -206,6 +206,7 @@ impl Child {
     }
 }
 
+#[derive(Debug)]
 pub struct Command {
     program: OsString,
     args: Vec<OsString>,
@@ -229,6 +230,18 @@ impl Command {
             stdout: None,
             stderr: None,
         }
+    }
+
+    pub fn get_program(&self) -> &OsStr {
+        self.program.as_os_str()
+    }
+
+    pub fn get_args(&self) -> impl ExactSizeIterator<Item = &OsStr> + DoubleEndedIterator {
+        self.args.iter().map(OsString::as_os_str)
+    }
+
+    pub fn get_current_dir(&self) -> Option<&Path> {
+        self.cwd.as_deref()
     }
 
     pub fn arg<S: AsRef<OsStr>>(&mut self, arg: S) -> &mut Command {
@@ -378,3 +391,23 @@ impl Command {
         child.wait()
     }
 }
+
+macro_rules! child_fd {
+    ($ty:ty) => {
+        impl crate::os::fd::AsRawFd for $ty {
+            fn as_raw_fd(&self) -> crate::os::fd::RawFd {
+                self.inner.as_raw_fd()
+            }
+        }
+
+        impl crate::os::fd::IntoRawFd for $ty {
+            fn into_raw_fd(self) -> crate::os::fd::RawFd {
+                self.inner.into_raw_fd()
+            }
+        }
+    };
+}
+
+child_fd!(ChildStdin);
+child_fd!(ChildStdout);
+child_fd!(ChildStderr);
