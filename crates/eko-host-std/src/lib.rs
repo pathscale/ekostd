@@ -224,7 +224,7 @@ pub use core::{
     assert, assert_eq, assert_ne, cfg, column, compile_error, concat, debug_assert,
     debug_assert_eq, debug_assert_ne, derive, env, file, format_args, global_allocator, include,
     include_bytes, include_str, line, matches, module_path, option_env, stringify, test,
-    todo, unimplemented, unreachable, write, writeln,
+    r#try, todo, unimplemented, unreachable, write, writeln,
 };
 
 pub mod prelude {

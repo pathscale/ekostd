@@ -1388,12 +1388,14 @@ pub mod aarch64 {
     vector! {
         uint8x8_t: [u8; 8], align 8;
         int8x8_t: [i8; 8], align 8;
+        int8x16_t: [i8; 16], align 16;
         int16x4_t: [i16; 4], align 8;
         uint16x4_t: [u16; 4], align 8;
         int32x2_t: [i32; 2], align 8;
         uint32x2_t: [u32; 2], align 8;
         float32x2_t: [f32; 2], align 8;
         uint64x1_t: [u64; 1], align 8;
+        int64x1_t: [i64; 1], align 8;
         float64x1_t: [f64; 1], align 8;
         uint8x16_t: [u8; 16], align 16;
         uint16x8_t: [u16; 8], align 16;
@@ -1404,6 +1406,12 @@ pub mod aarch64 {
         int64x2_t: [i64; 2], align 16;
         uint64x2_t: [u64; 2], align 16;
         float64x2_t: [f64; 2], align 16;
+        poly8x8_t: [u8; 8], align 8;
+        poly8x16_t: [u8; 16], align 16;
+        poly16x4_t: [u16; 4], align 8;
+        poly16x8_t: [u16; 8], align 16;
+        poly64x1_t: [u64; 1], align 8;
+        poly64x2_t: [u64; 2], align 16;
     }
 
     macro_rules! vector_pair {
@@ -1421,10 +1429,31 @@ pub mod aarch64 {
     }
     vector_pair! {
         uint16x8x2_t: uint16x8_t;
+        int16x8x2_t: int16x8_t;
         float32x2x2_t: float32x2_t;
         float32x4x2_t: float32x4_t;
         float64x2x2_t: float64x2_t;
         int32x2x2_t: int32x2_t;
+        int8x8x2_t: int8x8_t;
+        int8x16x2_t: int8x16_t;
+        uint8x8x2_t: uint8x8_t;
+        uint8x16x2_t: uint8x16_t;
+        poly8x8x2_t: poly8x8_t;
+        poly8x16x2_t: poly8x16_t;
+        int16x4x2_t: int16x4_t;
+        uint16x4x2_t: uint16x4_t;
+        poly16x4x2_t: poly16x4_t;
+        poly16x8x2_t: poly16x8_t;
+        int32x4x2_t: int32x4_t;
+        uint32x2x2_t: uint32x2_t;
+        uint32x4x2_t: uint32x4_t;
+        int64x1x2_t: int64x1_t;
+        int64x2x2_t: int64x2_t;
+        uint64x1x2_t: uint64x1_t;
+        uint64x2x2_t: uint64x2_t;
+        poly64x1x2_t: poly64x1_t;
+        poly64x2x2_t: poly64x2_t;
+        float64x1x2_t: float64x1_t;
     }
 
     macro_rules! vector_triple {
@@ -1447,6 +1476,30 @@ pub mod aarch64 {
     vector_triple! {
         float32x4x3_t: float32x4_t;
         float64x2x3_t: float64x2_t;
+        int8x8x3_t: int8x8_t;
+        int8x16x3_t: int8x16_t;
+        uint8x8x3_t: uint8x8_t;
+        uint8x16x3_t: uint8x16_t;
+        poly8x8x3_t: poly8x8_t;
+        poly8x16x3_t: poly8x16_t;
+        int16x4x3_t: int16x4_t;
+        int16x8x3_t: int16x8_t;
+        uint16x4x3_t: uint16x4_t;
+        uint16x8x3_t: uint16x8_t;
+        poly16x4x3_t: poly16x4_t;
+        poly16x8x3_t: poly16x8_t;
+        int32x2x3_t: int32x2_t;
+        int32x4x3_t: int32x4_t;
+        uint32x2x3_t: uint32x2_t;
+        uint32x4x3_t: uint32x4_t;
+        float32x2x3_t: float32x2_t;
+        int64x1x3_t: int64x1_t;
+        int64x2x3_t: int64x2_t;
+        uint64x1x3_t: uint64x1_t;
+        uint64x2x3_t: uint64x2_t;
+        poly64x1x3_t: poly64x1_t;
+        poly64x2x3_t: poly64x2_t;
+        float64x1x3_t: float64x1_t;
     }
 
     macro_rules! vector_quad {
@@ -1469,9 +1522,31 @@ pub mod aarch64 {
     }
     vector_quad! {
         uint16x8x4_t: uint16x8_t;
+        int16x8x4_t: int16x8_t;
         uint8x16x4_t: uint8x16_t;
+        int8x16x4_t: int8x16_t;
         float32x4x4_t: float32x4_t;
         float64x2x4_t: float64x2_t;
+        int8x8x4_t: int8x8_t;
+        uint8x8x4_t: uint8x8_t;
+        poly8x8x4_t: poly8x8_t;
+        poly8x16x4_t: poly8x16_t;
+        int16x4x4_t: int16x4_t;
+        uint16x4x4_t: uint16x4_t;
+        poly16x4x4_t: poly16x4_t;
+        poly16x8x4_t: poly16x8_t;
+        int32x2x4_t: int32x2_t;
+        int32x4x4_t: int32x4_t;
+        uint32x2x4_t: uint32x2_t;
+        uint32x4x4_t: uint32x4_t;
+        float32x2x4_t: float32x2_t;
+        int64x1x4_t: int64x1_t;
+        int64x2x4_t: int64x2_t;
+        uint64x1x4_t: uint64x1_t;
+        uint64x2x4_t: uint64x2_t;
+        poly64x1x4_t: poly64x1_t;
+        poly64x2x4_t: poly64x2_t;
+        float64x1x4_t: float64x1_t;
     }
 
     /// Lane-wise unary and binary operations: one loop each.
@@ -2027,7 +2102,7 @@ pub mod aarch64 {
     }
     pub fn vshlq_u32(a: uint32x4_t, b: int32x4_t) -> uint32x4_t {
         lanes!(4, uint32x4_t, |i| {
-            let s = b.0[i] as i8 as i32;
+            let s = b.0[i];
             if s >= 32 || s <= -32 {
                 0
             } else if s >= 0 {
@@ -2359,5 +2434,927 @@ pub mod aarch64 {
     ) -> float64x2_t {
         let s = v.0[LANE as usize];
         float64x2_t([a.0[0] + b.0[0] * s, a.0[1] + b.0[1] * s])
+    }
+
+    // Additional NEON operations used by fearless_simd.
+
+    macro_rules! lanes_f64 {
+        ($n:expr, $out:ident, |$i:ident| $body:expr) => {{
+            let mut out = [0.0f64; $n];
+            let mut $i = 0;
+            while $i < $n { out[$i] = $body; $i += 1; }
+            $out(out)
+        }};
+    }
+
+    // Normalize the significand, then compute and round its integer square root.
+    fn sqrt_f64(x: f64) -> f64 {
+        if x == 0.0 || x == f64::INFINITY { return x; }
+        if x < 0.0 || x.is_nan() { return f64::NAN; }
+        let bits = x.to_bits();
+        let mut exponent = ((bits >> 52) as i32) - 1023;
+        let mut significand = bits & ((1u64 << 52) - 1);
+        if exponent == -1023 {
+            exponent = -1022;
+            while significand < (1u64 << 52) { significand <<= 1; exponent -= 1; }
+        } else {
+            significand |= 1u64 << 52;
+        }
+        if exponent % 2 != 0 { significand <<= 1; exponent -= 1; }
+        let radicand = (significand as u128) << 52;
+        let mut lo = 1u128 << 52;
+        let mut hi = 1u128 << 53;
+        while hi - lo > 1 {
+            let mid = (lo + hi) >> 1;
+            if mid * mid <= radicand { lo = mid; } else { hi = mid; }
+        }
+        if radicand - lo * lo > lo { lo += 1; }
+        let result = (((exponent / 2 + 1023) as u64) << 52) + (lo as u64 - (1u64 << 52));
+        f64::from_bits(result)
+    }
+
+    // Modes: truncation, floor, ceiling, nearest with ties to even.
+    fn round_f64(x: f64, mode: u8) -> f64 {
+        let abs = x.abs();
+        if !x.is_finite() || abs >= 4503599627370496.0 || abs == 0.0 { return x; }
+        let integer = abs as u64;
+        let fraction = abs - integer as f64;
+        let increment = if mode == 1 {
+            x < 0.0 && fraction != 0.0
+        } else if mode == 2 {
+            x > 0.0 && fraction != 0.0
+        } else {
+            mode == 3 && (fraction > 0.5 || (fraction == 0.5 && integer & 1 != 0))
+        };
+        ((integer + increment as u64) as f64).copysign(x)
+    }
+
+    fn float_min(a: f64, b: f64, number: bool) -> f64 {
+        if a.is_nan() { if number { b } else { a } }
+        else if b.is_nan() { if number { a } else { b } }
+        else if a < b || (a == b && a.is_sign_negative()) { a } else { b }
+    }
+
+    fn float_max(a: f64, b: f64, number: bool) -> f64 {
+        if a.is_nan() { if number { b } else { a } }
+        else if b.is_nan() { if number { a } else { b } }
+        else if a > b || (a == b && a.is_sign_positive()) { a } else { b }
+    }
+
+    pub fn vabsq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| a.0[i].abs())
+    }
+
+    pub fn vaddq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| a.0[i].wrapping_add(b.0[i]))
+    }
+
+    pub fn vaddq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i].wrapping_add(b.0[i]))
+    }
+
+    pub fn vaddq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| a.0[i].wrapping_add(b.0[i]))
+    }
+
+    pub fn vaddv_u8(a: uint8x8_t) -> u8 {
+        let mut out = a.0[0];
+        let mut i = 1;
+        while i < 8 { out = out.wrapping_add(a.0[i]); i += 1; }
+        out
+    }
+
+    pub fn vaddvq_u16(a: uint16x8_t) -> u16 {
+        let mut out = a.0[0];
+        let mut i = 1;
+        while i < 8 { out = out.wrapping_add(a.0[i]); i += 1; }
+        out
+    }
+
+    pub fn vaddvq_u64(a: uint64x2_t) -> u64 {
+        let mut out = a.0[0];
+        let mut i = 1;
+        while i < 2 { out = out.wrapping_add(a.0[i]); i += 1; }
+        out
+    }
+
+    pub fn vandq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| a.0[i] & b.0[i])
+    }
+
+    pub fn vandq_s64(a: int64x2_t, b: int64x2_t) -> int64x2_t {
+        lanes!(2, int64x2_t, |i| a.0[i] & b.0[i])
+    }
+
+    pub fn vandq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| a.0[i] & b.0[i])
+    }
+
+    pub fn vandq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i] & b.0[i])
+    }
+
+    pub fn vandq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i] & b.0[i])
+    }
+
+    pub fn vandq_u64(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| a.0[i] & b.0[i])
+    }
+
+    pub fn vbslq_f32(a: uint32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| f32::from_bits((a.0[i] & b.0[i].to_bits()) | (!a.0[i] & c.0[i].to_bits())))
+    }
+
+    pub fn vbslq_f64(a: uint64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| f64::from_bits((a.0[i] & b.0[i].to_bits()) | (!a.0[i] & c.0[i].to_bits())))
+    }
+
+    pub fn vbslq_s16(a: uint16x8_t, b: int16x8_t, c: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| ((a.0[i] & b.0[i] as u16) | (!a.0[i] & c.0[i] as u16)) as i16)
+    }
+
+    pub fn vbslq_s32(a: uint32x4_t, b: int32x4_t, c: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| ((a.0[i] & b.0[i] as u32) | (!a.0[i] & c.0[i] as u32)) as i32)
+    }
+
+    pub fn vbslq_s64(a: uint64x2_t, b: int64x2_t, c: int64x2_t) -> int64x2_t {
+        lanes!(2, int64x2_t, |i| ((a.0[i] & b.0[i] as u64) | (!a.0[i] & c.0[i] as u64)) as i64)
+    }
+
+    pub fn vbslq_s8(a: uint8x16_t, b: int8x16_t, c: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| ((a.0[i] & b.0[i] as u8) | (!a.0[i] & c.0[i] as u8)) as i8)
+    }
+
+    pub fn vbslq_u16(a: uint16x8_t, b: uint16x8_t, c: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| ((a.0[i] & b.0[i] as u16) | (!a.0[i] & c.0[i] as u16)) as u16)
+    }
+
+    pub fn vbslq_u32(a: uint32x4_t, b: uint32x4_t, c: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| ((a.0[i] & b.0[i] as u32) | (!a.0[i] & c.0[i] as u32)) as u32)
+    }
+
+    pub fn vceqq_f32(a: float32x4_t, b: float32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] == b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vceqq_f64(a: float64x2_t, b: float64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] == b.0[i] { u64::MAX } else { 0 })
+    }
+
+    pub fn vceqq_s16(a: int16x8_t, b: int16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] == b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vceqq_s32(a: int32x4_t, b: int32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] == b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vceqq_s64(a: int64x2_t, b: int64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] == b.0[i] { u64::MAX } else { 0 })
+    }
+
+    pub fn vceqq_s8(a: int8x16_t, b: int8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] == b.0[i] { u8::MAX } else { 0 })
+    }
+
+    pub fn vceqq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] == b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vceqq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] == b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcgeq_f32(a: float32x4_t, b: float32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] >= b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcgeq_f64(a: float64x2_t, b: float64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] >= b.0[i] { u64::MAX } else { 0 })
+    }
+
+    pub fn vcgeq_s16(a: int16x8_t, b: int16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] >= b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcgeq_s32(a: int32x4_t, b: int32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] >= b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcgeq_s8(a: int8x16_t, b: int8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] >= b.0[i] { u8::MAX } else { 0 })
+    }
+
+    pub fn vcgeq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] >= b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcgeq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] >= b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcgtq_f32(a: float32x4_t, b: float32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] > b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcgtq_f64(a: float64x2_t, b: float64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] > b.0[i] { u64::MAX } else { 0 })
+    }
+
+    pub fn vcgtq_s16(a: int16x8_t, b: int16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] > b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcgtq_s32(a: int32x4_t, b: int32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] > b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcgtq_s8(a: int8x16_t, b: int8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] > b.0[i] { u8::MAX } else { 0 })
+    }
+
+    pub fn vcgtq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] > b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcgtq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] > b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcleq_f32(a: float32x4_t, b: float32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] <= b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcleq_f64(a: float64x2_t, b: float64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] <= b.0[i] { u64::MAX } else { 0 })
+    }
+
+    pub fn vcleq_s16(a: int16x8_t, b: int16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] <= b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcleq_s32(a: int32x4_t, b: int32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] <= b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcleq_s8(a: int8x16_t, b: int8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] <= b.0[i] { u8::MAX } else { 0 })
+    }
+
+    pub fn vcleq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] <= b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcleq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] <= b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcltq_f32(a: float32x4_t, b: float32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] < b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcltq_f64(a: float64x2_t, b: float64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] < b.0[i] { u64::MAX } else { 0 })
+    }
+
+    pub fn vcltq_s16(a: int16x8_t, b: int16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] < b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcltq_s32(a: int32x4_t, b: int32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] < b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcltq_s64(a: int64x2_t, b: int64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] < b.0[i] { u64::MAX } else { 0 })
+    }
+
+    pub fn vcltq_s8(a: int8x16_t, b: int8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] < b.0[i] { u8::MAX } else { 0 })
+    }
+
+    pub fn vcltq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] < b.0[i] { u16::MAX } else { 0 })
+    }
+
+    pub fn vcltq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] < b.0[i] { u32::MAX } else { 0 })
+    }
+
+    pub fn vcombine_s8(a: int8x8_t, b: int8x8_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| if i < 8 { a.0[i] } else { b.0[i - 8] })
+    }
+
+    pub fn vcvtq_f32_u32(a: uint32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| a.0[i] as f32)
+    }
+
+    pub fn vcvtq_f64_s64(a: int64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| a.0[i] as f64)
+    }
+
+    pub fn vcvtq_s64_f64(a: float64x2_t) -> int64x2_t {
+        lanes!(2, int64x2_t, |i| a.0[i] as i64)
+    }
+
+    pub fn vcvtq_u32_f32(a: float32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i] as u32)
+    }
+
+    pub fn vdivq_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| a.0[i] / b.0[i])
+    }
+
+    pub fn vdivq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| a.0[i] / b.0[i])
+    }
+
+    pub fn vdupq_n_s64(value: i64) -> int64x2_t {
+        int64x2_t([value; 2])
+    }
+
+    pub fn vdupq_n_s8(value: i8) -> int8x16_t {
+        int8x16_t([value; 16])
+    }
+
+    pub fn vdupq_n_u64(value: u64) -> uint64x2_t {
+        uint64x2_t([value; 2])
+    }
+
+    pub fn veorq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| a.0[i] ^ b.0[i])
+    }
+
+    pub fn veorq_s64(a: int64x2_t, b: int64x2_t) -> int64x2_t {
+        lanes!(2, int64x2_t, |i| a.0[i] ^ b.0[i])
+    }
+
+    pub fn veorq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| a.0[i] ^ b.0[i])
+    }
+
+    pub fn veorq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i] ^ b.0[i])
+    }
+
+    pub fn veorq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i] ^ b.0[i])
+    }
+
+    pub fn vfmsq_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| a.0[i] - b.0[i] * c.0[i])
+    }
+
+    pub fn vget_high_u8(a: uint8x16_t) -> uint8x8_t {
+        lanes!(8, uint8x8_t, |i| a.0[i + 8])
+    }
+
+    pub unsafe fn vld4q_f32(a: *const f32) -> float32x4x4_t {
+        let values = unsafe { crate::ptr::read_unaligned(a as *const [f32; 16]) };
+        float32x4x4_t(
+            lanes_f32!(4, float32x4_t, |i| values[4 * i + 0]),
+            lanes_f32!(4, float32x4_t, |i| values[4 * i + 1]),
+            lanes_f32!(4, float32x4_t, |i| values[4 * i + 2]),
+            lanes_f32!(4, float32x4_t, |i| values[4 * i + 3]),
+        )
+    }
+
+    pub unsafe fn vld4q_u16(a: *const u16) -> uint16x8x4_t {
+        let values = unsafe { crate::ptr::read_unaligned(a as *const [u16; 32]) };
+        uint16x8x4_t(
+            lanes!(8, uint16x8_t, |i| values[4 * i + 0]),
+            lanes!(8, uint16x8_t, |i| values[4 * i + 1]),
+            lanes!(8, uint16x8_t, |i| values[4 * i + 2]),
+            lanes!(8, uint16x8_t, |i| values[4 * i + 3]),
+        )
+    }
+
+    pub unsafe fn vld4q_u32(a: *const u32) -> uint32x4x4_t {
+        let values = unsafe { crate::ptr::read_unaligned(a as *const [u32; 16]) };
+        uint32x4x4_t(
+            lanes!(4, uint32x4_t, |i| values[4 * i + 0]),
+            lanes!(4, uint32x4_t, |i| values[4 * i + 1]),
+            lanes!(4, uint32x4_t, |i| values[4 * i + 2]),
+            lanes!(4, uint32x4_t, |i| values[4 * i + 3]),
+        )
+    }
+
+    pub fn vmaxnmq_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| float_max(a.0[i] as f64, b.0[i] as f64, true) as f32)
+    }
+
+    pub fn vmaxnmq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| float_max(a.0[i] as f64, b.0[i] as f64, true) as f64)
+    }
+
+    pub fn vmaxq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| float_max(a.0[i] as f64, b.0[i] as f64, false) as f64)
+    }
+
+    pub fn vmaxq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vmaxq_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vmaxq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vmaxq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vmaxq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vmaxq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vmaxvq_u32(a: uint32x4_t) -> u32 {
+        let mut out = a.0[0];
+        let mut i = 1;
+        while i < 4 { if a.0[i] > out { out = a.0[i]; } i += 1; }
+        out
+    }
+
+    pub fn vminnmq_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| float_min(a.0[i] as f64, b.0[i] as f64, true) as f32)
+    }
+
+    pub fn vminnmq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| float_min(a.0[i] as f64, b.0[i] as f64, true) as f64)
+    }
+
+    pub fn vminq_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| float_min(a.0[i] as f64, b.0[i] as f64, false) as f64)
+    }
+
+    pub fn vminq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| if a.0[i] < b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vminq_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| if a.0[i] < b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vminq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| if a.0[i] < b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vminq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if a.0[i] < b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vminq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if a.0[i] < b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vminq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] < b.0[i] { a.0[i] } else { b.0[i] })
+    }
+
+    pub fn vminvq_u32(a: uint32x4_t) -> u32 {
+        let mut out = a.0[0];
+        let mut i = 1;
+        while i < 4 { if a.0[i] < out { out = a.0[i]; } i += 1; }
+        out
+    }
+
+    pub fn vmovl_u8(a: uint8x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i] as u16)
+    }
+
+    pub fn vmovn_s16(a: int16x8_t) -> int8x8_t {
+        lanes!(8, int8x8_t, |i| a.0[i] as i8)
+    }
+
+    pub fn vmovn_u16(a: uint16x8_t) -> uint8x8_t {
+        lanes!(8, uint8x8_t, |i| a.0[i] as u8)
+    }
+
+    pub fn vmulq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| a.0[i].wrapping_mul(b.0[i]))
+    }
+
+    pub fn vmulq_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| a.0[i].wrapping_mul(b.0[i]))
+    }
+
+    pub fn vmulq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| a.0[i].wrapping_mul(b.0[i]))
+    }
+
+    pub fn vmulq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i].wrapping_mul(b.0[i]))
+    }
+
+    pub fn vmulq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i].wrapping_mul(b.0[i]))
+    }
+
+    pub fn vmulq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| a.0[i].wrapping_mul(b.0[i]))
+    }
+
+    pub fn vmvnq_s16(a: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| !a.0[i])
+    }
+
+    pub fn vmvnq_s32(a: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| !a.0[i])
+    }
+
+    pub fn vmvnq_s8(a: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| !a.0[i])
+    }
+
+    pub fn vmvnq_u16(a: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| !a.0[i])
+    }
+
+    pub fn vmvnq_u32(a: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| !a.0[i])
+    }
+
+    pub fn vnegq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| -a.0[i])
+    }
+
+    pub fn vnegq_s16(a: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| a.0[i].wrapping_neg())
+    }
+
+    pub fn vnegq_s8(a: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| a.0[i].wrapping_neg())
+    }
+
+    pub fn vorrq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| a.0[i] | b.0[i])
+    }
+
+    pub fn vorrq_s64(a: int64x2_t, b: int64x2_t) -> int64x2_t {
+        lanes!(2, int64x2_t, |i| a.0[i] | b.0[i])
+    }
+
+    pub fn vorrq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| a.0[i] | b.0[i])
+    }
+
+    pub fn vorrq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i] | b.0[i])
+    }
+
+    pub fn vorrq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i] | b.0[i])
+    }
+
+    pub fn vrecpeq_f32(a: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| 1.0 / a.0[i])
+    }
+
+    pub fn vrecpeq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| 1.0 / a.0[i])
+    }
+
+    pub fn vreinterpretq_f32_f64(a: float64x2_t) -> float32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_f64_f32(a: float32x4_t) -> float64x2_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_s32_f32(a: float32x4_t) -> int32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_s32_s64(a: int64x2_t) -> int32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_s64_s32(a: int32x4_t) -> int64x2_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_s64_u64(a: uint64x2_t) -> int64x2_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_s8_u8(a: uint8x16_t) -> int8x16_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u16_s16(a: int16x8_t) -> uint16x8_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u32_f32(a: float32x4_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u32_s16(a: int16x8_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u32_s64(a: int64x2_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u32_s8(a: int8x16_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u32_u16(a: uint16x8_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u32_u8(a: uint8x16_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u64_s64(a: int64x2_t) -> uint64x2_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u8_f32(a: float32x4_t) -> uint8x16_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u8_s16(a: int16x8_t) -> uint8x16_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u8_s32(a: int32x4_t) -> uint8x16_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u8_s8(a: int8x16_t) -> uint8x16_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u8_u16(a: uint16x8_t) -> uint8x16_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u8_u32(a: uint32x4_t) -> uint8x16_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vrndmq_f32(a: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| round_f64(a.0[i] as f64, 1) as f32)
+    }
+
+    pub fn vrndmq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| round_f64(a.0[i] as f64, 1) as f64)
+    }
+
+    pub fn vrndnq_f32(a: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| round_f64(a.0[i] as f64, 3) as f32)
+    }
+
+    pub fn vrndnq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| round_f64(a.0[i] as f64, 3) as f64)
+    }
+
+    pub fn vrndpq_f32(a: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| round_f64(a.0[i] as f64, 2) as f32)
+    }
+
+    pub fn vrndpq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| round_f64(a.0[i] as f64, 2) as f64)
+    }
+
+    pub fn vrndq_f32(a: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| round_f64(a.0[i] as f64, 0) as f32)
+    }
+
+    pub fn vrndq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| round_f64(a.0[i] as f64, 0) as f64)
+    }
+
+    pub fn vshlq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| { let shift = b.0[i] as i64; if shift >= 16 || shift <= -16 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+    }
+
+    pub fn vshlq_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| { let shift = b.0[i] as i64; if shift >= 32 || shift <= -32 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+    }
+
+    pub fn vshlq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| { let shift = b.0[i] as i64; if shift >= 8 || shift <= -8 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+    }
+
+    pub fn vshlq_u16(a: uint16x8_t, b: int16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| { let shift = b.0[i] as i64; if shift >= 16 || shift <= -16 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+    }
+
+    pub fn vshlq_u64(a: uint64x2_t, b: int64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| { let shift = b.0[i] as i64; if shift >= 64 || shift <= -64 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+    }
+
+    pub fn vshlq_u8(a: uint8x16_t, b: int8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| { let shift = b.0[i] as i64; if shift >= 8 || shift <= -8 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+    }
+
+    pub fn vsqrtq_f32(a: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| sqrt_f64(a.0[i] as f64) as f32)
+    }
+
+    pub fn vsqrtq_f64(a: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| sqrt_f64(a.0[i] as f64) as f64)
+    }
+
+    pub unsafe fn vst4q_f32(a: *mut f32, b: float32x4x4_t) {
+        let mut i = 0;
+        while i < 4 {
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            i += 1;
+        }
+    }
+
+    pub unsafe fn vst4q_u16(a: *mut u16, b: uint16x8x4_t) {
+        let mut i = 0;
+        while i < 8 {
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            i += 1;
+        }
+    }
+
+    pub unsafe fn vst4q_u32(a: *mut u32, b: uint32x4x4_t) {
+        let mut i = 0;
+        while i < 4 {
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            i += 1;
+        }
+    }
+
+    pub unsafe fn vst4q_u8(a: *mut u8, b: uint8x16x4_t) {
+        let mut i = 0;
+        while i < 16 {
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
+            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            i += 1;
+        }
+    }
+
+    pub fn vsubq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| a.0[i].wrapping_sub(b.0[i]))
+    }
+
+    pub fn vsubq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| a.0[i].wrapping_sub(b.0[i]))
+    }
+
+    pub fn vsubq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| a.0[i].wrapping_sub(b.0[i]))
+    }
+
+    pub fn vsubq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| a.0[i].wrapping_sub(b.0[i]))
+    }
+
+    pub fn vuzp1q_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| if i < 2 { a.0[2 * i + 0] } else { b.0[2 * (i - 2) + 0] })
+    }
+
+    pub fn vuzp1q_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| if i < 1 { a.0[2 * i + 0] } else { b.0[2 * (i - 1) + 0] })
+    }
+
+    pub fn vuzp1q_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| if i < 4 { a.0[2 * i + 0] } else { b.0[2 * (i - 4) + 0] })
+    }
+
+    pub fn vuzp1q_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| if i < 2 { a.0[2 * i + 0] } else { b.0[2 * (i - 2) + 0] })
+    }
+
+    pub fn vuzp1q_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| if i < 8 { a.0[2 * i + 0] } else { b.0[2 * (i - 8) + 0] })
+    }
+
+    pub fn vuzp1q_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if i < 4 { a.0[2 * i + 0] } else { b.0[2 * (i - 4) + 0] })
+    }
+
+    pub fn vuzp1q_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if i < 2 { a.0[2 * i + 0] } else { b.0[2 * (i - 2) + 0] })
+    }
+
+    pub fn vuzp1q_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if i < 8 { a.0[2 * i + 0] } else { b.0[2 * (i - 8) + 0] })
+    }
+
+    pub fn vuzp2q_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| if i < 2 { a.0[2 * i + 1] } else { b.0[2 * (i - 2) + 1] })
+    }
+
+    pub fn vuzp2q_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| if i < 1 { a.0[2 * i + 1] } else { b.0[2 * (i - 1) + 1] })
+    }
+
+    pub fn vuzp2q_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| if i < 4 { a.0[2 * i + 1] } else { b.0[2 * (i - 4) + 1] })
+    }
+
+    pub fn vuzp2q_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| if i < 2 { a.0[2 * i + 1] } else { b.0[2 * (i - 2) + 1] })
+    }
+
+    pub fn vuzp2q_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| if i < 8 { a.0[2 * i + 1] } else { b.0[2 * (i - 8) + 1] })
+    }
+
+    pub fn vuzp2q_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if i < 4 { a.0[2 * i + 1] } else { b.0[2 * (i - 4) + 1] })
+    }
+
+    pub fn vuzp2q_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if i < 2 { a.0[2 * i + 1] } else { b.0[2 * (i - 2) + 1] })
+    }
+
+    pub fn vuzp2q_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if i < 8 { a.0[2 * i + 1] } else { b.0[2 * (i - 8) + 1] })
+    }
+
+    pub fn vzip1q_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip1q_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip1q_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip1q_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip1q_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip1q_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip1q_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip1q_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if i % 2 == 0 { a.0[i / 2 + 0] } else { b.0[i / 2 + 0] })
+    }
+
+    pub fn vzip2q_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        lanes_f32!(4, float32x4_t, |i| if i % 2 == 0 { a.0[i / 2 + 2] } else { b.0[i / 2 + 2] })
+    }
+
+    pub fn vzip2q_f64(a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        lanes_f64!(2, float64x2_t, |i| if i % 2 == 0 { a.0[i / 2 + 1] } else { b.0[i / 2 + 1] })
+    }
+
+    pub fn vzip2q_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| if i % 2 == 0 { a.0[i / 2 + 4] } else { b.0[i / 2 + 4] })
+    }
+
+    pub fn vzip2q_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| if i % 2 == 0 { a.0[i / 2 + 2] } else { b.0[i / 2 + 2] })
+    }
+
+    pub fn vzip2q_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
+        lanes!(16, int8x16_t, |i| if i % 2 == 0 { a.0[i / 2 + 8] } else { b.0[i / 2 + 8] })
+    }
+
+    pub fn vzip2q_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
+        lanes!(8, uint16x8_t, |i| if i % 2 == 0 { a.0[i / 2 + 4] } else { b.0[i / 2 + 4] })
+    }
+
+    pub fn vzip2q_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| if i % 2 == 0 { a.0[i / 2 + 2] } else { b.0[i / 2 + 2] })
+    }
+
+    pub fn vzip2q_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if i % 2 == 0 { a.0[i / 2 + 8] } else { b.0[i / 2 + 8] })
     }
 }

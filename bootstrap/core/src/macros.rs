@@ -73,6 +73,20 @@ macro_rules! writeln {
 macro_rules! matches {
     ($expression:expr, $pattern:pat $(if $guard:expr)? $(,)?) => { match $expression { $pattern $(if $guard)? => true, _ => false } };
 }
+#[macro_export]
+#[allow_internal_unstable(core_intrinsics)]
+macro_rules! r#try {
+    ($expr:expr $(,)?) => {
+        match $expr {
+            $crate::result::Result::Ok(val) => val,
+            $crate::result::Result::Err(err) => {
+                return $crate::result::Result::Err($crate::convert::From::from(err));
+            }
+        }
+    };
+}
+pub use crate::r#try;
+
 #[rustc_builtin_macro]
 pub macro format_args($fmt:expr, $($args:tt)*) {}
 /// As `format_args!`, and usable where a constant is being evaluated. The panic macros use it.

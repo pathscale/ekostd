@@ -594,6 +594,8 @@ pub mod f32 {
         pub const E: f32 = 2.71828182845904523536_f32;
         pub const LOG2_E: f32 = 1.44269504088896340736_f32;
         pub const LOG10_E: f32 = 0.43429448190325182765_f32;
+        pub const LOG2_10: f32 = 3.32192809488736234787031942948939018_f32;
+        pub const LOG10_2: f32 = 0.301029995663981195213738894724493027_f32;
         pub const LN_2: f32 = 0.69314718055994530941_f32;
         pub const LN_10: f32 = 2.30258509299404568401_f32;
         pub const SQRT_2: f32 = 1.41421356237309504880_f32;
@@ -630,6 +632,8 @@ pub mod f64 {
         pub const E: f64 = 2.71828182845904523536_f64;
         pub const LOG2_E: f64 = 1.44269504088896340736_f64;
         pub const LOG10_E: f64 = 0.43429448190325182765_f64;
+        pub const LOG2_10: f64 = 3.32192809488736234787031942948939018_f64;
+        pub const LOG10_2: f64 = 0.301029995663981195213738894724493027_f64;
         pub const LN_2: f64 = 0.69314718055994530941_f64;
         pub const LN_10: f64 = 2.30258509299404568401_f64;
         pub const SQRT_2: f64 = 1.41421356237309504880_f64;
@@ -648,6 +652,7 @@ impl<T, E> crate::result::Result<T, E> {
 }
 
 pub use crate::panic::panicking;
+// The r#try macro is already re-exported at the crate root by #[macro_export].
 pub use crate::macros::{format_args, const_format_args, cfg, env, option_env, line, column, file, module_path, stringify, concat, include, include_str, include_bytes, derive, compile_error, global_allocator, test};
 
 #[prelude_import]
