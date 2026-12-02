@@ -19,6 +19,12 @@
 #[cfg(not(any(target_os = "none", target_os = "uefi")))]
 #[cfg_attr(not(target_vendor = "apple"), link(name = "m"))]
 extern "C" {
+    #[cfg(all(target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
+    #[link_name = "sqrt"]
+    fn c_sqrt(x: f64) -> f64;
+    #[cfg(all(target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
+    #[link_name = "sqrtf"]
+    fn c_sqrtf(x: f32) -> f32;
     fn log(x: f64) -> f64;
     fn pow(x: f64, y: f64) -> f64;
     #[link_name = "floor"]
@@ -152,7 +158,16 @@ pub fn sqrt(x: f64) -> f64 {
         }
         out
     }
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", target_os = "linux", feature = "native-sqrt"))]
+    {
+        core::intrinsics::sqrtf64(x)
+    }
+    #[cfg(all(target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
+    {
+        // SAFETY: the platform libm accepts and returns a scalar of this type.
+        unsafe { c_sqrt(x) }
+    }
+    #[cfg(all(target_arch = "x86_64", not(target_os = "linux")))]
     {
         let out: f64;
         // SAFETY: `sqrtsd` is a pure scalar IEEE-754 square root instruction in baseline x86-64 SSE2.
@@ -226,7 +241,16 @@ pub fn sqrt_f32(x: f32) -> f32 {
         }
         out
     }
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(all(target_arch = "x86_64", target_os = "linux", feature = "native-sqrt"))]
+    {
+        core::intrinsics::sqrtf32(x)
+    }
+    #[cfg(all(target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
+    {
+        // SAFETY: the platform libm accepts and returns a scalar of this type.
+        unsafe { c_sqrtf(x) }
+    }
+    #[cfg(all(target_arch = "x86_64", not(target_os = "linux")))]
     {
         let out: f32;
         // SAFETY: `sqrtss` is a pure scalar IEEE-754 square root instruction in baseline x86-64 SSE.

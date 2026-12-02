@@ -36,6 +36,10 @@
 // to find them at all.
 
 #![no_std]
+#![cfg_attr(
+    all(feature = "native-sqrt", target_os = "linux", target_arch = "x86_64"),
+    feature(core_intrinsics)
+)]
 
 // ---------------------------------------------------------------------------------------------
 // STD IS BANNED IN THIS CRATE.
