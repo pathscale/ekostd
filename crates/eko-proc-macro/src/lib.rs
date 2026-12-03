@@ -17,6 +17,7 @@
 #![no_std]
 
 extern crate alloc;
+extern crate eko;
 #[cfg(feature = "host-std")]
 extern crate std;
 
