@@ -122,7 +122,10 @@ pub fn trunc(x: f64) -> f64 {
     }
 }
 
-#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+#[cfg(any(
+    not(any(target_arch = "aarch64", target_arch = "x86_64")),
+    all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
+))]
 fn isqrt_u128(mut n: u128) -> u128 {
     let mut res: u128 = 0;
     let mut bit: u128 = 1u128 << 106;

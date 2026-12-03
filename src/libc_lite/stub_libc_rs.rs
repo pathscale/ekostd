@@ -891,7 +891,7 @@ pub unsafe fn epoll_ctl(epfd: c_int, op: c_int, fd: c_int, event: *mut epoll_eve
         None
     } else {
         let e = unsafe { *event };
-        Some(::libc_rs::poll::EpollEvent { events: e.events, _pad: 0, data: e.u64 })
+        Some(::libc_rs::poll::EpollEvent { events: e.events, #[cfg(target_arch = "aarch64")] _pad: 0, data: e.u64 })
     };
     ret_unit(::libc_rs::poll::epoll_ctl(epfd, op, fd, ev.as_ref()))
 }

@@ -177,7 +177,7 @@ impl Epoll {
     pub fn add(&self, fd: i32, token: u64, events: u32) -> Result<(), Errno> {
         #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
-            let ev = ::libc_rs::poll::EpollEvent { events, _pad: 0, data: token };
+            let ev = ::libc_rs::poll::EpollEvent { events, #[cfg(target_arch = "aarch64")] _pad: 0, data: token };
             ::libc_rs::poll::epoll_ctl(self.fd, ::libc_rs::poll::EPOLL_CTL_ADD, fd, Some(&ev))
                 .map_err(|e| Errno(e.0))
         }
@@ -201,7 +201,7 @@ impl Epoll {
     pub fn modify(&self, fd: i32, token: u64, events: u32) -> Result<(), Errno> {
         #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
-            let ev = ::libc_rs::poll::EpollEvent { events, _pad: 0, data: token };
+            let ev = ::libc_rs::poll::EpollEvent { events, #[cfg(target_arch = "aarch64")] _pad: 0, data: token };
             ::libc_rs::poll::epoll_ctl(self.fd, ::libc_rs::poll::EPOLL_CTL_MOD, fd, Some(&ev))
                 .map_err(|e| Errno(e.0))
         }
@@ -378,7 +378,7 @@ impl Epoll {
 
         #[cfg(any(target_os = "none", target_os = "uefi"))]
         {
-            let mut raw_events = [::libc_rs::poll::EpollEvent { events: 0, _pad: 0, data: 0 }; 64];
+            let mut raw_events = [::libc_rs::poll::EpollEvent { events: 0, #[cfg(target_arch = "aarch64")] _pad: 0, data: 0 }; 64];
             let max_len = events.len().min(raw_events.len());
             let mut ts = ::libc_rs::time::Timespec::default();
             let timeout_opt = if timeout_ms < 0 {
