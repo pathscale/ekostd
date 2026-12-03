@@ -167,7 +167,10 @@ pub fn sqrt(x: f64) -> f64 {
         // SAFETY: the platform libm accepts and returns a scalar of this type.
         unsafe { c_sqrt(x) }
     }
-    #[cfg(all(target_arch = "x86_64", not(target_os = "linux")))]
+    #[cfg(all(
+        target_arch = "x86_64",
+        not(any(target_os = "linux", target_os = "none", target_os = "uefi"))
+    ))]
     {
         let out: f64;
         // SAFETY: `sqrtsd` is a pure scalar IEEE-754 square root instruction in baseline x86-64 SSE2.
@@ -181,7 +184,10 @@ pub fn sqrt(x: f64) -> f64 {
         }
         out
     }
-    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    #[cfg(any(
+        not(any(target_arch = "aarch64", target_arch = "x86_64")),
+        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
+    ))]
     {
         let bits = x.to_bits();
         let sign = bits >> 63;
@@ -250,7 +256,10 @@ pub fn sqrt_f32(x: f32) -> f32 {
         // SAFETY: the platform libm accepts and returns a scalar of this type.
         unsafe { c_sqrtf(x) }
     }
-    #[cfg(all(target_arch = "x86_64", not(target_os = "linux")))]
+    #[cfg(all(
+        target_arch = "x86_64",
+        not(any(target_os = "linux", target_os = "none", target_os = "uefi"))
+    ))]
     {
         let out: f32;
         // SAFETY: `sqrtss` is a pure scalar IEEE-754 square root instruction in baseline x86-64 SSE.
@@ -264,7 +273,10 @@ pub fn sqrt_f32(x: f32) -> f32 {
         }
         out
     }
-    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    #[cfg(any(
+        not(any(target_arch = "aarch64", target_arch = "x86_64")),
+        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
+    ))]
     {
         sqrt(x as f64) as f32
     }
