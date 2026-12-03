@@ -2,7 +2,7 @@
 //! Unicode 17.0.0): `Grapheme_Extend`, `Cf`, `Cn` in planes 0 to 3 and `Default_Ignorable_Code_Point`, with the
 //! `skip_search` they share. The compile-time table checks and the `assume` hints are dropped; the tables are untouched.
 
-#[inline(always)]
+#[inline(never)]
 fn bitset_search<
     const N: usize,
     const CHUNK_SIZE: usize,
@@ -75,7 +75,7 @@ impl ShortOffsetRunHeader {
 ///
 /// - The last element of `short_offset_runs` must be greater than `std::char::MAX`.
 /// - The start indices of all elements in `short_offset_runs` must be less than `OFFSETS`.
-#[inline(always)]
+#[inline(never)]
 unsafe fn skip_search<const SOR: usize, const OFFSETS: usize>(
     needle: char,
     short_offset_runs: &[ShortOffsetRunHeader; SOR],
