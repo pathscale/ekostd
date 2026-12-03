@@ -3,19 +3,14 @@
 //! `skip_search` they share. The compile-time table checks and the `assume` hints are dropped; the tables are untouched.
 
 #[inline(never)]
-fn bitset_search<
-    const N: usize,
-    const CHUNK_SIZE: usize,
-    const N1: usize,
-    const CANONICAL: usize,
-    const CANONICALIZED: usize,
->(
+fn bitset_search(
     needle: u32,
-    chunk_idx_map: &[u8; N],
-    bitset_chunk_idx: &[[u8; CHUNK_SIZE]; N1],
-    bitset_canonical: &[u64; CANONICAL],
-    bitset_canonicalized: &[(u8, u8); CANONICALIZED],
+    chunk_idx_map: &[u8],
+    bitset_chunk_idx: &[[u8; 16]],
+    bitset_canonical: &[u64],
+    bitset_canonicalized: &[(u8, u8)],
 ) -> bool {
+    const CHUNK_SIZE: usize = 16;
     let bucket_idx = (needle / 64) as usize;
     let chunk_map_idx = bucket_idx / CHUNK_SIZE;
     let chunk_piece = bucket_idx % CHUNK_SIZE;
@@ -74,12 +69,12 @@ impl ShortOffsetRunHeader {
 /// # Safety
 ///
 /// - The last element of `short_offset_runs` must be greater than `std::char::MAX`.
-/// - The start indices of all elements in `short_offset_runs` must be less than `OFFSETS`.
+/// - The start indices of all elements in `short_offset_runs` must be less than `offsets.len()`.
 #[inline(never)]
-unsafe fn skip_search<const SOR: usize, const OFFSETS: usize>(
+unsafe fn skip_search(
     needle: char,
-    short_offset_runs: &[ShortOffsetRunHeader; SOR],
-    offsets: &[u8; OFFSETS],
+    short_offset_runs: &[ShortOffsetRunHeader],
+    offsets: &[u8],
 ) -> bool {
     let needle = needle as u32;
 

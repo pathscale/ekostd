@@ -274,23 +274,9 @@ impl<T> Vec<T> {
     }
 
     fn reserve_inner(&mut self, additional: usize, exact: bool) {
-        let required = self.length.checked_add(additional).expect("capacity overflow");
-        if required <= self.capacity { return; }
-        if mem::size_of::<T>() == 0 {
-            self.capacity = usize::MAX;
-            return;
-        }
-        let doubled = self.capacity.checked_mul(2).unwrap_or(required);
-        let new_capacity = if exact { required } else { core::cmp::max(required, doubled.max(4)) };
-        let new_layout = Layout::array::<T>(new_capacity).expect("capacity overflow");
-        let new_pointer = if self.capacity == 0 {
-            unsafe { alloc::alloc(new_layout).cast::<T>() }
-        } else {
-            let old_layout = Layout::array::<T>(self.capacity).expect("capacity overflow");
-            unsafe { alloc::realloc(self.pointer.as_ptr().cast(), old_layout, new_layout.size()).cast::<T>() }
-        };
-        self.pointer = unsafe { NonNull::new_unchecked(new_pointer) };
-        self.capacity = new_capacity;
+        let mut pointer = self.pointer.cast();
+        unsafe { reserve_inner_raw(&mut pointer, &mut self.capacity, self.length, additional, mem::size_of::<T>(), mem::align_of::<T>(), exact) };
+        self.pointer = pointer.cast();
     }
 
     pub fn extend_from_slice(&mut self, values: &[T])
@@ -313,6 +299,41 @@ impl<T> Vec<T> {
         let slice_ptr = ptr::slice_from_raw_parts_mut(this.pointer.as_ptr(), this.length);
         unsafe { crate::boxed::Box::from_raw(slice_ptr) }
     }
+}
+
+// SAFETY: The pointer and capacity must describe a Vec allocation with the given element layout.
+#[inline(never)]
+unsafe fn reserve_inner_raw(
+    pointer: &mut NonNull<u8>,
+    capacity: &mut usize,
+    length: usize,
+    additional: usize,
+    elem_size: usize,
+    elem_align: usize,
+    exact: bool,
+) {
+    let required = length.checked_add(additional).expect("capacity overflow");
+    if required <= *capacity { return; }
+    if elem_size == 0 {
+        *capacity = usize::MAX;
+        return;
+    }
+    let doubled = capacity.checked_mul(2).unwrap_or(required);
+    let new_capacity = if exact { required } else { core::cmp::max(required, doubled.max(4)) };
+    let new_size = elem_size.checked_mul(new_capacity).expect("capacity overflow");
+    let new_layout = Layout::from_size_align(new_size, elem_align).expect("capacity overflow");
+    let new_pointer = if *capacity == 0 {
+        unsafe { alloc::alloc(new_layout) }
+    } else {
+        let old_size = elem_size.checked_mul(*capacity).expect("capacity overflow");
+        let old_layout = Layout::from_size_align(old_size, elem_align).expect("capacity overflow");
+        unsafe { alloc::realloc(pointer.as_ptr(), old_layout, new_layout.size()) }
+    };
+    if new_pointer.is_null() {
+        alloc::handle_alloc_error(new_layout);
+    }
+    *pointer = unsafe { NonNull::new_unchecked(new_pointer) };
+    *capacity = new_capacity;
 }
 
 impl<T> Default for Vec<T> {

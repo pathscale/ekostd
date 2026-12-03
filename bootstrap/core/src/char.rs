@@ -470,15 +470,26 @@ impl char {
             // ASCII fast path, plus the two halfwidth katakana marks, which are grapheme extenders that
             // are not escaped.
             '\x20'..='\x7E' | '\u{FF9E}' | '\u{FF9F}' => EscapeDebug::one(self),
-            _ if self.is_control()
-                || self.is_private_use()
-                || self.is_whitespace()
-                || (escape_grapheme_extended && self > '\u{02FF}' && crate::unicode::grapheme_extend::lookup(self))
-                || (self > '\u{AC}' && crate::unicode::default_ignorable_code_point::lookup(self))
-                || (self > '\u{AC}' && crate::unicode::cf::lookup(self))
-                || !self.is_assigned() => EscapeDebug::unicode(self),
-            _ => EscapeDebug::one(self),
+            _ => {
+                if self.needs_debug_unicode_escape(escape_grapheme_extended) {
+                    EscapeDebug::unicode(self)
+                } else {
+                    EscapeDebug::one(self)
+                }
+            }
         }
+    }
+
+    // Keep the Unicode checks out of the character dispatch to avoid duplicating them.
+    #[inline(never)]
+    fn needs_debug_unicode_escape(self, escape_grapheme_extended: bool) -> bool {
+        self.is_control()
+            || self.is_private_use()
+            || self.is_whitespace()
+            || (escape_grapheme_extended && self > '\u{02FF}' && crate::unicode::grapheme_extend::lookup(self))
+            || (self > '\u{AC}' && crate::unicode::default_ignorable_code_point::lookup(self))
+            || (self > '\u{AC}' && crate::unicode::cf::lookup(self))
+            || !self.is_assigned()
     }
 }
 
