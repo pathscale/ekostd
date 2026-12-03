@@ -25,7 +25,7 @@ libc-rs = []
 # Opt in to direct scalar sqrt intrinsics on Linux x86-64 with a nightly compiler.
 native-sqrt = []
 
-[target.'cfg(any(target_os = "none", target_os = "uefi"))'.dependencies]
+[target.'cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))'.dependencies]
 libc-rs = { version = "^0.2.6" }
 
 # The parity tests compare `libc_lite` with this crate. Nothing else may use it.

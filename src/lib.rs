@@ -62,7 +62,7 @@ pub mod ascii;
 pub mod channel;
 pub mod clock;
 pub mod command;
-#[cfg(any(target_os = "none", target_os = "uefi"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 pub mod reactive {
     pub use ::libc_rs::reactive::*;
 }

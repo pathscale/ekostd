@@ -493,11 +493,11 @@ pub fn fsync(fd: i32) -> core::result::Result<(), Errno> {
 
 /// Perform a raw `ioctl` request on `fd` with pointer/scalar argument `arg`.
 pub fn ioctl_ptr(fd: i32, request: u64, arg: usize) -> core::result::Result<usize, Errno> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         unsafe { ::libc_rs::io::ioctl_raw(fd, request, arg) }.map_err(|e| Errno(e.0))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
     {
         crate::checked(unsafe { libc::ioctl_ptr(fd, request, arg) }).map(|v| v as usize)
     }
@@ -530,8 +530,7 @@ pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> Result<()> {
 
 /// Whether a name exists.
 pub fn exists(path: impl AsRef<Path>) -> bool {
-    let c = path.as_ref().as_c();
-    unsafe { libc::access(c.as_ptr().cast(), libc::F_OK) == 0 }
+    metadata(path).is_ok()
 }
 
 /// What `stat(2)` says about a name.
@@ -637,7 +636,7 @@ fn zero_path_buf() -> Vec<u8> {
     buf
 }
 
-#[cfg(any(target_os = "none", target_os = "uefi"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 fn resolve_canonical(path: &Path) -> Result<crate::path::PathBuf> {
     use crate::path::Component;
     let mut cur = if path.is_absolute() {
@@ -711,9 +710,14 @@ fn resolve_canonical(path: &Path) -> Result<crate::path::PathBuf> {
 
 /// Resolve a path to an absolute one with symlinks followed.
 pub fn canonicalize(path: impl AsRef<Path>) -> Result<crate::path::PathBuf> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         resolve_canonical(path.as_ref())
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        let _ = path;
+        Err(Error::from_errno(Errno(libc::ENOSYS), "realpath"))
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {

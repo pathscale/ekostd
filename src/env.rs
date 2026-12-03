@@ -77,9 +77,14 @@ pub fn var_os_bytes(name: &[u8]) -> Option<Vec<u8>> {
     if let Some(value) = OVERRIDES.lock().get(name) {
         return value.clone();
     }
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::startup::getenv_vec(name)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        let _ = name;
+        None
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -202,7 +207,7 @@ pub fn current_dir() -> Option<Vec<u8>> {
 /// so does this, but the two implementations are genuinely different and neither is a fallback
 /// for the other.
 pub fn current_exe() -> Option<Vec<u8>> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         let mut buf = zero_bytes(4096);
         let filled = ::libc_rs::fs::readlink(b"/proc/self/exe", &mut buf).ok()?;
@@ -212,6 +217,10 @@ pub fn current_exe() -> Option<Vec<u8>> {
         }
         buf.truncate(len);
         Some(buf)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        None
     }
     #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "macos"))]
     {
@@ -359,9 +368,13 @@ unsafe fn step_push_cstr(
 /// This is what a `main` would have been handed. It is read from the OS rather than captured at
 /// startup, so a caller deep in the compiler can ask without an entry point having stashed it.
 pub fn args() -> Vec<Vec<u8>> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::startup::args_vec()
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        Vec::new()
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -451,9 +464,13 @@ pub fn environ() -> Vec<Vec<u8>> {
 }
 
 fn base_environ() -> Vec<Vec<u8>> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::startup::environ_vec()
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        Vec::new()
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {

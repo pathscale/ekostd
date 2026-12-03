@@ -44,7 +44,7 @@ pub fn mount(
     flags: u64,
     data: Option<&[u8]>,
 ) -> Result<(), Errno> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::fs::mount(
             source.map(str::as_bytes),
@@ -69,7 +69,10 @@ pub fn mount(
         })
         .map(|_| ())
     }
-    #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "linux")))]
+    #[cfg(any(
+        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+        all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "linux"))
+    ))]
     {
         let _ = (source, target, fstype, flags, data);
         Err(Errno(libc::ENOSYS))
@@ -78,7 +81,7 @@ pub fn mount(
 
 /// Unmount `target` with `flags` (such as [`MNT_DETACH`]).
 pub fn umount2(target: &str, flags: i32) -> Result<(), Errno> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::fs::umount2(target.as_bytes(), flags).map_err(|e| Errno(e.0))
     }
@@ -87,7 +90,10 @@ pub fn umount2(target: &str, flags: i32) -> Result<(), Errno> {
         checked(with_c_path_ptr(target.as_bytes(), |p| unsafe { libc::umount2(p, flags) }))
             .map(|_| ())
     }
-    #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "linux")))]
+    #[cfg(any(
+        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+        all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "linux"))
+    ))]
     {
         let _ = (target, flags);
         Err(Errno(libc::ENOSYS))
@@ -96,11 +102,11 @@ pub fn umount2(target: &str, flags: i32) -> Result<(), Errno> {
 
 /// Change the root directory of the calling process to `path`.
 pub fn chroot(path: &str) -> Result<(), Errno> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::fs::chroot(path.as_bytes()).map_err(|e| Errno(e.0))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
     {
         checked(with_c_path_ptr(path.as_bytes(), |p| unsafe { libc::chroot(p) })).map(|_| ())
     }
@@ -108,11 +114,11 @@ pub fn chroot(path: &str) -> Result<(), Errno> {
 
 /// Flush all filesystem caches to storage (`sync(2)`).
 pub fn sync_filesystems() {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::fs::sync_all_filesystems();
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
     {
         unsafe { libc::sync() };
     }
@@ -120,7 +126,7 @@ pub fn sync_filesystems() {
 
 /// Return entry names directly inside `path` (excluding `.` and `..`).
 pub fn read_dir_names(path: &str) -> Result<Vec<String>, Errno> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         let fd = ::libc_rs::fs::open(
             path.as_bytes(),
@@ -155,6 +161,11 @@ pub fn read_dir_names(path: &str) -> Result<Vec<String>, Errno> {
         }
         let _ = ::libc_rs::io::close(fd);
         Ok(out)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        let _ = path;
+        Err(Errno(libc::ENOSYS))
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -237,7 +248,7 @@ pub fn mkdir(path: &[u8], mode: u32) -> Result<(), Errno> {
 
 /// Whether a name exists at all.
 pub fn exists(path: &[u8]) -> bool {
-    checked(with_c_path_ptr(path, |p| unsafe { libc::access(p, libc::F_OK) })).is_ok()
+    crate::file::metadata(crate::path::Path::new(path)).is_ok()
 }
 
 /// Remove an empty directory.
@@ -261,7 +272,7 @@ pub fn rmdir(path: &[u8]) -> Result<(), Errno> {
 /// order sorts, and any caller walking a tree of inputs should, because two runs over one
 /// directory reading files in different orders is a reproducibility bug waiting for a busy day.
 pub fn read_dir(path: impl AsRef<Path>) -> crate::file::Result<Vec<PathBuf>> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         let dir_path = path.as_ref();
         let fd = ::libc_rs::fs::open(
@@ -293,6 +304,11 @@ pub fn read_dir(path: impl AsRef<Path>) -> crate::file::Result<Vec<PathBuf>> {
         }
         let _ = ::libc_rs::io::close(fd);
         Ok(out)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        let _ = path;
+        Err(crate::file::Error::from_errno(Errno(libc::ENOSYS), "opendir"))
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {

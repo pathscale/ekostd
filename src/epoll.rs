@@ -1,6 +1,6 @@
 //! Cross-platform readiness poller (`epoll` on Linux/`libc-rs`, `kqueue` on macOS) and wakeup descriptor.
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
 use crate::libc_lite as libc;
 use crate::Errno;
 
@@ -140,11 +140,16 @@ pub struct Epoll {
 impl Epoll {
     /// Creates a new readiness poller with close-on-exec enabled.
     pub fn new() -> Result<Self, Errno> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let fd = ::libc_rs::poll::epoll_create1(::libc_rs::poll::EPOLL_CLOEXEC)
                 .map_err(|e| Errno(e.0))?;
             Ok(Self { fd })
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
@@ -175,11 +180,17 @@ impl Epoll {
 
     /// Registers `fd` with `token` and `events` mask.
     pub fn add(&self, fd: i32, token: u64, events: u32) -> Result<(), Errno> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let ev = ::libc_rs::poll::EpollEvent { events, #[cfg(target_arch = "aarch64")] _pad: 0, data: token };
             ::libc_rs::poll::epoll_ctl(self.fd, ::libc_rs::poll::EPOLL_CTL_ADD, fd, Some(&ev))
                 .map_err(|e| Errno(e.0))
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let _ = (fd, token, events);
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
@@ -199,11 +210,17 @@ impl Epoll {
 
     /// Modifies the registration of `fd` to use `token` and `events` mask.
     pub fn modify(&self, fd: i32, token: u64, events: u32) -> Result<(), Errno> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let ev = ::libc_rs::poll::EpollEvent { events, #[cfg(target_arch = "aarch64")] _pad: 0, data: token };
             ::libc_rs::poll::epoll_ctl(self.fd, ::libc_rs::poll::EPOLL_CTL_MOD, fd, Some(&ev))
                 .map_err(|e| Errno(e.0))
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let _ = (fd, token, events);
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
@@ -223,10 +240,16 @@ impl Epoll {
 
     /// Removes `fd` from the poller's interest set.
     pub fn delete(&self, fd: i32) -> Result<(), Errno> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             ::libc_rs::poll::epoll_ctl(self.fd, ::libc_rs::poll::EPOLL_CTL_DEL, fd, None)
                 .map_err(|e| Errno(e.0))
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let _ = fd;
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
@@ -376,7 +399,7 @@ impl Epoll {
             return Ok(0);
         }
 
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let mut raw_events = [::libc_rs::poll::EpollEvent { events: 0, #[cfg(target_arch = "aarch64")] _pad: 0, data: 0 }; 64];
             let max_len = events.len().min(raw_events.len());
@@ -397,6 +420,12 @@ impl Epoll {
                 i += 1;
             }
             Ok(n)
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let _ = timeout_ms;
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
@@ -486,9 +515,9 @@ impl Epoll {
 
 impl Drop for Epoll {
     fn drop(&mut self) {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         let _ = ::libc_rs::io::close(self.fd);
-        #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
         unsafe {
             libc::close(self.fd);
         }
@@ -508,7 +537,7 @@ pub struct WakerFd {
 impl WakerFd {
     /// Creates a new nonblocking close-on-exec wakeup descriptor.
     pub fn new() -> Result<Self, Errno> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let fd = ::libc_rs::poll::eventfd(
                 0,
@@ -516,6 +545,11 @@ impl WakerFd {
             )
             .map_err(|e| Errno(e.0))?;
             Ok(Self { read_fd: fd })
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
@@ -570,7 +604,7 @@ impl WakerFd {
 
     /// Signals the wakeup descriptor so any thread blocked in [`Epoll::wait`] wakes up.
     pub fn wake(&self) -> Result<(), Errno> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let val: u64 = 1;
             match ::libc_rs::io::write(self.read_fd, &val.to_ne_bytes()) {
@@ -578,6 +612,11 @@ impl WakerFd {
                 Err(e) if e.would_block() => Ok(()),
                 Err(e) => Err(Errno(e.0)),
             }
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
@@ -617,7 +656,7 @@ impl WakerFd {
 
     /// Drains pending wakeup notifications from the descriptor until `EAGAIN`/`EWOULDBLOCK`.
     pub fn drain(&self) -> Result<(), Errno> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let mut buf = [0u8; 8];
             loop {
@@ -629,6 +668,11 @@ impl WakerFd {
                     Err(e) => return Err(Errno(e.0)),
                 }
             }
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -660,10 +704,13 @@ impl WakerFd {
 
 impl Drop for WakerFd {
     fn drop(&mut self) {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         let _ = ::libc_rs::io::close(self.read_fd);
 
-        #[cfg(all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"))]
+        #[cfg(any(
+            all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+            all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux")
+        ))]
         unsafe {
             libc::close(self.read_fd);
         }

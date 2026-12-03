@@ -64,9 +64,13 @@ const EXP_P5: f64 = f64::from_bits(0x3e66_3769_72be_a4d0);
 /// Edge cases are the platform's and are the ones `std` documents, because they are the same
 /// call: `ln(0.0)` is negative infinity, a negative argument is NaN.
 pub fn ln(x: f64) -> f64 {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::math::ln(x)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        ln_pure(x)
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -76,9 +80,13 @@ pub fn ln(x: f64) -> f64 {
 
 /// `x` raised to `y`.
 pub fn powf(x: f64, y: f64) -> f64 {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::math::powf(x, y)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        powf_pure(x, y)
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -88,9 +96,17 @@ pub fn powf(x: f64, y: f64) -> f64 {
 
 /// The largest integer not above `x`, as `f64::floor` would give it with `std`.
 pub fn floor(x: f64) -> f64 {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::math::floor(x)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        if x.is_nan() || x.is_infinite() || x == 0.0 {
+            return x;
+        }
+        let t = trunc_f64_bits(x);
+        if x < t { t - 1.0 } else { t }
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -100,9 +116,17 @@ pub fn floor(x: f64) -> f64 {
 
 /// The smallest integer not below `x`, as `f64::ceil` would give it with `std`.
 pub fn ceil(x: f64) -> f64 {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::math::ceil(x)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        if x.is_nan() || x.is_infinite() || x == 0.0 {
+            return x;
+        }
+        let t = trunc_f64_bits(x);
+        if x > t { t + 1.0 } else { t }
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -112,9 +136,16 @@ pub fn ceil(x: f64) -> f64 {
 
 /// `x` with its fractional part dropped, rounding toward zero, as `f64::trunc` would.
 pub fn trunc(x: f64) -> f64 {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ::libc_rs::math::trunc(x)
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        if x.is_nan() || x.is_infinite() || x == 0.0 {
+            return x;
+        }
+        trunc_f64_bits(x)
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {

@@ -33,7 +33,7 @@ where
 {
     let raw = Box::into_raw(Box::new(f));
 
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         match unsafe {
             ::libc_rs::thread::spawn_thread(
@@ -49,6 +49,13 @@ where
                 Err(Errno(e.0))
             }
         }
+    }
+
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        let _ = stack_bytes;
+        unsafe { drop(Box::from_raw(raw)) };
+        Err(Errno(libc::ENOSYS))
     }
 
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -104,10 +111,92 @@ where
     }
 }
 
-#[cfg(any(target_os = "none", target_os = "uefi"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 extern "C" fn detached_trampoline_rs<F: FnOnce() + Send + 'static>(arg: *mut u8) {
     let f: Box<F> = unsafe { Box::from_raw(arg.cast()) };
     (*f)();
+}
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+pub(crate) struct FreestandingSpinMutex(core::sync::atomic::AtomicBool);
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+impl FreestandingSpinMutex {
+    const fn new() -> Self {
+        Self(core::sync::atomic::AtomicBool::new(false))
+    }
+
+    #[inline]
+    fn try_lock(&self) -> bool {
+        self.0
+            .compare_exchange(
+                false,
+                true,
+                core::sync::atomic::Ordering::Acquire,
+                core::sync::atomic::Ordering::Relaxed,
+            )
+            .is_ok()
+    }
+
+    #[inline]
+    fn lock(&self) {
+        while self
+            .0
+            .compare_exchange_weak(
+                false,
+                true,
+                core::sync::atomic::Ordering::Acquire,
+                core::sync::atomic::Ordering::Relaxed,
+            )
+            .is_err()
+        {
+            while self.0.load(core::sync::atomic::Ordering::Relaxed) {
+                core::hint::spin_loop();
+            }
+        }
+    }
+
+    #[inline]
+    fn unlock(&self) {
+        self.0.store(false, core::sync::atomic::Ordering::Release);
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+const FREESTANDING_TLS_SLOTS: usize = 64;
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+static FREESTANDING_TLS_NEXT: core::sync::atomic::AtomicUsize =
+    core::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+static FREESTANDING_TLS_VALUES: [core::sync::atomic::AtomicPtr<u8>; FREESTANDING_TLS_SLOTS] =
+    [const { core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()) }; FREESTANDING_TLS_SLOTS];
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+fn freestanding_tls_key_create() -> Option<usize> {
+    let idx = FREESTANDING_TLS_NEXT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    if idx < FREESTANDING_TLS_SLOTS {
+        Some(idx)
+    } else {
+        None
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+fn freestanding_tls_get(key: usize) -> *mut u8 {
+    if key < FREESTANDING_TLS_SLOTS {
+        FREESTANDING_TLS_VALUES[key].load(core::sync::atomic::Ordering::Acquire)
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+fn freestanding_tls_set(key: usize, ptr: *mut u8) {
+    if key < FREESTANDING_TLS_SLOTS {
+        FREESTANDING_TLS_VALUES[key].store(ptr, core::sync::atomic::Ordering::Release);
+    }
 }
 
 #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -276,8 +365,10 @@ impl Drop for RawMutex {
 /// ignore it - which is the right answer for a compiler session: a request that panicked left the
 /// session as it was, because the panic containment is what decides that, not the lock.
 pub struct Mutex<T: ?Sized> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     pub(crate) inner: ::libc_rs::sync::FutexMutex<()>,
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    pub(crate) inner: FreestandingSpinMutex,
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     pub(crate) inner: RawMutex,
     value: core::cell::UnsafeCell<T>,
@@ -308,8 +399,10 @@ impl<T> Mutex<T> {
     // why the two are separate blocks - `std::sync::Mutex` splits them the same way.
     pub const fn new(value: T) -> Mutex<T> {
         Mutex {
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
+            #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             inner: ::libc_rs::sync::FutexMutex::new(()),
+            #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+            inner: FreestandingSpinMutex::new(),
             #[cfg(not(any(target_os = "none", target_os = "uefi")))]
             inner: RawMutex::new(),
             value: core::cell::UnsafeCell::new(value),
@@ -324,7 +417,7 @@ impl<T: ?Sized> Mutex<T> {
     /// and the honest answer while a request is running is that there is no idle moment - so
     /// failing to take the lock *is* the answer, not a retry to paper over.
     pub fn try_lock(&self) -> Option<Guard<'_, T>> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             if let Some(g) = self.inner.try_lock() {
                 core::mem::forget(g);
@@ -333,7 +426,10 @@ impl<T: ?Sized> Mutex<T> {
                 None
             }
         }
-        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(any(
+            all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+            all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))
+        ))]
         if self.inner.try_lock() {
             Some(Guard { mutex: self })
         } else {
@@ -354,12 +450,15 @@ impl<T: ?Sized> Mutex<T> {
     /// guard rather than a result. `std::sync::Mutex::lock` returns one only to carry poisoning,
     /// which this does not have.
     pub fn lock(&self) -> Guard<'_, T> {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let g = self.inner.lock();
             core::mem::forget(g);
         }
-        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(any(
+            all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+            all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))
+        ))]
         self.inner.lock();
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         unsafe {
@@ -389,11 +488,14 @@ impl<T: ?Sized> core::ops::DerefMut for Guard<'_, T> {
 
 impl<T: ?Sized> Drop for Guard<'_, T> {
     fn drop(&mut self) {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         unsafe {
             self.mutex.inner.raw_unlock();
         }
-        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(any(
+            all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+            all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))
+        ))]
         self.mutex.inner.unlock();
         #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
         unsafe {
@@ -460,7 +562,7 @@ impl<T: 'static> ThreadLocal<T> {
         }
     }
 
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     fn key(&self) -> Option<usize> {
         use core::sync::atomic::Ordering;
         unsafe extern "C" fn drop_box_rs<T>(raw: *mut u8) {
@@ -488,6 +590,20 @@ impl<T: 'static> ThreadLocal<T> {
                 let _ = ::libc_rs::thread::tls_key_delete(created);
                 Some(theirs - 1)
             }
+        }
+    }
+
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    fn key(&self) -> Option<usize> {
+        use core::sync::atomic::Ordering;
+        let existing = self.key.fetch_add(0, Ordering::Acquire);
+        if existing != 0 {
+            return Some(existing - 1);
+        }
+        let created = freestanding_tls_key_create()?;
+        match self.key.compare_exchange(0, created + 1, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => Some(created),
+            Err(theirs) => Some(theirs - 1),
         }
     }
 
@@ -554,12 +670,23 @@ impl<T: 'static> ThreadLocal<T> {
     pub fn with<R>(&self, init: impl FnOnce() -> T, f: impl FnOnce(&mut T) -> R) -> Option<R> {
         let key = self.key()?;
         unsafe {
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
+            #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             let ptr = {
                 let existing = ::libc_rs::thread::tls_get(key);
                 if existing.is_null() {
                     let boxed = Self::alloc_tls_box(init());
                     let _ = ::libc_rs::thread::tls_set(key, boxed.cast());
+                    boxed
+                } else {
+                    existing.cast::<T>()
+                }
+            };
+            #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+            let ptr = {
+                let existing = freestanding_tls_get(key);
+                if existing.is_null() {
+                    let boxed = Self::alloc_tls_box(init());
+                    freestanding_tls_set(key, boxed.cast());
                     boxed
                 } else {
                     existing.cast::<T>()
@@ -591,12 +718,23 @@ impl<T: 'static> ThreadLocal<T> {
     pub fn with_ref<R>(&self, init: impl FnOnce() -> T, f: impl FnOnce(&T) -> R) -> Option<R> {
         let key = self.key()?;
         unsafe {
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
+            #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             let ptr = {
                 let existing = ::libc_rs::thread::tls_get(key);
                 if existing.is_null() {
                     let boxed = Self::alloc_tls_box(init());
                     let _ = ::libc_rs::thread::tls_set(key, boxed.cast());
+                    boxed
+                } else {
+                    existing.cast::<T>()
+                }
+            };
+            #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+            let ptr = {
+                let existing = freestanding_tls_get(key);
+                if existing.is_null() {
+                    let boxed = Self::alloc_tls_box(init());
+                    freestanding_tls_set(key, boxed.cast());
                     boxed
                 } else {
                     existing.cast::<T>()
@@ -708,12 +846,23 @@ impl Condvar {
         // The guard must not run its `Drop` and unlock: `pthread_cond_wait` does the unlocking,
         // and unlocking twice is undefined.
         core::mem::forget(guard);
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let seq = self.seq.load(core::sync::atomic::Ordering::Acquire);
             self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             unsafe { mutex.inner.raw_unlock() };
             let _ = ::libc_rs::sync::futex_wait(&self.seq, seq, None);
+            self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
+            mutex.lock()
+        }
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let seq = self.seq.load(core::sync::atomic::Ordering::Acquire);
+            self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            mutex.inner.unlock();
+            while self.seq.load(core::sync::atomic::Ordering::Acquire) == seq {
+                core::hint::spin_loop();
+            }
             self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
             mutex.lock()
         }
@@ -750,7 +899,7 @@ impl Condvar {
         }
         let mutex = guard.mutex;
         core::mem::forget(guard);
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let start = crate::time::Instant::now();
             let seq = self.seq.load(core::sync::atomic::Ordering::Acquire);
@@ -763,6 +912,20 @@ impl Condvar {
             ::libc_rs::sync::futex_wait(&self.seq, seq, Some(&ts));
             self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
             let timed_out = start.elapsed() >= dur;
+            (mutex.lock(), timed_out)
+        }
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let seq = self.seq.load(core::sync::atomic::Ordering::Acquire);
+            self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            mutex.inner.unlock();
+            let mut spins = 0u32;
+            while self.seq.load(core::sync::atomic::Ordering::Acquire) == seq && spins < 1024 {
+                core::hint::spin_loop();
+                spins += 1;
+            }
+            let timed_out = self.seq.load(core::sync::atomic::Ordering::Acquire) == seq;
+            self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
             (mutex.lock(), timed_out)
         }
         #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
@@ -814,6 +977,7 @@ impl Condvar {
             #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
+                #[cfg(target_arch = "aarch64")]
                 let _ = ::libc_rs::sync::futex_wake_one(&self.seq);
             }
             #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -844,6 +1008,7 @@ impl Condvar {
             #[cfg(any(target_os = "none", target_os = "uefi"))]
             {
                 self.seq.fetch_add(1, core::sync::atomic::Ordering::Release);
+                #[cfg(target_arch = "aarch64")]
                 let _ = ::libc_rs::sync::futex_wake_all(&self.seq);
             }
             #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -1218,7 +1383,7 @@ impl<T: ?Sized> RwLock<T> {
                 s = self.state.load(Ordering::Relaxed);
                 continue;
             }
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
+            #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             {
                 if (s & RW_WAITERS_BIT) == 0 {
                     match self.state.compare_exchange_weak(
@@ -1235,6 +1400,10 @@ impl<T: ?Sized> RwLock<T> {
                     }
                 }
                 let _ = ::libc_rs::sync::futex_wait(&self.state, s, None);
+            }
+            #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+            {
+                core::hint::spin_loop();
             }
             #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
             {
@@ -1308,7 +1477,7 @@ impl<T: ?Sized> RwLock<T> {
                 s = self.state.load(Ordering::Relaxed);
                 continue;
             }
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
+            #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             {
                 if (s & RW_WAITERS_BIT) == 0 {
                     match self.state.compare_exchange_weak(
@@ -1325,6 +1494,10 @@ impl<T: ?Sized> RwLock<T> {
                     }
                 }
                 let _ = ::libc_rs::sync::futex_wait(&self.state, s, None);
+            }
+            #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+            {
+                core::hint::spin_loop();
             }
             #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
             {
@@ -1376,7 +1549,7 @@ impl<T: ?Sized> Drop for ReadGuard<'_, T> {
         let prev = self.lock.state.fetch_sub(1, Ordering::Release);
         if (prev & RW_READER_MASK) == 1 && (prev & RW_WAITERS_BIT) != 0 {
             self.lock.state.fetch_and(!RW_WAITERS_BIT, Ordering::Relaxed);
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
+            #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             {
                 let _ = ::libc_rs::sync::futex_wake_all(&self.lock.state);
             }
@@ -1409,7 +1582,7 @@ impl<T: ?Sized> Drop for WriteGuard<'_, T> {
         use core::sync::atomic::Ordering;
         let prev = self.lock.state.fetch_and(!(RW_WRITER_BIT | RW_WAITERS_BIT), Ordering::Release);
         if (prev & RW_WAITERS_BIT) != 0 {
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
+            #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             {
                 let _ = ::libc_rs::sync::futex_wake_all(&self.lock.state);
             }
@@ -1436,9 +1609,13 @@ impl ThreadId {
 /// hands out, which is fine for every use here: the identifier is compared for equality and
 /// printed, never used as a dense index.
 pub fn current_id() -> ThreadId {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         ThreadId(::libc_rs::thread::current_thread_id())
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        ThreadId(1)
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
@@ -1566,8 +1743,10 @@ use alloc::vec::Vec;
 /// half: `coupled`'s frontend worker and its batch compiler both need the value the thread
 /// produced, and a scoped borrow of data the parent owns.
 pub struct JoinHandle<T> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     handle: Option<::libc_rs::thread::ThreadHandle>,
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    _freestanding_handle: (),
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     tid: libc::pthread_t,
     // Some until a successful join or detach. The worker owns a separate Arc.
@@ -1602,7 +1781,7 @@ struct SpawnPayload<F, T> {
     slot: alloc::sync::Arc<ThreadResult<T>>,
 }
 
-#[cfg(any(target_os = "none", target_os = "uefi"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 extern "C" fn spawn_trampoline_rs<F: FnOnce() -> T + Send + 'static, T>(arg: *mut u8) {
     let payload: Box<SpawnPayload<F, T>> = unsafe { Box::from_raw(arg.cast()) };
     let SpawnPayload { f, slot } = *payload;
@@ -1671,7 +1850,7 @@ impl Builder {
         let payload =
             Box::into_raw(Box::new(SpawnPayload { f, slot: alloc::sync::Arc::clone(&slot) }));
 
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             let stack = if self.stack_bytes == 0 {
                 ::libc_rs::thread::DEFAULT_STACK_BYTES
@@ -1693,6 +1872,13 @@ impl Builder {
                     Err(Errno(e.0))
                 }
             }
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let _ = (self.stack_bytes, self.name);
+            drop(unsafe { Box::from_raw(payload) });
+            Err(Errno(libc::ENOSYS))
         }
 
         #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -1769,9 +1955,14 @@ impl<T> JoinHandle<T> {
     /// Whether this still-owned native thread is the caller.
     /// Returns false after successful join or detach, without using a stale native ID.
     pub fn is_current_thread(&self) -> bool {
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             self.slot.is_some() && self.handle.as_ref().is_some_and(|h| h.is_current())
+        }
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let _ = self._freestanding_handle;
+            false
         }
         #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
@@ -1790,12 +1981,14 @@ impl<T> JoinHandle<T> {
         if self.is_current_thread() {
             return Err(Errno(libc::EINVAL));
         }
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             if let Some(handle) = self.handle.take() {
                 handle.join().map_err(|e| Errno(e.0))?;
             }
         }
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {}
         #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
             let rc = unsafe { libc::pthread_join(self.tid, core::ptr::null_mut()) };
@@ -1824,12 +2017,14 @@ impl<T> JoinHandle<T> {
         if self.slot.is_none() {
             return Ok(());
         }
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             if let Some(handle) = self.handle.take() {
                 handle.detach().map_err(|e| Errno(e.0))?;
             }
         }
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {}
         #[cfg(not(any(target_os = "none", target_os = "uefi")))]
         {
             let rc = unsafe { pthread_detach(self.tid) };
@@ -1888,8 +2083,10 @@ impl<T> Drop for JoinHandle<T> {
 
 /// The handle a scoped thread is started through.
 pub struct Scope<'scope, 'env: 'scope> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     handles: *mut Vec<::libc_rs::thread::ThreadHandle>,
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    _freestanding_handles: (),
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     handles: *mut Vec<libc::pthread_t>,
     _marker: core::marker::PhantomData<(&'scope (), &'env ())>,
@@ -1899,7 +2096,7 @@ struct ScopedPayload<F> {
     f: F,
 }
 
-#[cfg(any(target_os = "none", target_os = "uefi"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 extern "C" fn scoped_trampoline_rs<F: FnOnce() + Send>(arg: *mut u8) {
     let payload: Box<ScopedPayload<F>> = unsafe { Box::from_raw(arg.cast()) };
     let ScopedPayload { f } = *payload;
@@ -1926,7 +2123,7 @@ impl<'scope, 'env> Scope<'scope, 'env> {
         // The concrete payload retains 'scope in its type. scope joins it before borrowed data expires.
         let payload = Box::into_raw(Box::new(ScopedPayload { f }));
 
-        #[cfg(any(target_os = "none", target_os = "uefi"))]
+        #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
             match unsafe {
                 ::libc_rs::thread::spawn_thread(
@@ -1946,6 +2143,13 @@ impl<'scope, 'env> Scope<'scope, 'env> {
                     (payload.f)();
                 }
             }
+        }
+
+        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        {
+            let _ = self._freestanding_handles;
+            let payload = unsafe { Box::from_raw(payload) };
+            (payload.f)();
         }
 
         #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -1981,7 +2185,7 @@ pub fn scope<'env, F, T>(f: F) -> T
 where
     F: for<'scope> FnOnce(&'scope Scope<'scope, 'env>) -> T,
 {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         let mut handles: Vec<::libc_rs::thread::ThreadHandle> = Vec::new();
         let sc = Scope {
@@ -1993,6 +2197,14 @@ where
             let _ = h.join();
         }
         out
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        let sc = Scope {
+            _freestanding_handles: (),
+            _marker: core::marker::PhantomData,
+        };
+        f(&sc)
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {

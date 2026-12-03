@@ -183,7 +183,7 @@ pub fn execve(
     args: &[&str],
     envs: &[&str],
 ) -> Result<core::convert::Infallible, crate::Errno> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
         let mut arg_slices: alloc::vec::Vec<&[u8]> = alloc::vec::Vec::with_capacity(args.len());
         let mut i = 0usize;
@@ -199,6 +199,11 @@ pub fn execve(
         }
         ::libc_rs::process::execve_bytes(path.as_bytes(), &arg_slices, &env_slices)
             .map_err(|e| crate::Errno(e.0))
+    }
+    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    {
+        let _ = (path, args, envs);
+        Err(crate::Errno(libc::ENOSYS))
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {

@@ -9,10 +9,15 @@
 
 #![allow(non_camel_case_types)]
 
-#[cfg(any(target_os = "none", target_os = "uefi"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 mod stub_libc_rs;
-#[cfg(any(target_os = "none", target_os = "uefi"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 pub use self::stub_libc_rs::*;
+
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+mod stub_x86_freestanding;
+#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+pub use self::stub_x86_freestanding::*;
 
 #[cfg(all(
     not(any(target_os = "none", target_os = "uefi")),
