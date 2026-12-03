@@ -7,21 +7,29 @@ pub struct Layout {
 
 impl crate::marker::Copy for Layout {}
 impl crate::clone::Clone for Layout {
-    fn clone(&self) -> Self { *self }
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 
 pub struct LayoutError;
 pub type LayoutErr = LayoutError;
 impl crate::marker::Copy for LayoutError {}
 impl crate::clone::Clone for LayoutError {
-    fn clone(&self) -> Self { *self }
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 impl crate::cmp::PartialEq for LayoutError {
-    fn eq(&self, _other: &Self) -> bool { true }
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
 }
 impl crate::cmp::Eq for LayoutError {}
 impl crate::fmt::Debug for LayoutError {
-    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result { f.write_str("LayoutError") }
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str("LayoutError")
+    }
 }
 impl crate::fmt::Display for LayoutError {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
@@ -29,9 +37,14 @@ impl crate::fmt::Display for LayoutError {
     }
 }
 
+impl crate::error::Error for LayoutError {}
+
 impl Layout {
     pub const fn from_size_align(size: usize, align: usize) -> Result<Self, LayoutError> {
-        if align == 0 || (align & (align - 1)) != 0 || size > (0x7fff_ffff_ffff_ffff_usize - (align - 1)) {
+        if align == 0
+            || (align & (align - 1)) != 0
+            || size > (0x7fff_ffff_ffff_ffff_usize - (align - 1))
+        {
             Err(LayoutError)
         } else {
             Ok(Self { size, align })
@@ -43,12 +56,19 @@ impl Layout {
     }
 
     /// As `from_size_align_unchecked`, with the alignment already known to be a power of two.
-    pub const unsafe fn from_size_alignment_unchecked(size: usize, alignment: crate::mem::Alignment) -> Self {
+    pub const unsafe fn from_size_alignment_unchecked(
+        size: usize,
+        alignment: crate::mem::Alignment,
+    ) -> Self {
         Self { size, align: alignment.as_usize() }
     }
 
-    pub const fn size(&self) -> usize { self.size }
-    pub const fn align(&self) -> usize { self.align }
+    pub const fn size(&self) -> usize {
+        self.size
+    }
+    pub const fn align(&self) -> usize {
+        self.align
+    }
 
     pub const fn new<T>() -> Self {
         // SAFETY: Type layouts satisfy the compiler's allocation layout constraints.
@@ -74,9 +94,15 @@ impl Layout {
     }
 
     pub const fn padding_needed_for(&self, align: usize) -> usize {
-        if align == 0 { return 0; }
+        if align == 0 {
+            return 0;
+        }
         let remainder = self.size & (align - 1);
-        if remainder == 0 { 0 } else { align - remainder }
+        if remainder == 0 {
+            0
+        } else {
+            align - remainder
+        }
     }
 }
 
@@ -167,7 +193,13 @@ pub(crate) const fn trap_abort_stderr_1(cause: &str, k1: &str, v1: usize) -> ! {
 #[inline(never)]
 #[rustc_nounwind]
 #[rustc_do_not_const_check]
-pub(crate) const fn trap_abort_stderr_2(cause: &str, k1: &str, v1: usize, k2: &str, v2: usize) -> ! {
+pub(crate) const fn trap_abort_stderr_2(
+    cause: &str,
+    k1: &str,
+    v1: usize,
+    k2: &str,
+    v2: usize,
+) -> ! {
     let mut out = RawTrapBuf::new();
     out.push_bytes(b"trap: cause=");
     out.push_bytes(cause.as_bytes());
@@ -247,7 +279,9 @@ pub unsafe trait GlobalAlloc {
             Err(_) => return 0 as *mut u8,
         };
         let new_ptr = unsafe { self.alloc(new_layout) };
-        if new_ptr.is_null() { return new_ptr; }
+        if new_ptr.is_null() {
+            return new_ptr;
+        }
         let copy_size = if layout.size() < new_size { layout.size() } else { new_size };
         unsafe { crate::intrinsics::copy_nonoverlapping(ptr, new_ptr, copy_size) };
         unsafe { self.dealloc(ptr, layout) };
@@ -256,15 +290,14 @@ pub unsafe trait GlobalAlloc {
 }
 
 pub unsafe trait Allocator {
-    fn allocate(
-        &self,
-        layout: Layout,
-    ) -> Result<crate::ptr::NonNull<[u8]>, AllocError>;
+    fn allocate(&self, layout: Layout) -> Result<crate::ptr::NonNull<[u8]>, AllocError>;
 
     unsafe fn deallocate(&self, ptr: crate::ptr::NonNull<u8>, layout: Layout);
 }
 
 impl crate::cmp::PartialEq for Layout {
-    fn eq(&self, other: &Self) -> bool { self.size == other.size && self.align == other.align }
+    fn eq(&self, other: &Self) -> bool {
+        self.size == other.size && self.align == other.align
+    }
 }
 impl crate::cmp::Eq for Layout {}

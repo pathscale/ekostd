@@ -5,7 +5,7 @@ use crate::vec::Vec;
 use core::alloc::Layout;
 use core::fmt;
 use core::marker::{PhantomData, PointeeSized};
-use core::mem::{self, ManuallyDrop};
+use core::mem::{self, ManuallyDrop, MaybeUninit};
 use core::ops::Deref;
 use core::ptr::{self, NonNull};
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -70,13 +70,29 @@ unsafe fn layout_for_inner<T: ?Sized>(ptr: *const ArcInner<T>) -> Layout {
 }
 
 impl<T> Arc<T> {
+    pub fn new_uninit() -> Arc<MaybeUninit<T>> {
+        let layout = Layout::new::<ArcInner<MaybeUninit<T>>>();
+        let inner = unsafe { alloc::alloc(layout).cast::<ArcInner<MaybeUninit<T>>>() };
+        unsafe {
+            (&raw mut (*inner).strong).write(AtomicUsize::new(1));
+            (&raw mut (*inner).weak).write(AtomicUsize::new(1));
+            Arc { ptr: NonNull::new_unchecked(inner) }
+        }
+    }
+
     pub fn new(value: T) -> Self {
-        let boxed = Box::new(ArcInner {
-            strong: AtomicUsize::new(1),
-            weak: AtomicUsize::new(1),
-            value,
-        });
+        let boxed =
+            Box::new(ArcInner { strong: AtomicUsize::new(1), weak: AtomicUsize::new(1), value });
         Self { ptr: unsafe { NonNull::new_unchecked(Box::into_raw(boxed)) } }
+    }
+}
+
+impl<T> Arc<MaybeUninit<T>> {
+    /// # Safety
+    /// The stored value must be fully initialized as a valid T.
+    pub unsafe fn assume_init(self) -> Arc<T> {
+        let this = ManuallyDrop::new(self);
+        Arc { ptr: this.ptr.cast() }
     }
 }
 
@@ -104,7 +120,12 @@ impl<T: ?Sized> Arc<T> {
             if cur > (isize::MAX as usize) {
                 panic!("Arc weak count overflow");
             }
-            match this.inner().weak.compare_exchange_weak(cur, cur + 1, Ordering::Acquire, Ordering::Relaxed) {
+            match this.inner().weak.compare_exchange_weak(
+                cur,
+                cur + 1,
+                Ordering::Acquire,
+                Ordering::Relaxed,
+            ) {
                 Ok(_) => return Weak { ptr: this.ptr },
                 Err(actual) => cur = actual,
             }
@@ -117,7 +138,11 @@ impl<T: ?Sized> Arc<T> {
 
     pub fn weak_count(this: &Self) -> usize {
         let cnt = this.inner().weak.load(Ordering::Acquire);
-        if cnt == usize::MAX { 0 } else { cnt.saturating_sub(1) }
+        if cnt == usize::MAX {
+            0
+        } else {
+            cnt.saturating_sub(1)
+        }
     }
 
     pub fn ptr_eq(this: &Self, other: &Self) -> bool {
@@ -125,12 +150,21 @@ impl<T: ?Sized> Arc<T> {
     }
 
     pub fn get_mut(this: &mut Self) -> Option<&mut T> {
-        if this.is_unique() { unsafe { Some(&mut (*this.ptr.as_ptr()).value) } } else { None }
+        if this.is_unique() {
+            unsafe { Some(&mut (*this.ptr.as_ptr()).value) }
+        } else {
+            None
+        }
     }
 
     #[inline]
     fn is_unique(&mut self) -> bool {
-        if self.inner().weak.compare_exchange(1, usize::MAX, Ordering::Acquire, Ordering::Relaxed).is_ok() {
+        if self
+            .inner()
+            .weak
+            .compare_exchange(1, usize::MAX, Ordering::Acquire, Ordering::Relaxed)
+            .is_ok()
+        {
             let unique = self.inner().strong.load(Ordering::Acquire) == 1;
             self.inner().weak.store(1, Ordering::Release);
             unique
@@ -183,18 +217,24 @@ impl<T: ?Sized> Arc<T> {
 impl<T: ?Sized> Deref for Arc<T> {
     type Target = T;
     #[inline]
-    fn deref(&self) -> &T { &self.inner().value }
+    fn deref(&self) -> &T {
+        &self.inner().value
+    }
 }
 
 impl<T: ?Sized> Clone for Arc<T> {
     #[inline]
-    fn clone(&self) -> Self { Self::clone(self) }
+    fn clone(&self) -> Self {
+        Self::clone(self)
+    }
 }
 
 impl<T: ?Sized> Drop for Arc<T> {
     #[inline]
     fn drop(&mut self) {
-        if self.inner().strong.fetch_sub(1, Ordering::Release) != 1 { return; }
+        if self.inner().strong.fetch_sub(1, Ordering::Release) != 1 {
+            return;
+        }
         let _ = self.inner().strong.load(Ordering::Acquire);
         unsafe { self.drop_slow() };
     }
@@ -214,9 +254,14 @@ impl<T: ?Sized> Weak<T> {
         let inner = self.inner()?;
         let mut n = inner.strong.load(Ordering::Relaxed);
         loop {
-            if n == 0 { return None; }
-            if n > (isize::MAX as usize) { panic!("Arc strong count overflow"); }
-            match inner.strong.compare_exchange_weak(n, n + 1, Ordering::Acquire, Ordering::Relaxed) {
+            if n == 0 {
+                return None;
+            }
+            if n > (isize::MAX as usize) {
+                panic!("Arc strong count overflow");
+            }
+            match inner.strong.compare_exchange_weak(n, n + 1, Ordering::Acquire, Ordering::Relaxed)
+            {
                 Ok(_) => return Some(Arc { ptr: self.ptr }),
                 Err(actual) => n = actual,
             }
@@ -234,7 +279,11 @@ impl<T: ?Sized> Weak<T> {
         match self.inner() {
             Some(inner) => {
                 let weak = inner.weak.load(Ordering::Acquire);
-                if inner.strong.load(Ordering::Relaxed) == 0 { 0 } else { weak.saturating_sub(1) }
+                if inner.strong.load(Ordering::Relaxed) == 0 {
+                    0
+                } else {
+                    weak.saturating_sub(1)
+                }
             }
             None => 0,
         }
@@ -280,7 +329,9 @@ impl<T> Weak<T> {
 
 impl<T: ?Sized> Clone for Weak<T> {
     #[inline]
-    fn clone(&self) -> Self { Self::clone(self) }
+    fn clone(&self) -> Self {
+        Self::clone(self)
+    }
 }
 
 impl<T: ?Sized> Drop for Weak<T> {
@@ -297,31 +348,47 @@ impl<T: ?Sized> Drop for Weak<T> {
 }
 
 impl<T: ?Sized + PartialEq> PartialEq for Arc<T> {
-    fn eq(&self, other: &Self) -> bool { **self == **other }
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
 }
 impl<T: ?Sized + Eq> Eq for Arc<T> {}
 impl<T: ?Sized + PartialOrd> PartialOrd for Arc<T> {
-    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> { (**self).partial_cmp(&**other) }
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        (**self).partial_cmp(&**other)
+    }
 }
 impl<T: ?Sized + Ord> Ord for Arc<T> {
-    fn cmp(&self, other: &Self) -> core::cmp::Ordering { (**self).cmp(&**other) }
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        (**self).cmp(&**other)
+    }
 }
 impl<T: ?Sized + core::marker::Unsize<U>, U: ?Sized> core::ops::CoerceUnsized<Arc<U>> for Arc<T> {}
 impl<T: ?Sized + core::marker::Unsize<U>, U: ?Sized> core::ops::DispatchFromDyn<Arc<U>> for Arc<T> {}
 impl<T: ?Sized + fmt::Debug> fmt::Debug for Arc<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { fmt::Debug::fmt(&**self, f) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, f)
+    }
 }
 impl<T: ?Sized + fmt::Display> fmt::Display for Arc<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { fmt::Display::fmt(&**self, f) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&**self, f)
+    }
 }
 impl<T: Default> Default for Arc<T> {
-    fn default() -> Self { Self::new(T::default()) }
+    fn default() -> Self {
+        Self::new(T::default())
+    }
 }
 impl<T: ?Sized> AsRef<T> for Arc<T> {
-    fn as_ref(&self) -> &T { &**self }
+    fn as_ref(&self) -> &T {
+        &**self
+    }
 }
 impl<T> From<T> for Arc<T> {
-    fn from(value: T) -> Self { Self::new(value) }
+    fn from(value: T) -> Self {
+        Self::new(value)
+    }
 }
 
 unsafe fn allocate_slice_arc<T>(len: usize) -> *mut ArcInner<[T]> {
@@ -395,37 +462,53 @@ impl From<String> for Arc<str> {
 }
 
 impl<T> From<crate::boxed::Box<[T]>> for Arc<[T]> {
-    fn from(boxed: crate::boxed::Box<[T]>) -> Arc<[T]> { Arc::from(crate::boxed::Box::into_vec(boxed)) }
+    fn from(boxed: crate::boxed::Box<[T]>) -> Arc<[T]> {
+        Arc::from(crate::boxed::Box::into_vec(boxed))
+    }
 }
 
 impl<T: ?Sized + core::hash::Hash> core::hash::Hash for Arc<T> {
-    fn hash<H: core::hash::Hasher>(&self, state: &mut H) { (**self).hash(state) }
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        (**self).hash(state)
+    }
 }
 impl<T: ?Sized> core::borrow::Borrow<T> for Arc<T> {
-    fn borrow(&self) -> &T { self }
+    fn borrow(&self) -> &T {
+        self
+    }
 }
 impl From<crate::boxed::Box<str>> for Arc<str> {
-    fn from(boxed: crate::boxed::Box<str>) -> Arc<str> { Arc::from(&*boxed) }
+    fn from(boxed: crate::boxed::Box<str>) -> Arc<str> {
+        Arc::from(&*boxed)
+    }
 }
 impl<T> Default for Arc<[T]> {
-    fn default() -> Arc<[T]> { Arc::from(Vec::new()) }
+    fn default() -> Arc<[T]> {
+        Arc::from(Vec::new())
+    }
 }
 
 impl Default for Arc<str> {
-    fn default() -> Self { Self::from("") }
+    fn default() -> Self {
+        Self::from("")
+    }
 }
 
 impl<T: Clone> Arc<T> {
     /// The value without a copy when this is the only strong reference, else a clone of it.
     pub fn unwrap_or_clone(this: Self) -> T {
-        match Self::try_unwrap(this) { Ok(value) => value, Err(arc) => (*arc).clone() }
+        match Self::try_unwrap(this) {
+            Ok(value) => value,
+            Err(arc) => (*arc).clone(),
+        }
     }
 }
 
 impl<T> Arc<T> {
     /// The value, when this is the only strong reference; otherwise the reference back.
     pub fn try_unwrap(this: Self) -> Result<T, Self> {
-        if this.inner().strong.compare_exchange(1, 0, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+        if this.inner().strong.compare_exchange(1, 0, Ordering::Relaxed, Ordering::Relaxed).is_err()
+        {
             return Err(this);
         }
         let _ = this.inner().strong.load(Ordering::Acquire);
@@ -444,7 +527,9 @@ impl<T> Arc<T> {
     /// The value, when this was the last strong reference; every other caller of a final pair gets `None`.
     pub fn into_inner(this: Self) -> Option<T> {
         let this = ManuallyDrop::new(this);
-        if this.inner().strong.fetch_sub(1, Ordering::Release) != 1 { return None; }
+        if this.inner().strong.fetch_sub(1, Ordering::Release) != 1 {
+            return None;
+        }
         let _ = this.inner().strong.load(Ordering::Acquire);
         let value = unsafe { ptr::read(&(*this.ptr.as_ptr()).value) };
         let _weak = Weak { ptr: this.ptr };
@@ -464,8 +549,12 @@ pub trait CloneToArc {
     fn clone_to_arc(&self) -> Arc<Self>;
 }
 impl<T: Clone> CloneToArc for T {
-    fn clone_to_arc(&self) -> Arc<T> { Arc::new(self.clone()) }
+    fn clone_to_arc(&self) -> Arc<T> {
+        Arc::new(self.clone())
+    }
 }
 impl<T: Clone> CloneToArc for [T] {
-    fn clone_to_arc(&self) -> Arc<[T]> { Arc::from(self) }
+    fn clone_to_arc(&self) -> Arc<[T]> {
+        Arc::from(self)
+    }
 }

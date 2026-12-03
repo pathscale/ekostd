@@ -45,14 +45,22 @@ pub mod x86_64 {
     pub struct __m256i(pub(crate) [i64; 4]);
 
     impl Copy for __m128i {}
-    impl Clone for __m128i { fn clone(&self) -> Self { *self } }
+    impl Clone for __m128i {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
     impl crate::fmt::Debug for __m128i {
         fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
             crate::fmt::Debug::fmt(&self.0, f)
         }
     }
     impl Copy for __m256i {}
-    impl Clone for __m256i { fn clone(&self) -> Self { *self } }
+    impl Clone for __m256i {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
     impl crate::fmt::Debug for __m256i {
         fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
             crate::fmt::Debug::fmt(&self.0, f)
@@ -60,17 +68,28 @@ pub mod x86_64 {
     }
 
     // A vector's bytes are its memory, so a byte view is the same 16 or 32 bytes reinterpreted.
-    fn bytes128(a: __m128i) -> [i8; 16] { unsafe { crate::mem::transmute::<__m128i, [i8; 16]>(a) } }
-    fn from_bytes128(b: [i8; 16]) -> __m128i { unsafe { crate::mem::transmute::<[i8; 16], __m128i>(b) } }
-    fn bytes256(a: __m256i) -> [i8; 32] { unsafe { crate::mem::transmute::<__m256i, [i8; 32]>(a) } }
-    fn from_bytes256(b: [i8; 32]) -> __m256i { unsafe { crate::mem::transmute::<[i8; 32], __m256i>(b) } }
+    fn bytes128(a: __m128i) -> [i8; 16] {
+        unsafe { crate::mem::transmute::<__m128i, [i8; 16]>(a) }
+    }
+    fn from_bytes128(b: [i8; 16]) -> __m128i {
+        unsafe { crate::mem::transmute::<[i8; 16], __m128i>(b) }
+    }
+    fn bytes256(a: __m256i) -> [i8; 32] {
+        unsafe { crate::mem::transmute::<__m256i, [i8; 32]>(a) }
+    }
+    fn from_bytes256(b: [i8; 32]) -> __m256i {
+        unsafe { crate::mem::transmute::<[i8; 32], __m256i>(b) }
+    }
 
     /// One loop over the bytes: byte `i` of the result is `$body`.
     macro_rules! byte_lanes {
         ($n:expr, |$i:ident| $body:expr) => {{
             let mut out = [0i8; $n];
             let mut $i = 0;
-            while $i < $n { out[$i] = $body; $i += 1; }
+            while $i < $n {
+                out[$i] = $body;
+                $i += 1;
+            }
             out
         }};
     }
@@ -80,10 +99,14 @@ pub mod x86_64 {
     /// Sixteen copies of `a`.
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_set1_epi8(a: i8) -> __m128i { from_bytes128([a; 16]) }
+    pub fn _mm_set1_epi8(a: i8) -> __m128i {
+        from_bytes128([a; 16])
+    }
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_setzero_si128() -> __m128i { __m128i([0; 2]) }
+    pub fn _mm_setzero_si128() -> __m128i {
+        __m128i([0; 2])
+    }
     /// All ones in each byte where `a` and `b` are equal, zero elsewhere.
     #[inline]
     #[target_feature(enable = "sse2")]
@@ -106,32 +129,46 @@ pub mod x86_64 {
         let mut mask = 0i32;
         let mut i = 0;
         while i < 16 {
-            if a[i] < 0 { mask = mask | (1i32 << (i as u32)); }
+            if a[i] < 0 {
+                mask = mask | (1i32 << (i as u32));
+            }
             i += 1;
         }
         mask
     }
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_and_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([a.0[0] & b.0[0], a.0[1] & b.0[1]]) }
+    pub fn _mm_and_si128(a: __m128i, b: __m128i) -> __m128i {
+        __m128i([a.0[0] & b.0[0], a.0[1] & b.0[1]])
+    }
     /// `!a & b`.
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_andnot_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([!a.0[0] & b.0[0], !a.0[1] & b.0[1]]) }
+    pub fn _mm_andnot_si128(a: __m128i, b: __m128i) -> __m128i {
+        __m128i([!a.0[0] & b.0[0], !a.0[1] & b.0[1]])
+    }
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_or_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([a.0[0] | b.0[0], a.0[1] | b.0[1]]) }
+    pub fn _mm_or_si128(a: __m128i, b: __m128i) -> __m128i {
+        __m128i([a.0[0] | b.0[0], a.0[1] | b.0[1]])
+    }
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_xor_si128(a: __m128i, b: __m128i) -> __m128i { __m128i([a.0[0] ^ b.0[0], a.0[1] ^ b.0[1]]) }
+    pub fn _mm_xor_si128(a: __m128i, b: __m128i) -> __m128i {
+        __m128i([a.0[0] ^ b.0[0], a.0[1] ^ b.0[1]])
+    }
     /// The low 32 bits.
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_cvtsi128_si32(a: __m128i) -> i32 { a.0[0] as i32 }
+    pub fn _mm_cvtsi128_si32(a: __m128i) -> i32 {
+        a.0[0] as i32
+    }
     /// The low 64 bits.
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_cvtsi128_si64(a: __m128i) -> i64 { a.0[0] }
+    pub fn _mm_cvtsi128_si64(a: __m128i) -> i64 {
+        a.0[0]
+    }
     /// Each byte is `a - b`, wrapping.
     #[inline]
     #[target_feature(enable = "sse2")]
@@ -190,7 +227,13 @@ pub mod x86_64 {
             let source = if i < 8 { a } else { b };
             let lane = i % 8;
             let value = ((source.0[lane / 4] as u64) >> (16 * (lane % 4))) as u16 as i16;
-            let byte = if value < 0 { 0u8 } else if value > 255 { 255u8 } else { value as u8 };
+            let byte = if value < 0 {
+                0u8
+            } else if value > 255 {
+                255u8
+            } else {
+                value as u8
+            };
             out[i] = byte as i8;
             i += 1;
         }
@@ -226,10 +269,14 @@ pub mod x86_64 {
     /// Thirty-two copies of `a`.
     #[inline]
     #[target_feature(enable = "avx")]
-    pub fn _mm256_set1_epi8(a: i8) -> __m256i { from_bytes256([a; 32]) }
+    pub fn _mm256_set1_epi8(a: i8) -> __m256i {
+        from_bytes256([a; 32])
+    }
     #[inline]
     #[target_feature(enable = "avx")]
-    pub fn _mm256_setzero_si256() -> __m256i { __m256i([0; 4]) }
+    pub fn _mm256_setzero_si256() -> __m256i {
+        __m256i([0; 4])
+    }
     /// Reads 32 bytes. Defined for any `mem_addr`, aligned or not, as the unaligned load is.
     #[inline]
     #[target_feature(enable = "avx")]
@@ -263,7 +310,9 @@ pub mod x86_64 {
         let mut mask = 0i32;
         let mut i = 0;
         while i < 32 {
-            if a[i] < 0 { mask = mask | (1i32 << (i as u32)); }
+            if a[i] < 0 {
+                mask = mask | (1i32 << (i as u32));
+            }
             i += 1;
         }
         mask
@@ -293,7 +342,13 @@ pub mod x86_64 {
     // CPUID and XGETBV.
 
     /// The four registers `CPUID` leaves behind.
-    #[derive(crate::clone::Clone, crate::marker::Copy, crate::cmp::PartialEq, crate::cmp::Eq, crate::fmt::Debug)]
+    #[derive(
+        crate::clone::Clone,
+        crate::marker::Copy,
+        crate::cmp::PartialEq,
+        crate::cmp::Eq,
+        crate::fmt::Debug,
+    )]
     pub struct CpuidResult {
         pub eax: u32,
         pub ebx: u32,
@@ -325,7 +380,9 @@ pub mod x86_64 {
     }
     /// `CPUID` with `leaf` in `eax` and zero in `ecx`.
     #[inline]
-    pub fn __cpuid(leaf: u32) -> CpuidResult { __cpuid_count(leaf, 0) }
+    pub fn __cpuid(leaf: u32) -> CpuidResult {
+        __cpuid_count(leaf, 0)
+    }
     /// The 64-bit time-stamp counter (`RDTSC`): `edx` in the high half, `eax` in the low half.
     #[inline]
     pub unsafe fn _rdtsc() -> u64 {
@@ -402,7 +459,11 @@ pub mod x86_64 {
     #[repr(C, align(64))]
     pub struct __m512i(pub(crate) [i64; 8]);
     impl Copy for __m512i {}
-    impl Clone for __m512i { fn clone(&self) -> Self { *self } }
+    impl Clone for __m512i {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
     impl crate::fmt::Debug for __m512i {
         fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
             crate::fmt::Debug::fmt(&self.0, f)
@@ -422,8 +483,12 @@ pub mod x86_64 {
     pub const _MM_HINT_ET1: i32 = 6;
     pub const _XCR_XFEATURE_ENABLED_MASK: u32 = 0;
 
-    fn bytes512(a: __m512i) -> [i8; 64] { unsafe { crate::mem::transmute::<__m512i, [i8; 64]>(a) } }
-    fn from_bytes512(b: [i8; 64]) -> __m512i { unsafe { crate::mem::transmute::<[i8; 64], __m512i>(b) } }
+    fn bytes512(a: __m512i) -> [i8; 64] {
+        unsafe { crate::mem::transmute::<__m512i, [i8; 64]>(a) }
+    }
+    fn from_bytes512(b: [i8; 64]) -> __m512i {
+        unsafe { crate::mem::transmute::<[i8; 64], __m512i>(b) }
+    }
 
     /// One loop over the bytes: bit `i` of the result, of type `$ty`, is set where `$cond` holds.
     macro_rules! bit_lanes {
@@ -431,7 +496,9 @@ pub mod x86_64 {
             let mut mask: $ty = 0;
             let mut $i = 0;
             while $i < $n {
-                if $cond { mask = mask | ((1 as $ty) << ($i as u32)); }
+                if $cond {
+                    mask = mask | ((1 as $ty) << ($i as u32));
+                }
                 $i += 1;
             }
             mask
@@ -439,21 +506,33 @@ pub mod x86_64 {
     }
     /// Whether bit `$i` of the mask `$k` is set.
     macro_rules! bit_set {
-        ($k:expr, $i:expr) => { (($k >> ($i as u32)) & 1) != 0 };
+        ($k:expr, $i:expr) => {
+            (($k >> ($i as u32)) & 1) != 0
+        };
     }
 
     /// `a - b` on unsigned bytes, stopping at zero.
     fn subs_u8(a: i8, b: i8) -> i8 {
         let (a, b) = (a as u8, b as u8);
-        if a > b { (a - b) as i8 } else { 0 }
+        if a > b {
+            (a - b) as i8
+        } else {
+            0
+        }
     }
     /// `a + b` on unsigned bytes, stopping at 255.
     fn adds_u8(a: i8, b: i8) -> i8 {
         let sum = (a as u8 as u32) + (b as u8 as u32);
-        if sum > 255 { -1 } else { sum as u8 as i8 }
+        if sum > 255 {
+            -1
+        } else {
+            sum as u8 as i8
+        }
     }
     /// `a + b` on bytes, wrapping.
-    fn add_u8(a: i8, b: i8) -> i8 { (((a as u8 as u32) + (b as u8 as u32)) & 0xff) as u8 as i8 }
+    fn add_u8(a: i8, b: i8) -> i8 {
+        (((a as u8 as u32) + (b as u8 as u32)) & 0xff) as u8 as i8
+    }
     /// The four 16-bit lanes of `x`, each shifted right by `imm` bits, zeros shifted in; a count above 15 gives zero.
     fn srli16_word(x: i64, imm: u32) -> i64 {
         let mut out = 0u64;
@@ -469,7 +548,9 @@ pub mod x86_64 {
     /// The 128-bit half of `a` and `b` that one `VPERM2I128` control nibble names: bits 1:0 pick `a` low, `a` high,
     /// `b` low or `b` high, and bit 3 gives zero.
     fn select128(a: __m256i, b: __m256i, control: i32) -> [i64; 2] {
-        if (control & 8) != 0 { return [0, 0]; }
+        if (control & 8) != 0 {
+            return [0, 0];
+        }
         let source = if (control & 2) != 0 { b } else { a };
         let at = ((control & 1) as usize) * 2;
         [source.0[at], source.0[at + 1]]
@@ -500,8 +581,22 @@ pub mod x86_64 {
     #[inline]
     #[target_feature(enable = "sse2")]
     pub fn _mm_setr_epi8(
-        e0: i8, e1: i8, e2: i8, e3: i8, e4: i8, e5: i8, e6: i8, e7: i8,
-        e8: i8, e9: i8, e10: i8, e11: i8, e12: i8, e13: i8, e14: i8, e15: i8,
+        e0: i8,
+        e1: i8,
+        e2: i8,
+        e3: i8,
+        e4: i8,
+        e5: i8,
+        e6: i8,
+        e7: i8,
+        e8: i8,
+        e9: i8,
+        e10: i8,
+        e11: i8,
+        e12: i8,
+        e13: i8,
+        e14: i8,
+        e15: i8,
     ) -> __m128i {
         from_bytes128([e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15])
     }
@@ -509,8 +604,22 @@ pub mod x86_64 {
     #[inline]
     #[target_feature(enable = "sse2")]
     pub fn _mm_set_epi8(
-        e15: i8, e14: i8, e13: i8, e12: i8, e11: i8, e10: i8, e9: i8, e8: i8,
-        e7: i8, e6: i8, e5: i8, e4: i8, e3: i8, e2: i8, e1: i8, e0: i8,
+        e15: i8,
+        e14: i8,
+        e13: i8,
+        e12: i8,
+        e11: i8,
+        e10: i8,
+        e9: i8,
+        e8: i8,
+        e7: i8,
+        e6: i8,
+        e5: i8,
+        e4: i8,
+        e3: i8,
+        e2: i8,
+        e1: i8,
+        e0: i8,
     ) -> __m128i {
         from_bytes128([e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15])
     }
@@ -525,11 +634,15 @@ pub mod x86_64 {
     /// Two copies of `a`.
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_set1_epi64x(a: i64) -> __m128i { __m128i([a, a]) }
+    pub fn _mm_set1_epi64x(a: i64) -> __m128i {
+        __m128i([a, a])
+    }
     /// `e0` in the low 64 bits, `e1` in the high 64 bits.
     #[inline]
     #[target_feature(enable = "sse2")]
-    pub fn _mm_set_epi64x(e1: i64, e0: i64) -> __m128i { __m128i([e0, e1]) }
+    pub fn _mm_set_epi64x(e1: i64, e0: i64) -> __m128i {
+        __m128i([e0, e1])
+    }
     /// Carry-less 64x64 -> 128-bit product (`PCLMULQDQ`): bit 0 of `IMM8` picks the half of `a`, bit 4 picks the half of `b`.
     #[inline]
     #[target_feature(enable = "pclmulqdq")]
@@ -584,7 +697,13 @@ pub mod x86_64 {
         let shift = IMM8 as u32 as usize;
         from_bytes128(byte_lanes!(16, |i| {
             let k = i + shift;
-            if k < 16 { b[k] } else if k < 32 { a[k - 16] } else { 0 }
+            if k < 16 {
+                b[k]
+            } else if k < 32 {
+                a[k - 16]
+            } else {
+                0
+            }
         }))
     }
     /// Byte `i` is zero when byte `i` of `b` has its top bit set, else byte `b[i] & 15` of `a`.
@@ -599,7 +718,11 @@ pub mod x86_64 {
     #[target_feature(enable = "sse4.1")]
     pub fn _mm_testz_si128(a: __m128i, b: __m128i) -> i32 {
         let both = (a.0[0] & b.0[0]) | (a.0[1] & b.0[1]);
-        if both == 0 { 1 } else { 0 }
+        if both == 0 {
+            1
+        } else {
+            0
+        }
     }
 
     // AVX and AVX2: 256 bits.
@@ -608,28 +731,84 @@ pub mod x86_64 {
     #[inline]
     #[target_feature(enable = "avx")]
     pub fn _mm256_setr_epi8(
-        e0: i8, e1: i8, e2: i8, e3: i8, e4: i8, e5: i8, e6: i8, e7: i8,
-        e8: i8, e9: i8, e10: i8, e11: i8, e12: i8, e13: i8, e14: i8, e15: i8,
-        e16: i8, e17: i8, e18: i8, e19: i8, e20: i8, e21: i8, e22: i8, e23: i8,
-        e24: i8, e25: i8, e26: i8, e27: i8, e28: i8, e29: i8, e30: i8, e31: i8,
+        e0: i8,
+        e1: i8,
+        e2: i8,
+        e3: i8,
+        e4: i8,
+        e5: i8,
+        e6: i8,
+        e7: i8,
+        e8: i8,
+        e9: i8,
+        e10: i8,
+        e11: i8,
+        e12: i8,
+        e13: i8,
+        e14: i8,
+        e15: i8,
+        e16: i8,
+        e17: i8,
+        e18: i8,
+        e19: i8,
+        e20: i8,
+        e21: i8,
+        e22: i8,
+        e23: i8,
+        e24: i8,
+        e25: i8,
+        e26: i8,
+        e27: i8,
+        e28: i8,
+        e29: i8,
+        e30: i8,
+        e31: i8,
     ) -> __m256i {
         from_bytes256([
-            e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15,
-            e16, e17, e18, e19, e20, e21, e22, e23, e24, e25, e26, e27, e28, e29, e30, e31,
+            e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18,
+            e19, e20, e21, e22, e23, e24, e25, e26, e27, e28, e29, e30, e31,
         ])
     }
     /// The 32 bytes `e31` (highest) down to `e0` (lowest).
     #[inline]
     #[target_feature(enable = "avx")]
     pub fn _mm256_set_epi8(
-        e31: i8, e30: i8, e29: i8, e28: i8, e27: i8, e26: i8, e25: i8, e24: i8,
-        e23: i8, e22: i8, e21: i8, e20: i8, e19: i8, e18: i8, e17: i8, e16: i8,
-        e15: i8, e14: i8, e13: i8, e12: i8, e11: i8, e10: i8, e9: i8, e8: i8,
-        e7: i8, e6: i8, e5: i8, e4: i8, e3: i8, e2: i8, e1: i8, e0: i8,
+        e31: i8,
+        e30: i8,
+        e29: i8,
+        e28: i8,
+        e27: i8,
+        e26: i8,
+        e25: i8,
+        e24: i8,
+        e23: i8,
+        e22: i8,
+        e21: i8,
+        e20: i8,
+        e19: i8,
+        e18: i8,
+        e17: i8,
+        e16: i8,
+        e15: i8,
+        e14: i8,
+        e13: i8,
+        e12: i8,
+        e11: i8,
+        e10: i8,
+        e9: i8,
+        e8: i8,
+        e7: i8,
+        e6: i8,
+        e5: i8,
+        e4: i8,
+        e3: i8,
+        e2: i8,
+        e1: i8,
+        e0: i8,
     ) -> __m256i {
         from_bytes256([
-            e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15,
-            e16, e17, e18, e19, e20, e21, e22, e23, e24, e25, e26, e27, e28, e29, e30, e31,
+            e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18,
+            e19, e20, e21, e22, e23, e24, e25, e26, e27, e28, e29, e30, e31,
         ])
     }
     /// Sixteen copies of `a`.
@@ -651,15 +830,21 @@ pub mod x86_64 {
     /// Four copies of `a`.
     #[inline]
     #[target_feature(enable = "avx")]
-    pub fn _mm256_set1_epi64x(a: i64) -> __m256i { __m256i([a; 4]) }
+    pub fn _mm256_set1_epi64x(a: i64) -> __m256i {
+        __m256i([a; 4])
+    }
     /// `lo` in the low 128 bits, `hi` in the high 128 bits.
     #[inline]
     #[target_feature(enable = "avx")]
-    pub fn _mm256_set_m128i(hi: __m128i, lo: __m128i) -> __m256i { __m256i([lo.0[0], lo.0[1], hi.0[0], hi.0[1]]) }
+    pub fn _mm256_set_m128i(hi: __m128i, lo: __m128i) -> __m256i {
+        __m256i([lo.0[0], lo.0[1], hi.0[0], hi.0[1]])
+    }
     /// `lo` in the low 128 bits, `hi` in the high 128 bits.
     #[inline]
     #[target_feature(enable = "avx")]
-    pub fn _mm256_setr_m128i(lo: __m128i, hi: __m128i) -> __m256i { __m256i([lo.0[0], lo.0[1], hi.0[0], hi.0[1]]) }
+    pub fn _mm256_setr_m128i(lo: __m128i, hi: __m128i) -> __m256i {
+        __m256i([lo.0[0], lo.0[1], hi.0[0], hi.0[1]])
+    }
     /// Writes 32 bytes. Defined for any `mem_addr`, aligned or not, as the unaligned store is.
     #[inline]
     #[target_feature(enable = "avx")]
@@ -669,17 +854,25 @@ pub mod x86_64 {
     /// The low 128 bits.
     #[inline]
     #[target_feature(enable = "avx")]
-    pub fn _mm256_castsi256_si128(a: __m256i) -> __m128i { __m128i([a.0[0], a.0[1]]) }
+    pub fn _mm256_castsi256_si128(a: __m256i) -> __m128i {
+        __m128i([a.0[0], a.0[1]])
+    }
     /// `a` in the low 128 bits; the high 128 bits are zero here (upstream leaves them undefined).
     #[inline]
     #[target_feature(enable = "avx")]
-    pub fn _mm256_castsi128_si256(a: __m128i) -> __m256i { __m256i([a.0[0], a.0[1], 0, 0]) }
+    pub fn _mm256_castsi128_si256(a: __m128i) -> __m256i {
+        __m256i([a.0[0], a.0[1], 0, 0])
+    }
     /// 1 when `a & b` is all zeros, else 0.
     #[inline]
     #[target_feature(enable = "avx")]
     pub fn _mm256_testz_si256(a: __m256i, b: __m256i) -> i32 {
         let both = (a.0[0] & b.0[0]) | (a.0[1] & b.0[1]) | (a.0[2] & b.0[2]) | (a.0[3] & b.0[3]);
-        if both == 0 { 1 } else { 0 }
+        if both == 0 {
+            1
+        } else {
+            0
+        }
     }
     /// All ones in each byte where `a` is greater than `b` as signed bytes, zero elsewhere.
     #[inline]
@@ -736,14 +929,23 @@ pub mod x86_64 {
     #[rustc_legacy_const_generics(1)]
     pub fn _mm256_srli_epi16<const IMM8: i32>(a: __m256i) -> __m256i {
         let n = IMM8 as u32;
-        __m256i([srli16_word(a.0[0], n), srli16_word(a.0[1], n), srli16_word(a.0[2], n), srli16_word(a.0[3], n)])
+        __m256i([
+            srli16_word(a.0[0], n),
+            srli16_word(a.0[1], n),
+            srli16_word(a.0[2], n),
+            srli16_word(a.0[3], n),
+        ])
     }
     /// Within each 128-bit lane: byte `i` is zero when byte `i` of `b` has its top bit set, else byte `b[i] & 15` of the same lane of `a`.
     #[inline]
     #[target_feature(enable = "avx2")]
     pub fn _mm256_shuffle_epi8(a: __m256i, b: __m256i) -> __m256i {
         let (a, b) = (bytes256(a), bytes256(b));
-        from_bytes256(byte_lanes!(32, |i| if b[i] < 0 { 0 } else { a[(i / 16) * 16 + (b[i] & 15) as usize] }))
+        from_bytes256(byte_lanes!(32, |i| if b[i] < 0 {
+            0
+        } else {
+            a[(i / 16) * 16 + (b[i] & 15) as usize]
+        }))
     }
     /// Within each 128-bit lane, the 32 bytes `a:b` (`a` the high half) shifted right by `IMM8` bytes, the low 16 kept; a count above 31 gives zero.
     #[inline]
@@ -755,7 +957,13 @@ pub mod x86_64 {
         from_bytes256(byte_lanes!(32, |i| {
             let base = (i / 16) * 16;
             let k = (i - base) + shift;
-            if k < 16 { b[base + k] } else if k < 32 { a[base + k - 16] } else { 0 }
+            if k < 16 {
+                b[base + k]
+            } else if k < 32 {
+                a[base + k - 16]
+            } else {
+                0
+            }
         }))
     }
     /// The low 128 bits of the result are the half of `a` or `b` that bits 3:0 of `IMM8` name, the high 128 bits the one bits 7:4 name.
@@ -799,7 +1007,9 @@ pub mod x86_64 {
     /// Sixty-four copies of `a`.
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_set1_epi8(a: i8) -> __m512i { from_bytes512([a; 64]) }
+    pub fn _mm512_set1_epi8(a: i8) -> __m512i {
+        from_bytes512([a; 64])
+    }
     /// Thirty-two copies of `a`.
     #[inline]
     #[target_feature(enable = "avx512f")]
@@ -819,40 +1029,118 @@ pub mod x86_64 {
     /// Eight copies of `a`.
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_set1_epi64(a: i64) -> __m512i { __m512i([a; 8]) }
+    pub fn _mm512_set1_epi64(a: i64) -> __m512i {
+        __m512i([a; 8])
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_setzero_si512() -> __m512i { __m512i([0; 8]) }
+    pub fn _mm512_setzero_si512() -> __m512i {
+        __m512i([0; 8])
+    }
     /// The eight 64-bit lanes `e7` (highest) down to `e0` (lowest).
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_set_epi64(e7: i64, e6: i64, e5: i64, e4: i64, e3: i64, e2: i64, e1: i64, e0: i64) -> __m512i {
+    pub fn _mm512_set_epi64(
+        e7: i64,
+        e6: i64,
+        e5: i64,
+        e4: i64,
+        e3: i64,
+        e2: i64,
+        e1: i64,
+        e0: i64,
+    ) -> __m512i {
         __m512i([e0, e1, e2, e3, e4, e5, e6, e7])
     }
     /// The eight 64-bit lanes `e0` (lowest) to `e7` (highest).
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_setr_epi64(e0: i64, e1: i64, e2: i64, e3: i64, e4: i64, e5: i64, e6: i64, e7: i64) -> __m512i {
+    pub fn _mm512_setr_epi64(
+        e0: i64,
+        e1: i64,
+        e2: i64,
+        e3: i64,
+        e4: i64,
+        e5: i64,
+        e6: i64,
+        e7: i64,
+    ) -> __m512i {
         __m512i([e0, e1, e2, e3, e4, e5, e6, e7])
     }
     /// The 64 bytes `e63` (highest) down to `e0` (lowest).
     #[inline]
     #[target_feature(enable = "avx512f")]
     pub fn _mm512_set_epi8(
-        e63: i8, e62: i8, e61: i8, e60: i8, e59: i8, e58: i8, e57: i8, e56: i8,
-        e55: i8, e54: i8, e53: i8, e52: i8, e51: i8, e50: i8, e49: i8, e48: i8,
-        e47: i8, e46: i8, e45: i8, e44: i8, e43: i8, e42: i8, e41: i8, e40: i8,
-        e39: i8, e38: i8, e37: i8, e36: i8, e35: i8, e34: i8, e33: i8, e32: i8,
-        e31: i8, e30: i8, e29: i8, e28: i8, e27: i8, e26: i8, e25: i8, e24: i8,
-        e23: i8, e22: i8, e21: i8, e20: i8, e19: i8, e18: i8, e17: i8, e16: i8,
-        e15: i8, e14: i8, e13: i8, e12: i8, e11: i8, e10: i8, e9: i8, e8: i8,
-        e7: i8, e6: i8, e5: i8, e4: i8, e3: i8, e2: i8, e1: i8, e0: i8,
+        e63: i8,
+        e62: i8,
+        e61: i8,
+        e60: i8,
+        e59: i8,
+        e58: i8,
+        e57: i8,
+        e56: i8,
+        e55: i8,
+        e54: i8,
+        e53: i8,
+        e52: i8,
+        e51: i8,
+        e50: i8,
+        e49: i8,
+        e48: i8,
+        e47: i8,
+        e46: i8,
+        e45: i8,
+        e44: i8,
+        e43: i8,
+        e42: i8,
+        e41: i8,
+        e40: i8,
+        e39: i8,
+        e38: i8,
+        e37: i8,
+        e36: i8,
+        e35: i8,
+        e34: i8,
+        e33: i8,
+        e32: i8,
+        e31: i8,
+        e30: i8,
+        e29: i8,
+        e28: i8,
+        e27: i8,
+        e26: i8,
+        e25: i8,
+        e24: i8,
+        e23: i8,
+        e22: i8,
+        e21: i8,
+        e20: i8,
+        e19: i8,
+        e18: i8,
+        e17: i8,
+        e16: i8,
+        e15: i8,
+        e14: i8,
+        e13: i8,
+        e12: i8,
+        e11: i8,
+        e10: i8,
+        e9: i8,
+        e8: i8,
+        e7: i8,
+        e6: i8,
+        e5: i8,
+        e4: i8,
+        e3: i8,
+        e2: i8,
+        e1: i8,
+        e0: i8,
     ) -> __m512i {
         from_bytes512([
-            e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15,
-            e16, e17, e18, e19, e20, e21, e22, e23, e24, e25, e26, e27, e28, e29, e30, e31,
-            e32, e33, e34, e35, e36, e37, e38, e39, e40, e41, e42, e43, e44, e45, e46, e47,
-            e48, e49, e50, e51, e52, e53, e54, e55, e56, e57, e58, e59, e60, e61, e62, e63,
+            e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18,
+            e19, e20, e21, e22, e23, e24, e25, e26, e27, e28, e29, e30, e31, e32, e33, e34, e35,
+            e36, e37, e38, e39, e40, e41, e42, e43, e44, e45, e46, e47, e48, e49, e50, e51, e52,
+            e53, e54, e55, e56, e57, e58, e59, e60, e61, e62, e63,
         ])
     }
     /// Reads 64 bytes. Defined for any `mem_addr`, aligned or not, as the unaligned load is.
@@ -886,7 +1174,9 @@ pub mod x86_64 {
         let mut out = [0i8; 64];
         let mut i = 0;
         while i < 64 {
-            if bit_set!(k, i) { out[i] = unsafe { *mem_addr.add(i) }; }
+            if bit_set!(k, i) {
+                out[i] = unsafe { *mem_addr.add(i) };
+            }
             i += 1;
         }
         from_bytes512(out)
@@ -894,11 +1184,17 @@ pub mod x86_64 {
     /// Reads the bytes whose bit in `k` is set and keeps the byte of `src` for the others; the others are not read.
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub unsafe fn _mm512_mask_loadu_epi8(src: __m512i, k: __mmask64, mem_addr: *const i8) -> __m512i {
+    pub unsafe fn _mm512_mask_loadu_epi8(
+        src: __m512i,
+        k: __mmask64,
+        mem_addr: *const i8,
+    ) -> __m512i {
         let mut out = bytes512(src);
         let mut i = 0;
         while i < 64 {
-            if bit_set!(k, i) { out[i] = unsafe { *mem_addr.add(i) }; }
+            if bit_set!(k, i) {
+                out[i] = unsafe { *mem_addr.add(i) };
+            }
             i += 1;
         }
         from_bytes512(out)
@@ -910,7 +1206,11 @@ pub mod x86_64 {
         let a = bytes512(a);
         let mut i = 0;
         while i < 64 {
-            if bit_set!(k, i) { unsafe { *mem_addr.add(i) = a[i]; } }
+            if bit_set!(k, i) {
+                unsafe {
+                    *mem_addr.add(i) = a[i];
+                }
+            }
             i += 1;
         }
     }
@@ -919,7 +1219,10 @@ pub mod x86_64 {
     pub fn _mm512_and_si512(a: __m512i, b: __m512i) -> __m512i {
         let mut out = [0i64; 8];
         let mut i = 0;
-        while i < 8 { out[i] = a.0[i] & b.0[i]; i += 1; }
+        while i < 8 {
+            out[i] = a.0[i] & b.0[i];
+            i += 1;
+        }
         __m512i(out)
     }
     /// `!a & b`.
@@ -928,7 +1231,10 @@ pub mod x86_64 {
     pub fn _mm512_andnot_si512(a: __m512i, b: __m512i) -> __m512i {
         let mut out = [0i64; 8];
         let mut i = 0;
-        while i < 8 { out[i] = !a.0[i] & b.0[i]; i += 1; }
+        while i < 8 {
+            out[i] = !a.0[i] & b.0[i];
+            i += 1;
+        }
         __m512i(out)
     }
     #[inline]
@@ -936,7 +1242,10 @@ pub mod x86_64 {
     pub fn _mm512_or_si512(a: __m512i, b: __m512i) -> __m512i {
         let mut out = [0i64; 8];
         let mut i = 0;
-        while i < 8 { out[i] = a.0[i] | b.0[i]; i += 1; }
+        while i < 8 {
+            out[i] = a.0[i] | b.0[i];
+            i += 1;
+        }
         __m512i(out)
     }
     #[inline]
@@ -944,14 +1253,21 @@ pub mod x86_64 {
     pub fn _mm512_xor_si512(a: __m512i, b: __m512i) -> __m512i {
         let mut out = [0i64; 8];
         let mut i = 0;
-        while i < 8 { out[i] = a.0[i] ^ b.0[i]; i += 1; }
+        while i < 8 {
+            out[i] = a.0[i] ^ b.0[i];
+            i += 1;
+        }
         __m512i(out)
     }
     /// Each bit of the result is bit `(a << 2) | (b << 1) | c` of `IMM8`, where `a`, `b` and `c` are the bits of the three operands there.
     #[inline]
     #[target_feature(enable = "avx512f")]
     #[rustc_legacy_const_generics(3)]
-    pub fn _mm512_ternarylogic_epi32<const IMM8: i32>(a: __m512i, b: __m512i, c: __m512i) -> __m512i {
+    pub fn _mm512_ternarylogic_epi32<const IMM8: i32>(
+        a: __m512i,
+        b: __m512i,
+        c: __m512i,
+    ) -> __m512i {
         let imm = IMM8 as u32;
         let mut out = [0i64; 8];
         let mut lane = 0;
@@ -980,7 +1296,10 @@ pub mod x86_64 {
     pub fn _mm512_srli_epi16<const IMM8: u32>(a: __m512i) -> __m512i {
         let mut out = [0i64; 8];
         let mut i = 0;
-        while i < 8 { out[i] = srli16_word(a.0[i], IMM8); i += 1; }
+        while i < 8 {
+            out[i] = srli16_word(a.0[i], IMM8);
+            i += 1;
+        }
         __m512i(out)
     }
     /// Each byte is `a + b`, wrapping.
@@ -1016,7 +1335,11 @@ pub mod x86_64 {
     #[target_feature(enable = "avx512bw")]
     pub fn _mm512_mask_subs_epu8(src: __m512i, k: __mmask64, a: __m512i, b: __m512i) -> __m512i {
         let (src, a, b) = (bytes512(src), bytes512(a), bytes512(b));
-        from_bytes512(byte_lanes!(64, |i| if bit_set!(k, i) { subs_u8(a[i], b[i]) } else { src[i] }))
+        from_bytes512(byte_lanes!(64, |i| if bit_set!(k, i) {
+            subs_u8(a[i], b[i])
+        } else {
+            src[i]
+        }))
     }
     /// The bytes of `subs_epu8` where the bit in `k` is set, zero elsewhere.
     #[inline]
@@ -1051,7 +1374,11 @@ pub mod x86_64 {
     #[target_feature(enable = "avx512bw")]
     pub fn _mm512_shuffle_epi8(a: __m512i, b: __m512i) -> __m512i {
         let (a, b) = (bytes512(a), bytes512(b));
-        from_bytes512(byte_lanes!(64, |i| if b[i] < 0 { 0 } else { a[(i / 16) * 16 + (b[i] & 15) as usize] }))
+        from_bytes512(byte_lanes!(64, |i| if b[i] < 0 {
+            0
+        } else {
+            a[(i / 16) * 16 + (b[i] & 15) as usize]
+        }))
     }
     /// Within each 128-bit lane, the 32 bytes `a:b` (`a` the high half) shifted right by `IMM8` bytes, the low 16 kept; a count above 31 gives zero.
     #[inline]
@@ -1063,7 +1390,13 @@ pub mod x86_64 {
         from_bytes512(byte_lanes!(64, |i| {
             let base = (i / 16) * 16;
             let k = (i - base) + shift;
-            if k < 16 { b[base + k] } else if k < 32 { a[base + k - 16] } else { 0 }
+            if k < 16 {
+                b[base + k]
+            } else if k < 32 {
+                a[base + k - 16]
+            } else {
+                0
+            }
         }))
     }
     /// Each 64-bit lane of the result is a lane of `a` or `b`: bits 2:0 of the same lane of `idx` pick which, and bit 3 picks `b` over `a`.
@@ -1092,7 +1425,11 @@ pub mod x86_64 {
     #[target_feature(enable = "avx512vbmi")]
     pub fn _mm512_maskz_permutexvar_epi8(k: __mmask64, idx: __m512i, a: __m512i) -> __m512i {
         let (idx, a) = (bytes512(idx), bytes512(a));
-        from_bytes512(byte_lanes!(64, |i| if bit_set!(k, i) { a[(idx[i] & 63) as usize] } else { 0 }))
+        from_bytes512(byte_lanes!(64, |i| if bit_set!(k, i) {
+            a[(idx[i] & 63) as usize]
+        } else {
+            0
+        }))
     }
     /// Byte `i` of the result is a byte of `a` or `b`: bits 5:0 of `idx[i]` pick which, and bit 6 picks `b` over `a`.
     #[inline]
@@ -1101,7 +1438,11 @@ pub mod x86_64 {
         let (a, idx, b) = (bytes512(a), bytes512(idx), bytes512(b));
         from_bytes512(byte_lanes!(64, |i| {
             let at = (idx[i] & 63) as usize;
-            if (idx[i] & 64) != 0 { b[at] } else { a[at] }
+            if (idx[i] & 64) != 0 {
+                b[at]
+            } else {
+                a[at]
+            }
         }))
     }
     /// The low 256 bits when bit 0 of `IMM1` is clear, else the high 256 bits.
@@ -1136,19 +1477,27 @@ pub mod x86_64 {
     /// The low 256 bits.
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_castsi512_si256(a: __m512i) -> __m256i { __m256i([a.0[0], a.0[1], a.0[2], a.0[3]]) }
+    pub fn _mm512_castsi512_si256(a: __m512i) -> __m256i {
+        __m256i([a.0[0], a.0[1], a.0[2], a.0[3]])
+    }
     /// The low 128 bits.
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_castsi512_si128(a: __m512i) -> __m128i { __m128i([a.0[0], a.0[1]]) }
+    pub fn _mm512_castsi512_si128(a: __m512i) -> __m128i {
+        __m128i([a.0[0], a.0[1]])
+    }
     /// `a` in the low 256 bits; the high 256 bits are zero here (upstream leaves them undefined).
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_castsi256_si512(a: __m256i) -> __m512i { __m512i([a.0[0], a.0[1], a.0[2], a.0[3], 0, 0, 0, 0]) }
+    pub fn _mm512_castsi256_si512(a: __m256i) -> __m512i {
+        __m512i([a.0[0], a.0[1], a.0[2], a.0[3], 0, 0, 0, 0])
+    }
     /// `a` in the low 256 bits, zero in the high 256 bits.
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_zextsi256_si512(a: __m256i) -> __m512i { __m512i([a.0[0], a.0[1], a.0[2], a.0[3], 0, 0, 0, 0]) }
+    pub fn _mm512_zextsi256_si512(a: __m256i) -> __m512i {
+        __m512i([a.0[0], a.0[1], a.0[2], a.0[3], 0, 0, 0, 0])
+    }
     /// Bit `i` is the top bit of byte `i`.
     #[inline]
     #[target_feature(enable = "avx512bw")]
@@ -1172,7 +1521,9 @@ pub mod x86_64 {
     /// `_mm512_test_epi8_mask` anded with `k1`.
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _mm512_mask_test_epi8_mask(k1: __mmask64, a: __m512i, b: __m512i) -> __mmask64 { k1 & _mm512_test_epi8_mask(a, b) }
+    pub fn _mm512_mask_test_epi8_mask(k1: __mmask64, a: __m512i, b: __m512i) -> __mmask64 {
+        k1 & _mm512_test_epi8_mask(a, b)
+    }
     /// Bit `i` is set where `a[i] & b[i]` is zero.
     #[inline]
     #[target_feature(enable = "avx512bw")]
@@ -1190,7 +1541,9 @@ pub mod x86_64 {
     /// `_mm512_cmpeq_epi8_mask` anded with `k1`.
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _mm512_mask_cmpeq_epi8_mask(k1: __mmask64, a: __m512i, b: __m512i) -> __mmask64 { k1 & _mm512_cmpeq_epi8_mask(a, b) }
+    pub fn _mm512_mask_cmpeq_epi8_mask(k1: __mmask64, a: __m512i, b: __m512i) -> __mmask64 {
+        k1 & _mm512_cmpeq_epi8_mask(a, b)
+    }
     /// Bit `i` is set where the bytes are not equal.
     #[inline]
     #[target_feature(enable = "avx512bw")]
@@ -1229,7 +1582,9 @@ pub mod x86_64 {
     /// `_mm512_cmplt_epu8_mask` anded with `k1`.
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _mm512_mask_cmplt_epu8_mask(k1: __mmask64, a: __m512i, b: __m512i) -> __mmask64 { k1 & _mm512_cmplt_epu8_mask(a, b) }
+    pub fn _mm512_mask_cmplt_epu8_mask(k1: __mmask64, a: __m512i, b: __m512i) -> __mmask64 {
+        k1 & _mm512_cmplt_epu8_mask(a, b)
+    }
     /// Bit `i` is set where `a[i]` is greater than `b[i]` as unsigned bytes.
     #[inline]
     #[target_feature(enable = "avx512bw")]
@@ -1264,106 +1619,172 @@ pub mod x86_64 {
 
     #[inline]
     #[target_feature(enable = "avx512dq")]
-    pub fn _kand_mask8(a: __mmask8, b: __mmask8) -> __mmask8 { a & b }
+    pub fn _kand_mask8(a: __mmask8, b: __mmask8) -> __mmask8 {
+        a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512dq")]
-    pub fn _kor_mask8(a: __mmask8, b: __mmask8) -> __mmask8 { a | b }
+    pub fn _kor_mask8(a: __mmask8, b: __mmask8) -> __mmask8 {
+        a | b
+    }
     #[inline]
     #[target_feature(enable = "avx512dq")]
-    pub fn _kxor_mask8(a: __mmask8, b: __mmask8) -> __mmask8 { a ^ b }
+    pub fn _kxor_mask8(a: __mmask8, b: __mmask8) -> __mmask8 {
+        a ^ b
+    }
     #[inline]
     #[target_feature(enable = "avx512dq")]
-    pub fn _kandn_mask8(a: __mmask8, b: __mmask8) -> __mmask8 { !a & b }
+    pub fn _kandn_mask8(a: __mmask8, b: __mmask8) -> __mmask8 {
+        !a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512dq")]
-    pub fn _knot_mask8(a: __mmask8) -> __mmask8 { !a }
+    pub fn _knot_mask8(a: __mmask8) -> __mmask8 {
+        !a
+    }
     #[inline]
     #[target_feature(enable = "avx512dq")]
-    pub fn _cvtmask8_u32(a: __mmask8) -> u32 { a as u32 }
+    pub fn _cvtmask8_u32(a: __mmask8) -> u32 {
+        a as u32
+    }
     #[inline]
     #[target_feature(enable = "avx512dq")]
-    pub fn _cvtu32_mask8(a: u32) -> __mmask8 { a as u8 }
+    pub fn _cvtu32_mask8(a: u32) -> __mmask8 {
+        a as u8
+    }
 
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _kand_mask16(a: __mmask16, b: __mmask16) -> __mmask16 { a & b }
+    pub fn _kand_mask16(a: __mmask16, b: __mmask16) -> __mmask16 {
+        a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _kor_mask16(a: __mmask16, b: __mmask16) -> __mmask16 { a | b }
+    pub fn _kor_mask16(a: __mmask16, b: __mmask16) -> __mmask16 {
+        a | b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _kxor_mask16(a: __mmask16, b: __mmask16) -> __mmask16 { a ^ b }
+    pub fn _kxor_mask16(a: __mmask16, b: __mmask16) -> __mmask16 {
+        a ^ b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _kandn_mask16(a: __mmask16, b: __mmask16) -> __mmask16 { !a & b }
+    pub fn _kandn_mask16(a: __mmask16, b: __mmask16) -> __mmask16 {
+        !a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _knot_mask16(a: __mmask16) -> __mmask16 { !a }
+    pub fn _knot_mask16(a: __mmask16) -> __mmask16 {
+        !a
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _cvtmask16_u32(a: __mmask16) -> u32 { a as u32 }
+    pub fn _cvtmask16_u32(a: __mmask16) -> u32 {
+        a as u32
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _cvtu32_mask16(a: u32) -> __mmask16 { a as u16 }
+    pub fn _cvtu32_mask16(a: u32) -> __mmask16 {
+        a as u16
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_kand(a: __mmask16, b: __mmask16) -> __mmask16 { a & b }
+    pub fn _mm512_kand(a: __mmask16, b: __mmask16) -> __mmask16 {
+        a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_kor(a: __mmask16, b: __mmask16) -> __mmask16 { a | b }
+    pub fn _mm512_kor(a: __mmask16, b: __mmask16) -> __mmask16 {
+        a | b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_kxor(a: __mmask16, b: __mmask16) -> __mmask16 { a ^ b }
+    pub fn _mm512_kxor(a: __mmask16, b: __mmask16) -> __mmask16 {
+        a ^ b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_kandn(a: __mmask16, b: __mmask16) -> __mmask16 { !a & b }
+    pub fn _mm512_kandn(a: __mmask16, b: __mmask16) -> __mmask16 {
+        !a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512f")]
-    pub fn _mm512_knot(a: __mmask16) -> __mmask16 { !a }
+    pub fn _mm512_knot(a: __mmask16) -> __mmask16 {
+        !a
+    }
 
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kand_mask32(a: __mmask32, b: __mmask32) -> __mmask32 { a & b }
+    pub fn _kand_mask32(a: __mmask32, b: __mmask32) -> __mmask32 {
+        a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kor_mask32(a: __mmask32, b: __mmask32) -> __mmask32 { a | b }
+    pub fn _kor_mask32(a: __mmask32, b: __mmask32) -> __mmask32 {
+        a | b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kxor_mask32(a: __mmask32, b: __mmask32) -> __mmask32 { a ^ b }
+    pub fn _kxor_mask32(a: __mmask32, b: __mmask32) -> __mmask32 {
+        a ^ b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kandn_mask32(a: __mmask32, b: __mmask32) -> __mmask32 { !a & b }
+    pub fn _kandn_mask32(a: __mmask32, b: __mmask32) -> __mmask32 {
+        !a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _knot_mask32(a: __mmask32) -> __mmask32 { !a }
+    pub fn _knot_mask32(a: __mmask32) -> __mmask32 {
+        !a
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _cvtmask32_u32(a: __mmask32) -> u32 { a }
+    pub fn _cvtmask32_u32(a: __mmask32) -> u32 {
+        a
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _cvtu32_mask32(a: u32) -> __mmask32 { a }
+    pub fn _cvtu32_mask32(a: u32) -> __mmask32 {
+        a
+    }
 
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kand_mask64(a: __mmask64, b: __mmask64) -> __mmask64 { a & b }
+    pub fn _kand_mask64(a: __mmask64, b: __mmask64) -> __mmask64 {
+        a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kor_mask64(a: __mmask64, b: __mmask64) -> __mmask64 { a | b }
+    pub fn _kor_mask64(a: __mmask64, b: __mmask64) -> __mmask64 {
+        a | b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kxor_mask64(a: __mmask64, b: __mmask64) -> __mmask64 { a ^ b }
+    pub fn _kxor_mask64(a: __mmask64, b: __mmask64) -> __mmask64 {
+        a ^ b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _kandn_mask64(a: __mmask64, b: __mmask64) -> __mmask64 { !a & b }
+    pub fn _kandn_mask64(a: __mmask64, b: __mmask64) -> __mmask64 {
+        !a & b
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _knot_mask64(a: __mmask64) -> __mmask64 { !a }
+    pub fn _knot_mask64(a: __mmask64) -> __mmask64 {
+        !a
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _cvtmask64_u64(a: __mmask64) -> u64 { a }
+    pub fn _cvtmask64_u64(a: __mmask64) -> u64 {
+        a
+    }
     #[inline]
     #[target_feature(enable = "avx512bw")]
-    pub fn _cvtu64_mask64(a: u64) -> __mmask64 { a }
+    pub fn _cvtu64_mask64(a: u64) -> __mmask64 {
+        a
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -1554,7 +1975,10 @@ pub mod aarch64 {
         ($n:expr, $out:ident, |$i:ident| $body:expr) => {{
             let mut out = [0; $n];
             let mut $i = 0;
-            while $i < $n { out[$i] = $body; $i += 1; }
+            while $i < $n {
+                out[$i] = $body;
+                $i += 1;
+            }
             $out(out)
         }};
     }
@@ -1563,14 +1987,23 @@ pub mod aarch64 {
         ($n:expr, $out:ident, |$i:ident| $body:expr) => {{
             let mut out = [0.0f32; $n];
             let mut $i = 0;
-            while $i < $n { out[$i] = $body; $i += 1; }
+            while $i < $n {
+                out[$i] = $body;
+                $i += 1;
+            }
             $out(out)
         }};
     }
 
-    pub fn vdup_n_u8(value: u8) -> uint8x8_t { uint8x8_t([value; 8]) }
-    pub fn vdupq_n_u8(value: u8) -> uint8x16_t { uint8x16_t([value; 16]) }
-    pub fn vdupq_n_s16(value: i16) -> int16x8_t { int16x8_t([value; 8]) }
+    pub fn vdup_n_u8(value: u8) -> uint8x8_t {
+        uint8x8_t([value; 8])
+    }
+    pub fn vdupq_n_u8(value: u8) -> uint8x16_t {
+        uint8x16_t([value; 16])
+    }
+    pub fn vdupq_n_s16(value: i16) -> int16x8_t {
+        int16x8_t([value; 8])
+    }
 
     /// Reads 8 bytes. `ptr` need not be aligned.
     pub unsafe fn vld1_u8(ptr: *const u8) -> uint8x8_t {
@@ -1585,6 +2018,157 @@ pub mod aarch64 {
         unsafe { crate::ptr::write_unaligned(ptr as *mut [u8; 8], value.0) }
     }
 
+    // CRC instructions consume the low bits of the input first, without complementing the CRC.
+    fn crc32(mut crc: u32, mut data: u64, bits: u32, polynomial: u32) -> u32 {
+        let mut i = 0;
+        while i < bits {
+            let bit = (crc ^ data as u32) & 1;
+            crc = (crc >> 1) ^ if bit != 0 { polynomial } else { 0 };
+            data >>= 1;
+            i += 1;
+        }
+        crc
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32b(crc: u32, data: u8) -> u32 {
+        crc32(crc, data as u64, 8, 0xEDB8_8320)
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32h(crc: u32, data: u16) -> u32 {
+        crc32(crc, data as u64, 16, 0xEDB8_8320)
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32w(crc: u32, data: u32) -> u32 {
+        crc32(crc, data as u64, 32, 0xEDB8_8320)
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32d(crc: u32, data: u64) -> u32 {
+        crc32(crc, data as u64, 64, 0xEDB8_8320)
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32cb(crc: u32, data: u8) -> u32 {
+        crc32(crc, data as u64, 8, 0x82F6_3B78)
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32ch(crc: u32, data: u16) -> u32 {
+        crc32(crc, data as u64, 16, 0x82F6_3B78)
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32cw(crc: u32, data: u32) -> u32 {
+        crc32(crc, data as u64, 32, 0x82F6_3B78)
+    }
+
+    #[inline]
+    #[target_feature(enable = "crc")]
+    pub unsafe fn __crc32cd(crc: u32, data: u64) -> u32 {
+        crc32(crc, data as u64, 64, 0x82F6_3B78)
+    }
+
+    /// Reads four 32-bit lanes. `ptr` need not be aligned.
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub unsafe fn vld1q_u32(ptr: *const u32) -> uint32x4_t {
+        uint32x4_t(unsafe { crate::ptr::read_unaligned(ptr as *const [u32; 4]) })
+    }
+
+    /// Writes four 32-bit lanes. `ptr` need not be aligned.
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub unsafe fn vst1q_u32(ptr: *mut u32, value: uint32x4_t) {
+        unsafe { crate::ptr::write_unaligned(ptr as *mut [u32; 4], value.0) }
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub fn vrev32q_u8(a: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| a.0[i ^ 3])
+    }
+
+    // Four SHA-256 rounds, with the message words already added to their round constants.
+    fn sha256_rounds(mut abcd: [u32; 4], mut efgh: [u32; 4], wk: [u32; 4]) -> ([u32; 4], [u32; 4]) {
+        let mut i = 0;
+        while i < 4 {
+            let [a, b, c, d] = abcd;
+            let [e, f, g, h] = efgh;
+            let sum0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let sum1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t1 = h.wrapping_add(sum1).wrapping_add(ch).wrapping_add(wk[i]);
+            let t2 = sum0.wrapping_add(maj);
+            abcd = [t1.wrapping_add(t2), a, b, c];
+            efgh = [d.wrapping_add(t1), e, f, g];
+            i += 1;
+        }
+        (abcd, efgh)
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon,sha2")]
+    pub fn vsha256hq_u32(abcd: uint32x4_t, efgh: uint32x4_t, wk: uint32x4_t) -> uint32x4_t {
+        uint32x4_t(sha256_rounds(abcd.0, efgh.0, wk.0).0)
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon,sha2")]
+    pub fn vsha256h2q_u32(efgh: uint32x4_t, abcd: uint32x4_t, wk: uint32x4_t) -> uint32x4_t {
+        uint32x4_t(sha256_rounds(abcd.0, efgh.0, wk.0).1)
+    }
+
+    fn sha256_sigma0(x: u32) -> u32 {
+        x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3)
+    }
+
+    fn sha256_sigma1(x: u32) -> u32 {
+        x.rotate_right(17) ^ x.rotate_right(19) ^ (x >> 10)
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon,sha2")]
+    pub fn vsha256su0q_u32(w0_3: uint32x4_t, w4_7: uint32x4_t) -> uint32x4_t {
+        lanes!(4, uint32x4_t, |i| w0_3.0[i].wrapping_add(sha256_sigma0(if i < 3 {
+            w0_3.0[i + 1]
+        } else {
+            w4_7.0[0]
+        })))
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon,sha2")]
+    pub fn vsha256su1q_u32(tw0_3: uint32x4_t, w8_11: uint32x4_t, w12_15: uint32x4_t) -> uint32x4_t {
+        let mut out = [0u32; 4];
+        let mut i = 0;
+        while i < 4 {
+            let w7 = if i == 0 {
+                w8_11.0[1]
+            } else if i == 1 {
+                w8_11.0[2]
+            } else if i == 2 {
+                w8_11.0[3]
+            } else {
+                w12_15.0[0]
+            };
+            let w2 = if i < 2 { w12_15.0[i + 2] } else { out[i - 2] };
+            out[i] = tw0_3.0[i].wrapping_add(w7).wrapping_add(sha256_sigma1(w2));
+            i += 1;
+        }
+        uint32x4_t(out)
+    }
+
     pub fn vceq_u8(a: uint8x8_t, b: uint8x8_t) -> uint8x8_t {
         lanes!(8, uint8x8_t, |i| if a.0[i] == b.0[i] { 0xff } else { 0 })
     }
@@ -1592,26 +2176,44 @@ pub mod aarch64 {
         lanes!(16, uint8x16_t, |i| if a.0[i] == b.0[i] { 0xff } else { 0 })
     }
     /// All ones in each lane that is negative.
-    pub fn vcltz_s8(a: int8x8_t) -> uint8x8_t { lanes!(8, uint8x8_t, |i| if a.0[i] < 0 { 0xff } else { 0 }) }
+    pub fn vcltz_s8(a: int8x8_t) -> uint8x8_t {
+        lanes!(8, uint8x8_t, |i| if a.0[i] < 0 { 0xff } else { 0 })
+    }
     /// All ones in each lane that is zero or positive.
-    pub fn vcgez_s8(a: int8x8_t) -> uint8x8_t { lanes!(8, uint8x8_t, |i| if a.0[i] >= 0 { 0xff } else { 0 }) }
+    pub fn vcgez_s8(a: int8x8_t) -> uint8x8_t {
+        lanes!(8, uint8x8_t, |i| if a.0[i] >= 0 { 0xff } else { 0 })
+    }
 
-    pub fn vorr_u8(a: uint8x8_t, b: uint8x8_t) -> uint8x8_t { lanes!(8, uint8x8_t, |i| a.0[i] | b.0[i]) }
-    pub fn vorrq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t { lanes!(16, uint8x16_t, |i| a.0[i] | b.0[i]) }
-    pub fn vandq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t { lanes!(16, uint8x16_t, |i| a.0[i] & b.0[i]) }
+    pub fn vorr_u8(a: uint8x8_t, b: uint8x8_t) -> uint8x8_t {
+        lanes!(8, uint8x8_t, |i| a.0[i] | b.0[i])
+    }
+    pub fn vorrq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| a.0[i] | b.0[i])
+    }
+    pub fn vandq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| a.0[i] & b.0[i])
+    }
 
     /// Pairwise maximum: the low half takes adjacent pairs of `a`, the high half adjacent pairs of `b`.
     pub fn vpmaxq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| {
             let from = if i < 8 { &a.0 } else { &b.0 };
             let (x, y) = (from[(i % 8) * 2], from[(i % 8) * 2 + 1]);
-            if x < y { y } else { x }
+            if x < y {
+                y
+            } else {
+                x
+            }
         })
     }
 
     // Reinterpretations keep the bytes as they sit in memory.
-    pub fn vreinterpret_s8_u8(a: uint8x8_t) -> int8x8_t { lanes!(8, int8x8_t, |i| a.0[i] as i8) }
-    pub fn vreinterpret_u64_u8(a: uint8x8_t) -> uint64x1_t { uint64x1_t([u64::from_ne_bytes(a.0)]) }
+    pub fn vreinterpret_s8_u8(a: uint8x8_t) -> int8x8_t {
+        lanes!(8, int8x8_t, |i| a.0[i] as i8)
+    }
+    pub fn vreinterpret_u64_u8(a: uint8x8_t) -> uint64x1_t {
+        uint64x1_t([u64::from_ne_bytes(a.0)])
+    }
     pub fn vreinterpretq_u16_u8(a: uint8x16_t) -> uint16x8_t {
         lanes!(8, uint16x8_t, |i| u16::from_ne_bytes([a.0[i * 2], a.0[i * 2 + 1]]))
     }
@@ -1619,7 +2221,16 @@ pub mod aarch64 {
         lanes!(2, uint64x2_t, |i| {
             let b = &a.0;
             let at = i * 8;
-            u64::from_ne_bytes([b[at], b[at + 1], b[at + 2], b[at + 3], b[at + 4], b[at + 5], b[at + 6], b[at + 7]])
+            u64::from_ne_bytes([
+                b[at],
+                b[at + 1],
+                b[at + 2],
+                b[at + 3],
+                b[at + 4],
+                b[at + 5],
+                b[at + 6],
+                b[at + 7],
+            ])
         })
     }
 
@@ -1630,10 +2241,14 @@ pub mod aarch64 {
     }
     /// Called as `vget_lane_u64::<LANE>(v)` or `vget_lane_u64(v, LANE)`.
     #[rustc_legacy_const_generics(1)]
-    pub fn vget_lane_u64<const LANE: i32>(v: uint64x1_t) -> u64 { v.0[LANE as usize] }
+    pub fn vget_lane_u64<const LANE: i32>(v: uint64x1_t) -> u64 {
+        v.0[LANE as usize]
+    }
     /// Called as `vgetq_lane_u64::<LANE>(v)` or `vgetq_lane_u64(v, LANE)`.
     #[rustc_legacy_const_generics(1)]
-    pub fn vgetq_lane_u64<const LANE: i32>(v: uint64x2_t) -> u64 { v.0[LANE as usize] }
+    pub fn vgetq_lane_u64<const LANE: i32>(v: uint64x2_t) -> u64 {
+        v.0[LANE as usize]
+    }
 
     pub fn vaddl_u8(a: uint8x8_t, b: uint8x8_t) -> uint16x8_t {
         lanes!(8, uint16x8_t, |i| (a.0[i] as u16) + (b.0[i] as u16))
@@ -1654,7 +2269,13 @@ pub mod aarch64 {
         lanes!(8, int16x8_t, |i| a.0[i].wrapping_sub(b.0[i].wrapping_mul(c)))
     }
     pub fn vqmovun_s16(a: int16x8_t) -> uint8x8_t {
-        lanes!(8, uint8x8_t, |i| if a.0[i] <= 0 { 0 } else if a.0[i] >= 255 { 255 } else { a.0[i] as u8 })
+        lanes!(8, uint8x8_t, |i| if a.0[i] <= 0 {
+            0
+        } else if a.0[i] >= 255 {
+            255
+        } else {
+            a.0[i] as u8
+        })
     }
     pub fn vreinterpretq_s16_u16(a: uint16x8_t) -> int16x8_t {
         lanes!(8, int16x8_t, |i| a.0[i] as i16)
@@ -1663,7 +2284,8 @@ pub mod aarch64 {
         lanes!(8, uint8x8_t, |i| (((a.0[i] as u16) + (b.0[i] as u16) + 1) >> 1) as u8)
     }
     pub unsafe fn vrshrn_n_u16(a: uint16x8_t, n: i32) -> uint8x8_t {
-        lanes!(8, uint8x8_t, |i| (((a.0[i] as u32) + (1u32 << ((n - 1) as u32))) >> (n as u32)) as u8)
+        lanes!(8, uint8x8_t, |i| (((a.0[i] as u32) + (1u32 << ((n - 1) as u32))) >> (n as u32))
+            as u8)
     }
     pub unsafe fn vshrq_n_s16(a: int16x8_t, n: i32) -> int16x8_t {
         lanes!(8, int16x8_t, |i| a.0[i] >> (n as i16))
@@ -1681,14 +2303,20 @@ pub mod aarch64 {
     pub unsafe fn vqtbl1q_u8(t: uint8x16_t, idx: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| {
             let j = idx.0[i] as usize;
-            if j < 16 { t.0[j] } else { 0 }
+            if j < 16 {
+                t.0[j]
+            } else {
+                0
+            }
         })
     }
     pub unsafe fn vmaxvq_u8(a: uint8x16_t) -> u8 {
         let mut m = 0u8;
         let mut i = 0;
         while i < 16 {
-            if a.0[i] > m { m = a.0[i]; }
+            if a.0[i] > m {
+                m = a.0[i];
+            }
             i += 1;
         }
         m
@@ -1708,7 +2336,11 @@ pub mod aarch64 {
     pub unsafe fn vqtbx1q_u8(a: uint8x16_t, t: uint8x16_t, idx: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| {
             let j = idx.0[i] as usize;
-            if j < 16 { t.0[j] } else { a.0[i] }
+            if j < 16 {
+                t.0[j]
+            } else {
+                a.0[i]
+            }
         })
     }
     pub unsafe fn vcgeq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
@@ -1726,7 +2358,11 @@ pub mod aarch64 {
     pub unsafe fn vextq_u8<const N: i32>(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| {
             let k = (N as usize) + i;
-            if k < 16 { a.0[k] } else { b.0[k - 16] }
+            if k < 16 {
+                a.0[k]
+            } else {
+                b.0[k - 16]
+            }
         })
     }
     pub unsafe fn vsubq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
@@ -1749,15 +2385,21 @@ pub mod aarch64 {
         let mut product: u128 = 0;
         let mut bit = 0;
         while bit < 64 {
-            if (b >> bit) & 1 != 0 { product ^= (a as u128) << bit; }
+            if (b >> bit) & 1 != 0 {
+                product ^= (a as u128) << bit;
+            }
             bit += 1;
         }
         product
     }
 
     // f32 NEON operations
-    pub fn vdupq_n_f32(value: f32) -> float32x4_t { float32x4_t([value; 4]) }
-    pub fn vdup_n_f32(value: f32) -> float32x2_t { float32x2_t([value; 2]) }
+    pub fn vdupq_n_f32(value: f32) -> float32x4_t {
+        float32x4_t([value; 4])
+    }
+    pub fn vdup_n_f32(value: f32) -> float32x2_t {
+        float32x2_t([value; 2])
+    }
     pub fn vdup_lane_f32(a: float32x2_t, lane: i32) -> float32x2_t {
         float32x2_t([a.0[lane as usize]; 2])
     }
@@ -1777,10 +2419,7 @@ pub mod aarch64 {
     }
     pub unsafe fn vld1_f32(ptr: *const f32) -> float32x2_t {
         unsafe {
-            float32x2_t([
-                crate::ptr::read_unaligned(ptr),
-                crate::ptr::read_unaligned(ptr.add(1)),
-            ])
+            float32x2_t([crate::ptr::read_unaligned(ptr), crate::ptr::read_unaligned(ptr.add(1))])
         }
     }
     pub unsafe fn vld1_dup_f32(ptr: *const f32) -> float32x2_t {
@@ -1854,7 +2493,12 @@ pub mod aarch64 {
     pub fn vfmsq_f32(a: float32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
         lanes_f32!(4, float32x4_t, |i| a.0[i] - b.0[i] * c.0[i])
     }
-    pub fn vfmaq_lane_f32(a: float32x4_t, b: float32x4_t, v: float32x2_t, lane: i32) -> float32x4_t {
+    pub fn vfmaq_lane_f32(
+        a: float32x4_t,
+        b: float32x4_t,
+        v: float32x2_t,
+        lane: i32,
+    ) -> float32x4_t {
         let s = v.0[lane as usize];
         lanes_f32!(4, float32x4_t, |i| a.0[i] + b.0[i] * s)
     }
@@ -1879,8 +2523,12 @@ pub mod aarch64 {
     pub fn vaddvq_f32(a: float32x4_t) -> f32 {
         (a.0[0] + a.0[1]) + (a.0[2] + a.0[3])
     }
-    pub fn vgetq_lane_f32(v: float32x4_t, lane: i32) -> f32 { v.0[lane as usize] }
-    pub fn vget_lane_f32(v: float32x2_t, lane: i32) -> f32 { v.0[lane as usize] }
+    pub fn vgetq_lane_f32(v: float32x4_t, lane: i32) -> f32 {
+        v.0[lane as usize]
+    }
+    pub fn vget_lane_f32(v: float32x2_t, lane: i32) -> f32 {
+        v.0[lane as usize]
+    }
     pub fn vsetq_lane_f32(a: f32, mut v: float32x4_t, lane: i32) -> float32x4_t {
         v.0[lane as usize] = a;
         v
@@ -1892,20 +2540,32 @@ pub mod aarch64 {
     pub fn vextq_f32(a: float32x4_t, b: float32x4_t, n: i32) -> float32x4_t {
         lanes_f32!(4, float32x4_t, |i| {
             let k = (n as usize) + i;
-            if k < 4 { a.0[k] } else { b.0[k - 4] }
+            if k < 4 {
+                a.0[k]
+            } else {
+                b.0[k - 4]
+            }
         })
     }
     pub fn vext_f32(a: float32x2_t, b: float32x2_t, n: i32) -> float32x2_t {
         lanes_f32!(2, float32x2_t, |i| {
             let k = (n as usize) + i;
-            if k < 2 { a.0[k] } else { b.0[k - 2] }
+            if k < 2 {
+                a.0[k]
+            } else {
+                b.0[k - 2]
+            }
         })
     }
     pub fn vrev64q_f32(a: float32x4_t) -> float32x4_t {
         float32x4_t([a.0[1], a.0[0], a.0[3], a.0[2]])
     }
-    pub fn vget_low_f32(a: float32x4_t) -> float32x2_t { float32x2_t([a.0[0], a.0[1]]) }
-    pub fn vget_high_f32(a: float32x4_t) -> float32x2_t { float32x2_t([a.0[2], a.0[3]]) }
+    pub fn vget_low_f32(a: float32x4_t) -> float32x2_t {
+        float32x2_t([a.0[0], a.0[1]])
+    }
+    pub fn vget_high_f32(a: float32x4_t) -> float32x2_t {
+        float32x2_t([a.0[2], a.0[3]])
+    }
     pub fn vcombine_f32(a: float32x2_t, b: float32x2_t) -> float32x4_t {
         float32x4_t([a.0[0], a.0[1], b.0[0], b.0[1]])
     }
@@ -1954,10 +2614,7 @@ pub mod aarch64 {
     }
     pub unsafe fn vld1_s32(ptr: *const i32) -> int32x2_t {
         unsafe {
-            int32x2_t([
-                crate::ptr::read_unaligned(ptr),
-                crate::ptr::read_unaligned(ptr.add(1)),
-            ])
+            int32x2_t([crate::ptr::read_unaligned(ptr), crate::ptr::read_unaligned(ptr.add(1))])
         }
     }
     pub unsafe fn vst1q_s32(ptr: *mut i32, value: int32x4_t) {
@@ -2014,10 +2671,18 @@ pub mod aarch64 {
         }
     }
 
-    pub fn vdupq_n_s32(value: i32) -> int32x4_t { int32x4_t([value; 4]) }
-    pub fn vdup_n_s32(value: i32) -> int32x2_t { int32x2_t([value; 2]) }
-    pub fn vdupq_n_u32(value: u32) -> uint32x4_t { uint32x4_t([value; 4]) }
-    pub fn vdup_n_u32(value: u32) -> uint32x2_t { uint32x2_t([value; 2]) }
+    pub fn vdupq_n_s32(value: i32) -> int32x4_t {
+        int32x4_t([value; 4])
+    }
+    pub fn vdup_n_s32(value: i32) -> int32x2_t {
+        int32x2_t([value; 2])
+    }
+    pub fn vdupq_n_u32(value: u32) -> uint32x4_t {
+        uint32x4_t([value; 4])
+    }
+    pub fn vdup_n_u32(value: u32) -> uint32x2_t {
+        uint32x2_t([value; 2])
+    }
 
     pub fn vorrq_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
         lanes!(4, int32x4_t, |i| a.0[i] | b.0[i])
@@ -2031,26 +2696,42 @@ pub mod aarch64 {
     pub fn vextq_s32(a: int32x4_t, b: int32x4_t, n: i32) -> int32x4_t {
         lanes!(4, int32x4_t, |i| {
             let k = (n as usize) + i;
-            if k < 4 { a.0[k] } else { b.0[k - 4] }
+            if k < 4 {
+                a.0[k]
+            } else {
+                b.0[k - 4]
+            }
         })
     }
     pub fn vextq_s16(a: int16x8_t, b: int16x8_t, n: i32) -> int16x8_t {
         lanes!(8, int16x8_t, |i| {
             let k = (n as usize) + i;
-            if k < 8 { a.0[k] } else { b.0[k - 8] }
+            if k < 8 {
+                a.0[k]
+            } else {
+                b.0[k - 8]
+            }
         })
     }
 
-    pub fn vgetq_lane_s32(v: int32x4_t, lane: i32) -> i32 { v.0[lane as usize] }
-    pub fn vget_lane_s32(v: int32x2_t, lane: i32) -> i32 { v.0[lane as usize] }
+    pub fn vgetq_lane_s32(v: int32x4_t, lane: i32) -> i32 {
+        v.0[lane as usize]
+    }
+    pub fn vget_lane_s32(v: int32x2_t, lane: i32) -> i32 {
+        v.0[lane as usize]
+    }
     pub fn vrev64q_s32(a: int32x4_t) -> int32x4_t {
         int32x4_t([a.0[1], a.0[0], a.0[3], a.0[2]])
     }
     pub fn vcombine_s32(a: int32x2_t, b: int32x2_t) -> int32x4_t {
         int32x4_t([a.0[0], a.0[1], b.0[0], b.0[1]])
     }
-    pub fn vget_high_s32(a: int32x4_t) -> int32x2_t { int32x2_t([a.0[2], a.0[3]]) }
-    pub fn vget_low_s32(a: int32x4_t) -> int32x2_t { int32x2_t([a.0[0], a.0[1]]) }
+    pub fn vget_high_s32(a: int32x4_t) -> int32x2_t {
+        int32x2_t([a.0[2], a.0[3]])
+    }
+    pub fn vget_low_s32(a: int32x4_t) -> int32x2_t {
+        int32x2_t([a.0[0], a.0[1]])
+    }
     pub fn vget_low_s16(a: int16x8_t) -> int16x4_t {
         int16x4_t([a.0[0], a.0[1], a.0[2], a.0[3]])
     }
@@ -2160,6 +2841,8 @@ pub mod aarch64 {
     pub fn vaddvq_s64(a: int64x2_t) -> i64 {
         a.0[0].wrapping_add(a.0[1])
     }
+    #[inline]
+    #[target_feature(enable = "neon")]
     pub fn vaddq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
         lanes!(4, uint32x4_t, |i| a.0[i].wrapping_add(b.0[i]))
     }
@@ -2236,10 +2919,7 @@ pub mod aarch64 {
         lanes!(4, uint32x4_t, |i| (a.0[2 * i] as u32) + (a.0[2 * i + 1] as u32))
     }
     pub fn vpaddlq_u32(a: uint32x4_t) -> uint64x2_t {
-        uint64x2_t([
-            (a.0[0] as u64) + (a.0[1] as u64),
-            (a.0[2] as u64) + (a.0[3] as u64),
-        ])
+        uint64x2_t([(a.0[0] as u64) + (a.0[1] as u64), (a.0[2] as u64) + (a.0[3] as u64)])
     }
 
     // Unsigned widening, pairwise and byte operations used by zlib-rs.
@@ -2253,7 +2933,9 @@ pub mod aarch64 {
         lanes!(8, uint16x8_t, |i| a.0[i].wrapping_add(b.0[i + 8] as u16))
     }
     #[inline]
-    pub fn vdupq_n_u16(value: u16) -> uint16x8_t { uint16x8_t([value; 8]) }
+    pub fn vdupq_n_u16(value: u16) -> uint16x8_t {
+        uint16x8_t([value; 8])
+    }
     #[inline]
     pub fn vget_high_u32(a: uint32x4_t) -> uint32x2_t {
         uint32x2_t([a.0[2], a.0[3]])
@@ -2261,7 +2943,9 @@ pub mod aarch64 {
     #[inline]
     #[rustc_legacy_const_generics(1)]
     pub fn vget_lane_u32<const N: i32>(v: uint32x2_t) -> u32 {
-        const { assert!(N >= 0 && N < 2); }
+        const {
+            assert!(N >= 0 && N < 2);
+        }
         v.0[N as usize]
     }
     #[inline]
@@ -2281,12 +2965,7 @@ pub mod aarch64 {
     #[inline]
     pub unsafe fn vld1q_u8_x4(a: *const u8) -> uint8x16x4_t {
         unsafe {
-            uint8x16x4_t(
-                vld1q_u8(a),
-                vld1q_u8(a.add(16)),
-                vld1q_u8(a.add(32)),
-                vld1q_u8(a.add(48)),
-            )
+            uint8x16x4_t(vld1q_u8(a), vld1q_u8(a.add(16)), vld1q_u8(a.add(32)), vld1q_u8(a.add(48)))
         }
     }
     /// Reads 64 bytes and deinterleaves them into four vectors.
@@ -2317,7 +2996,8 @@ pub mod aarch64 {
     }
     #[inline]
     pub fn vpadalq_u16(a: uint32x4_t, b: uint16x8_t) -> uint32x4_t {
-        vaddq_u32(a, vpaddlq_u16(b))
+        let sums = vpaddlq_u16(b);
+        lanes!(4, uint32x4_t, |i| a.0[i].wrapping_add(sums.0[i]))
     }
     #[inline]
     pub fn vpadd_u32(a: uint32x2_t, b: uint32x2_t) -> uint32x2_t {
@@ -2330,21 +3010,27 @@ pub mod aarch64 {
     #[inline]
     #[rustc_legacy_const_generics(2)]
     pub fn vsetq_lane_u32<const N: i32>(a: u32, mut b: uint32x4_t) -> uint32x4_t {
-        const { assert!(N >= 0 && N < 4); }
+        const {
+            assert!(N >= 0 && N < 4);
+        }
         b.0[N as usize] = a;
         b
     }
     #[inline]
     #[rustc_legacy_const_generics(1)]
     pub fn vshlq_n_u32<const N: i32>(a: uint32x4_t) -> uint32x4_t {
-        const { assert!(N >= 0 && N < 32); }
+        const {
+            assert!(N >= 0 && N < 32);
+        }
         lanes!(4, uint32x4_t, |i| a.0[i] << (N as u32))
     }
     /// Keeps the top N bits of each lane of a and inserts b shifted right by N.
     #[inline]
     #[rustc_legacy_const_generics(2)]
     pub fn vsriq_n_u8<const N: i32>(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        const { assert!(N >= 1 && N <= 8); }
+        const {
+            assert!(N >= 1 && N <= 8);
+        }
         let mask = (0xffu16 >> (N as u32)) as u8;
         lanes!(16, uint8x16_t, |i| (a.0[i] & !mask) | ((b.0[i] as u16 >> (N as u32)) as u8))
     }
@@ -2442,33 +3128,52 @@ pub mod aarch64 {
         ($n:expr, $out:ident, |$i:ident| $body:expr) => {{
             let mut out = [0.0f64; $n];
             let mut $i = 0;
-            while $i < $n { out[$i] = $body; $i += 1; }
+            while $i < $n {
+                out[$i] = $body;
+                $i += 1;
+            }
             $out(out)
         }};
     }
 
     // Normalize the significand, then compute and round its integer square root.
     fn sqrt_f64(x: f64) -> f64 {
-        if x == 0.0 || x == f64::INFINITY { return x; }
-        if x < 0.0 || x.is_nan() { return f64::NAN; }
+        if x == 0.0 || x == f64::INFINITY {
+            return x;
+        }
+        if x < 0.0 || x.is_nan() {
+            return f64::NAN;
+        }
         let bits = x.to_bits();
         let mut exponent = ((bits >> 52) as i32) - 1023;
         let mut significand = bits & ((1u64 << 52) - 1);
         if exponent == -1023 {
             exponent = -1022;
-            while significand < (1u64 << 52) { significand <<= 1; exponent -= 1; }
+            while significand < (1u64 << 52) {
+                significand <<= 1;
+                exponent -= 1;
+            }
         } else {
             significand |= 1u64 << 52;
         }
-        if exponent % 2 != 0 { significand <<= 1; exponent -= 1; }
+        if exponent % 2 != 0 {
+            significand <<= 1;
+            exponent -= 1;
+        }
         let radicand = (significand as u128) << 52;
         let mut lo = 1u128 << 52;
         let mut hi = 1u128 << 53;
         while hi - lo > 1 {
             let mid = (lo + hi) >> 1;
-            if mid * mid <= radicand { lo = mid; } else { hi = mid; }
+            if mid * mid <= radicand {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
-        if radicand - lo * lo > lo { lo += 1; }
+        if radicand - lo * lo > lo {
+            lo += 1;
+        }
         let result = (((exponent / 2 + 1023) as u64) << 52) + (lo as u64 - (1u64 << 52));
         f64::from_bits(result)
     }
@@ -2476,7 +3181,9 @@ pub mod aarch64 {
     // Modes: truncation, floor, ceiling, nearest with ties to even.
     fn round_f64(x: f64, mode: u8) -> f64 {
         let abs = x.abs();
-        if !x.is_finite() || abs >= 4503599627370496.0 || abs == 0.0 { return x; }
+        if !x.is_finite() || abs >= 4503599627370496.0 || abs == 0.0 {
+            return x;
+        }
         let integer = abs as u64;
         let fraction = abs - integer as f64;
         let increment = if mode == 1 {
@@ -2490,15 +3197,43 @@ pub mod aarch64 {
     }
 
     fn float_min(a: f64, b: f64, number: bool) -> f64 {
-        if a.is_nan() { if number { b } else { a } }
-        else if b.is_nan() { if number { a } else { b } }
-        else if a < b || (a == b && a.is_sign_negative()) { a } else { b }
+        if a.is_nan() {
+            if number {
+                b
+            } else {
+                a
+            }
+        } else if b.is_nan() {
+            if number {
+                a
+            } else {
+                b
+            }
+        } else if a < b || (a == b && a.is_sign_negative()) {
+            a
+        } else {
+            b
+        }
     }
 
     fn float_max(a: f64, b: f64, number: bool) -> f64 {
-        if a.is_nan() { if number { b } else { a } }
-        else if b.is_nan() { if number { a } else { b } }
-        else if a > b || (a == b && a.is_sign_positive()) { a } else { b }
+        if a.is_nan() {
+            if number {
+                b
+            } else {
+                a
+            }
+        } else if b.is_nan() {
+            if number {
+                a
+            } else {
+                b
+            }
+        } else if a > b || (a == b && a.is_sign_positive()) {
+            a
+        } else {
+            b
+        }
     }
 
     pub fn vabsq_f64(a: float64x2_t) -> float64x2_t {
@@ -2520,21 +3255,30 @@ pub mod aarch64 {
     pub fn vaddv_u8(a: uint8x8_t) -> u8 {
         let mut out = a.0[0];
         let mut i = 1;
-        while i < 8 { out = out.wrapping_add(a.0[i]); i += 1; }
+        while i < 8 {
+            out = out.wrapping_add(a.0[i]);
+            i += 1;
+        }
         out
     }
 
     pub fn vaddvq_u16(a: uint16x8_t) -> u16 {
         let mut out = a.0[0];
         let mut i = 1;
-        while i < 8 { out = out.wrapping_add(a.0[i]); i += 1; }
+        while i < 8 {
+            out = out.wrapping_add(a.0[i]);
+            i += 1;
+        }
         out
     }
 
     pub fn vaddvq_u64(a: uint64x2_t) -> u64 {
         let mut out = a.0[0];
         let mut i = 1;
-        while i < 2 { out = out.wrapping_add(a.0[i]); i += 1; }
+        while i < 2 {
+            out = out.wrapping_add(a.0[i]);
+            i += 1;
+        }
         out
     }
 
@@ -2563,11 +3307,15 @@ pub mod aarch64 {
     }
 
     pub fn vbslq_f32(a: uint32x4_t, b: float32x4_t, c: float32x4_t) -> float32x4_t {
-        lanes_f32!(4, float32x4_t, |i| f32::from_bits((a.0[i] & b.0[i].to_bits()) | (!a.0[i] & c.0[i].to_bits())))
+        lanes_f32!(4, float32x4_t, |i| f32::from_bits(
+            (a.0[i] & b.0[i].to_bits()) | (!a.0[i] & c.0[i].to_bits())
+        ))
     }
 
     pub fn vbslq_f64(a: uint64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
-        lanes_f64!(2, float64x2_t, |i| f64::from_bits((a.0[i] & b.0[i].to_bits()) | (!a.0[i] & c.0[i].to_bits())))
+        lanes_f64!(2, float64x2_t, |i| f64::from_bits(
+            (a.0[i] & b.0[i].to_bits()) | (!a.0[i] & c.0[i].to_bits())
+        ))
     }
 
     pub fn vbslq_s16(a: uint16x8_t, b: int16x8_t, c: int16x8_t) -> int16x8_t {
@@ -2879,7 +3627,12 @@ pub mod aarch64 {
     pub fn vmaxvq_u32(a: uint32x4_t) -> u32 {
         let mut out = a.0[0];
         let mut i = 1;
-        while i < 4 { if a.0[i] > out { out = a.0[i]; } i += 1; }
+        while i < 4 {
+            if a.0[i] > out {
+                out = a.0[i];
+            }
+            i += 1;
+        }
         out
     }
 
@@ -2922,7 +3675,12 @@ pub mod aarch64 {
     pub fn vminvq_u32(a: uint32x4_t) -> u32 {
         let mut out = a.0[0];
         let mut i = 1;
-        while i < 4 { if a.0[i] < out { out = a.0[i]; } i += 1; }
+        while i < 4 {
+            if a.0[i] < out {
+                out = a.0[i];
+            }
+            i += 1;
+        }
         out
     }
 
@@ -3074,6 +3832,8 @@ pub mod aarch64 {
         unsafe { crate::mem::transmute(a) }
     }
 
+    #[inline]
+    #[target_feature(enable = "neon")]
     pub fn vreinterpretq_u32_u8(a: uint8x16_t) -> uint32x4_t {
         unsafe { crate::mem::transmute(a) }
     }
@@ -3102,6 +3862,8 @@ pub mod aarch64 {
         unsafe { crate::mem::transmute(a) }
     }
 
+    #[inline]
+    #[target_feature(enable = "neon")]
     pub fn vreinterpretq_u8_u32(a: uint32x4_t) -> uint8x16_t {
         unsafe { crate::mem::transmute(a) }
     }
@@ -3139,27 +3901,81 @@ pub mod aarch64 {
     }
 
     pub fn vshlq_s16(a: int16x8_t, b: int16x8_t) -> int16x8_t {
-        lanes!(8, int16x8_t, |i| { let shift = b.0[i] as i64; if shift >= 16 || shift <= -16 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+        lanes!(8, int16x8_t, |i| {
+            let shift = b.0[i] as i64;
+            if shift >= 16 || shift <= -16 {
+                0
+            } else if shift >= 0 {
+                a.0[i] << (shift as u32)
+            } else {
+                a.0[i] >> (-shift as u32)
+            }
+        })
     }
 
     pub fn vshlq_s32(a: int32x4_t, b: int32x4_t) -> int32x4_t {
-        lanes!(4, int32x4_t, |i| { let shift = b.0[i] as i64; if shift >= 32 || shift <= -32 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+        lanes!(4, int32x4_t, |i| {
+            let shift = b.0[i] as i64;
+            if shift >= 32 || shift <= -32 {
+                0
+            } else if shift >= 0 {
+                a.0[i] << (shift as u32)
+            } else {
+                a.0[i] >> (-shift as u32)
+            }
+        })
     }
 
     pub fn vshlq_s8(a: int8x16_t, b: int8x16_t) -> int8x16_t {
-        lanes!(16, int8x16_t, |i| { let shift = b.0[i] as i64; if shift >= 8 || shift <= -8 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+        lanes!(16, int8x16_t, |i| {
+            let shift = b.0[i] as i64;
+            if shift >= 8 || shift <= -8 {
+                0
+            } else if shift >= 0 {
+                a.0[i] << (shift as u32)
+            } else {
+                a.0[i] >> (-shift as u32)
+            }
+        })
     }
 
     pub fn vshlq_u16(a: uint16x8_t, b: int16x8_t) -> uint16x8_t {
-        lanes!(8, uint16x8_t, |i| { let shift = b.0[i] as i64; if shift >= 16 || shift <= -16 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+        lanes!(8, uint16x8_t, |i| {
+            let shift = b.0[i] as i64;
+            if shift >= 16 || shift <= -16 {
+                0
+            } else if shift >= 0 {
+                a.0[i] << (shift as u32)
+            } else {
+                a.0[i] >> (-shift as u32)
+            }
+        })
     }
 
     pub fn vshlq_u64(a: uint64x2_t, b: int64x2_t) -> uint64x2_t {
-        lanes!(2, uint64x2_t, |i| { let shift = b.0[i] as i64; if shift >= 64 || shift <= -64 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+        lanes!(2, uint64x2_t, |i| {
+            let shift = b.0[i] as i64;
+            if shift >= 64 || shift <= -64 {
+                0
+            } else if shift >= 0 {
+                a.0[i] << (shift as u32)
+            } else {
+                a.0[i] >> (-shift as u32)
+            }
+        })
     }
 
     pub fn vshlq_u8(a: uint8x16_t, b: int8x16_t) -> uint8x16_t {
-        lanes!(16, uint8x16_t, |i| { let shift = b.0[i] as i64; if shift >= 8 || shift <= -8 { 0 } else if shift >= 0 { a.0[i] << (shift as u32) } else { a.0[i] >> (-shift as u32) } })
+        lanes!(16, uint8x16_t, |i| {
+            let shift = b.0[i] as i64;
+            if shift >= 8 || shift <= -8 {
+                0
+            } else if shift >= 0 {
+                a.0[i] << (shift as u32)
+            } else {
+                a.0[i] >> (-shift as u32)
+            }
+        })
     }
 
     pub fn vsqrtq_f32(a: float32x4_t) -> float32x4_t {
@@ -3173,10 +3989,18 @@ pub mod aarch64 {
     pub unsafe fn vst4q_f32(a: *mut f32, b: float32x4x4_t) {
         let mut i = 0;
         while i < 4 {
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 0), b.0 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 1), b.1 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 2), b.2 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 3), b.3 .0[i]);
+            }
             i += 1;
         }
     }
@@ -3184,10 +4008,18 @@ pub mod aarch64 {
     pub unsafe fn vst4q_u16(a: *mut u16, b: uint16x8x4_t) {
         let mut i = 0;
         while i < 8 {
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 0), b.0 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 1), b.1 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 2), b.2 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 3), b.3 .0[i]);
+            }
             i += 1;
         }
     }
@@ -3195,10 +4027,18 @@ pub mod aarch64 {
     pub unsafe fn vst4q_u32(a: *mut u32, b: uint32x4x4_t) {
         let mut i = 0;
         while i < 4 {
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 0), b.0 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 1), b.1 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 2), b.2 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 3), b.3 .0[i]);
+            }
             i += 1;
         }
     }
@@ -3206,10 +4046,18 @@ pub mod aarch64 {
     pub unsafe fn vst4q_u8(a: *mut u8, b: uint8x16x4_t) {
         let mut i = 0;
         while i < 16 {
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 0), b.0.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 1), b.1.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 2), b.2.0[i]); }
-            unsafe { crate::ptr::write_unaligned(a.add(4 * i + 3), b.3.0[i]); }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 0), b.0 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 1), b.1 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 2), b.2 .0[i]);
+            }
+            unsafe {
+                crate::ptr::write_unaligned(a.add(4 * i + 3), b.3 .0[i]);
+            }
             i += 1;
         }
     }

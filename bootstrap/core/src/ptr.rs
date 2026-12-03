@@ -2,7 +2,9 @@ use crate::clone::Clone;
 use crate::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
 use crate::convert::From;
 use crate::intrinsics;
-use crate::marker::{Copy, Destruct, Freeze, PhantomData, PointeeSized, Send, Sized, Sync, Unpin, Unsize};
+use crate::marker::{
+    Copy, Destruct, Freeze, PhantomData, PointeeSized, Send, Sized, Sync, Unpin, Unsize,
+};
 use crate::option::Option::{self, None, Some};
 
 #[lang = "pointee_trait"]
@@ -88,17 +90,29 @@ pub const unsafe fn write<T>(dst: *mut T, src: T) {
 pub const unsafe fn read_unaligned<T>(src: *const T) -> T {
     let mut value = crate::mem::MaybeUninit::<T>::uninit();
     unsafe {
-        intrinsics::copy_nonoverlapping(src as *const u8, value.as_mut_ptr() as *mut u8, crate::mem::size_of::<T>());
+        intrinsics::copy_nonoverlapping(
+            src as *const u8,
+            value.as_mut_ptr() as *mut u8,
+            crate::mem::size_of::<T>(),
+        );
         value.assume_init()
     }
 }
 
 /// A pointer with the given address that may not be used to access anything.
-pub const fn without_provenance<T>(addr: usize) -> *const T { addr as *const T }
-pub const fn without_provenance_mut<T>(addr: usize) -> *mut T { addr as *mut T }
+pub const fn without_provenance<T>(addr: usize) -> *const T {
+    addr as *const T
+}
+pub const fn without_provenance_mut<T>(addr: usize) -> *mut T {
+    addr as *mut T
+}
 /// A pointer from an address whose provenance was exposed earlier with `expose_provenance`.
-pub fn with_exposed_provenance<T>(addr: usize) -> *const T { addr as *const T }
-pub fn with_exposed_provenance_mut<T>(addr: usize) -> *mut T { addr as *mut T }
+pub fn with_exposed_provenance<T>(addr: usize) -> *const T {
+    addr as *const T
+}
+pub fn with_exposed_provenance_mut<T>(addr: usize) -> *mut T {
+    addr as *mut T
+}
 
 /// Swaps `count` values between two regions that do not overlap.
 pub unsafe fn swap_nonoverlapping<T>(x: *mut T, y: *mut T, count: usize) {
@@ -117,7 +131,11 @@ pub unsafe fn swap_nonoverlapping<T>(x: *mut T, y: *mut T, count: usize) {
 #[inline(always)]
 pub const unsafe fn write_unaligned<T>(dst: *mut T, src: T) {
     unsafe {
-        intrinsics::copy_nonoverlapping(&raw const src as *const u8, dst as *mut u8, crate::mem::size_of::<T>());
+        intrinsics::copy_nonoverlapping(
+            &raw const src as *const u8,
+            dst as *mut u8,
+            crate::mem::size_of::<T>(),
+        );
     }
     crate::mem::forget(src);
 }
@@ -201,34 +219,52 @@ pub struct DynMetadata<Dyn: PointeeSized> {
 
 impl<Dyn: PointeeSized> Copy for DynMetadata<Dyn> {}
 impl<Dyn: PointeeSized> Clone for DynMetadata<Dyn> {
-    fn clone(&self) -> Self { *self }
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 impl<Dyn: PointeeSized> PartialEq for DynMetadata<Dyn> {
-    fn eq(&self, _: &Self) -> bool { true }
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 impl<Dyn: PointeeSized> Eq for DynMetadata<Dyn> {}
 impl<Dyn: PointeeSized> PartialOrd for DynMetadata<Dyn> {
-    fn partial_cmp(&self, _: &Self) -> Option<Ordering> { Some(Ordering::Equal) }
+    fn partial_cmp(&self, _: &Self) -> Option<Ordering> {
+        Some(Ordering::Equal)
+    }
 }
 impl<Dyn: PointeeSized> Ord for DynMetadata<Dyn> {
-    fn cmp(&self, _: &Self) -> Ordering { Ordering::Equal }
+    fn cmp(&self, _: &Self) -> Ordering {
+        Ordering::Equal
+    }
 }
 unsafe impl<Dyn: PointeeSized> Send for DynMetadata<Dyn> {}
 unsafe impl<Dyn: PointeeSized> Sync for DynMetadata<Dyn> {}
 unsafe impl<Dyn: PointeeSized> Freeze for DynMetadata<Dyn> {}
 impl<Dyn: PointeeSized> Unpin for DynMetadata<Dyn> {}
 
-impl<T: PointeeSized, U: PointeeSized> crate::ops::CoerceUnsized<NonNull<U>> for NonNull<T>
-where
-    T: Unsize<U>,
-{}
+impl<T: PointeeSized, U: PointeeSized> crate::ops::CoerceUnsized<NonNull<U>> for NonNull<T> where
+    T: Unsize<U>
+{
+}
 
-impl<T: PointeeSized, U: PointeeSized> crate::ops::DispatchFromDyn<NonNull<U>> for NonNull<T>
-where
-    T: Unsize<U>,
-{}
+impl<T: PointeeSized, U: PointeeSized> crate::ops::DispatchFromDyn<NonNull<U>> for NonNull<T> where
+    T: Unsize<U>
+{
+}
 
 impl<T: Sized> NonNull<T> {
+    #[inline(always)]
+    pub const unsafe fn read(self) -> T {
+        unsafe { read(self.as_ptr()) }
+    }
+
+    #[inline(always)]
+    pub const unsafe fn write(self, value: T) {
+        unsafe { write(self.as_ptr(), value) }
+    }
+
     #[inline(always)]
     pub const fn dangling() -> Self {
         unsafe { NonNull::new_unchecked(crate::mem::align_of::<T>() as *mut T) }
@@ -281,6 +317,40 @@ impl<T: PointeeSized> NonNull<T> {
     }
 
     #[inline(always)]
+    pub fn addr(self) -> crate::num::NonZeroUsize {
+        unsafe { crate::num::NonZeroUsize::new_unchecked(self.as_ptr().addr()) }
+    }
+
+    #[inline(always)]
+    pub fn with_addr(self, addr: crate::num::NonZeroUsize) -> Self {
+        let data = self.as_ptr().cast::<u8>().with_addr(addr.get());
+        unsafe { Self::new_unchecked(data.with_metadata_of(self.as_ptr())) }
+    }
+
+    #[inline(always)]
+    pub fn map_addr(
+        self,
+        f: impl crate::ops::FnOnce(crate::num::NonZeroUsize) -> crate::num::NonZeroUsize,
+    ) -> Self {
+        self.with_addr(f(self.addr()))
+    }
+
+    #[inline(always)]
+    pub const unsafe fn byte_add(self, count: usize) -> Self {
+        unsafe { Self::new_unchecked(self.as_ptr().byte_add(count)) }
+    }
+
+    #[inline(always)]
+    pub const unsafe fn byte_sub(self, count: usize) -> Self {
+        unsafe { Self::new_unchecked(self.as_ptr().byte_sub(count)) }
+    }
+
+    #[inline(always)]
+    pub const unsafe fn byte_offset(self, count: isize) -> Self {
+        unsafe { Self::new_unchecked(self.as_ptr().byte_offset(count)) }
+    }
+
+    #[inline(always)]
     pub const unsafe fn offset(self, count: isize) -> Self
     where
         T: Sized,
@@ -306,6 +376,17 @@ impl<T: PointeeSized> NonNull<T> {
 }
 
 impl<T> NonNull<[T]> {
+    /// The caller must ensure the slice is valid for exclusive access for the returned lifetime.
+    #[inline(always)]
+    pub const unsafe fn as_uninit_slice_mut<'a>(self) -> &'a mut [crate::mem::MaybeUninit<T>] {
+        unsafe {
+            crate::slice::from_raw_parts_mut(
+                self.cast::<crate::mem::MaybeUninit<T>>().as_ptr(),
+                self.len(),
+            )
+        }
+    }
+
     #[inline(always)]
     pub const fn slice_from_raw_parts(data: NonNull<T>, len: usize) -> Self {
         unsafe { NonNull::new_unchecked(slice_from_raw_parts_mut(data.as_ptr(), len)) }
@@ -478,7 +559,11 @@ impl<T: PointeeSized> *const T {
 
     #[inline(always)]
     pub unsafe fn as_ref<'a>(self) -> Option<&'a T> {
-        if self.is_null() { None } else { unsafe { Some(&*self) } }
+        if self.is_null() {
+            None
+        } else {
+            unsafe { Some(&*self) }
+        }
     }
 
     #[inline(always)]
@@ -549,15 +634,26 @@ impl<T: PointeeSized> *const T {
 
     /// The address, marking the pointer's provenance as exposed so an integer can become a pointer again.
     #[inline(always)]
-    pub fn expose_provenance(self) -> usize where T: Sized { self as usize }
+    pub fn expose_provenance(self) -> usize
+    where
+        T: Sized,
+    {
+        self as usize
+    }
     /// This pointer moved to `addr`, keeping what it is allowed to access.
     #[inline(always)]
-    pub fn with_addr(self, addr: usize) -> Self where T: Sized {
+    pub fn with_addr(self, addr: usize) -> Self
+    where
+        T: Sized,
+    {
         (self as *mut u8).wrapping_add(addr.wrapping_sub(self as usize)) as Self
     }
     /// `with_addr` with the new address computed from the old one.
     #[inline(always)]
-    pub fn map_addr(self, f: impl crate::ops::FnOnce(usize) -> usize) -> Self where T: Sized {
+    pub fn map_addr(self, f: impl crate::ops::FnOnce(usize) -> usize) -> Self
+    where
+        T: Sized,
+    {
         self.with_addr(f(self as usize))
     }
 
@@ -570,7 +666,13 @@ impl<T: PointeeSized> *const T {
     {
         let size = crate::mem::size_of::<T>();
         let bytes = align.wrapping_sub((self as usize) & (align - 1)) & (align - 1);
-        if bytes == 0 { 0 } else if size != 0 && bytes % size == 0 { bytes / size } else { usize::MAX }
+        if bytes == 0 {
+            0
+        } else if size != 0 && bytes % size == 0 {
+            bytes / size
+        } else {
+            usize::MAX
+        }
     }
 
     /// Distance from `origin` to `self` in elements. Both must point into one allocation.
@@ -579,7 +681,8 @@ impl<T: PointeeSized> *const T {
     where
         T: Sized,
     {
-        ((self as usize).wrapping_sub(origin as usize) as isize) / (crate::mem::size_of::<T>() as isize)
+        ((self as usize).wrapping_sub(origin as usize) as isize)
+            / (crate::mem::size_of::<T>() as isize)
     }
 
     #[inline(always)]
@@ -674,12 +777,20 @@ impl<T: PointeeSized> *mut T {
 
     #[inline(always)]
     pub unsafe fn as_ref<'a>(self) -> Option<&'a T> {
-        if self.is_null() { None } else { unsafe { Some(&*self) } }
+        if self.is_null() {
+            None
+        } else {
+            unsafe { Some(&*self) }
+        }
     }
 
     #[inline(always)]
     pub unsafe fn as_mut<'a>(self) -> Option<&'a mut T> {
-        if self.is_null() { None } else { unsafe { Some(&mut *self) } }
+        if self.is_null() {
+            None
+        } else {
+            unsafe { Some(&mut *self) }
+        }
     }
 
     #[inline(always)]
@@ -750,15 +861,26 @@ impl<T: PointeeSized> *mut T {
 
     /// The address, marking the pointer's provenance as exposed so an integer can become a pointer again.
     #[inline(always)]
-    pub fn expose_provenance(self) -> usize where T: Sized { self as usize }
+    pub fn expose_provenance(self) -> usize
+    where
+        T: Sized,
+    {
+        self as usize
+    }
     /// This pointer moved to `addr`, keeping what it is allowed to access.
     #[inline(always)]
-    pub fn with_addr(self, addr: usize) -> Self where T: Sized {
+    pub fn with_addr(self, addr: usize) -> Self
+    where
+        T: Sized,
+    {
         (self as *mut u8).wrapping_add(addr.wrapping_sub(self as usize)) as Self
     }
     /// `with_addr` with the new address computed from the old one.
     #[inline(always)]
-    pub fn map_addr(self, f: impl crate::ops::FnOnce(usize) -> usize) -> Self where T: Sized {
+    pub fn map_addr(self, f: impl crate::ops::FnOnce(usize) -> usize) -> Self
+    where
+        T: Sized,
+    {
         self.with_addr(f(self as usize))
     }
 
@@ -771,7 +893,13 @@ impl<T: PointeeSized> *mut T {
     {
         let size = crate::mem::size_of::<T>();
         let bytes = align.wrapping_sub((self as usize) & (align - 1)) & (align - 1);
-        if bytes == 0 { 0 } else if size != 0 && bytes % size == 0 { bytes / size } else { usize::MAX }
+        if bytes == 0 {
+            0
+        } else if size != 0 && bytes % size == 0 {
+            bytes / size
+        } else {
+            usize::MAX
+        }
     }
 
     /// Distance from `origin` to `self` in elements. Both must point into one allocation.
@@ -780,7 +908,8 @@ impl<T: PointeeSized> *mut T {
     where
         T: Sized,
     {
-        ((self as usize).wrapping_sub(origin as usize) as isize) / (crate::mem::size_of::<T>() as isize)
+        ((self as usize).wrapping_sub(origin as usize) as isize)
+            / (crate::mem::size_of::<T>() as isize)
     }
 
     #[inline(always)]
@@ -975,7 +1104,13 @@ impl<T: PointeeSized> Ord for *const T {
     fn cmp(&self, other: &*const T) -> Ordering {
         let a = *self as *const () as usize;
         let b = *other as *const () as usize;
-        if a < b { Ordering::Less } else if a == b { Ordering::Equal } else { Ordering::Greater }
+        if a < b {
+            Ordering::Less
+        } else if a == b {
+            Ordering::Equal
+        } else {
+            Ordering::Greater
+        }
     }
 }
 

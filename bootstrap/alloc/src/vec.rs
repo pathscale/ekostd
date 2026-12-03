@@ -14,26 +14,51 @@ pub struct Vec<T> {
 
 impl<T> Vec<T> {
     pub const fn new() -> Self {
-        Self { pointer: NonNull::dangling(), length: 0, capacity: 0, _owns: core::marker::PhantomData }
+        Self {
+            pointer: NonNull::dangling(),
+            length: 0,
+            capacity: 0,
+            _owns: core::marker::PhantomData,
+        }
     }
 
     pub fn with_capacity(capacity: usize) -> Self {
         if mem::size_of::<T>() == 0 {
-            return Self { pointer: NonNull::dangling(), length: 0, capacity: usize::MAX, _owns: core::marker::PhantomData };
+            return Self {
+                pointer: NonNull::dangling(),
+                length: 0,
+                capacity: usize::MAX,
+                _owns: core::marker::PhantomData,
+            };
         }
         if capacity == 0 {
             return Self::new();
         }
         let layout = Layout::array::<T>(capacity).expect("capacity overflow");
         let pointer = unsafe { alloc::alloc(layout).cast::<T>() };
-        Self { pointer: unsafe { NonNull::new_unchecked(pointer) }, length: 0, capacity, _owns: core::marker::PhantomData }
+        Self {
+            pointer: unsafe { NonNull::new_unchecked(pointer) },
+            length: 0,
+            capacity,
+            _owns: core::marker::PhantomData,
+        }
     }
 
-    pub const fn len(&self) -> usize { self.length }
-    pub const fn capacity(&self) -> usize { self.capacity }
-    pub const fn is_empty(&self) -> bool { self.length == 0 }
-    pub const fn as_ptr(&self) -> *const T { self.pointer.as_ptr() }
-    pub const fn as_mut_ptr(&mut self) -> *mut T { self.pointer.as_ptr() }
+    pub const fn len(&self) -> usize {
+        self.length
+    }
+    pub const fn capacity(&self) -> usize {
+        self.capacity
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.length == 0
+    }
+    pub const fn as_ptr(&self) -> *const T {
+        self.pointer.as_ptr()
+    }
+    pub const fn as_mut_ptr(&mut self) -> *mut T {
+        self.pointer.as_ptr()
+    }
 
     pub const fn as_slice(&self) -> &[T] {
         unsafe { slice::from_raw_parts(self.as_ptr(), self.length) }
@@ -48,7 +73,12 @@ impl<T> Vec<T> {
     }
 
     pub unsafe fn from_raw_parts(pointer: *mut T, length: usize, capacity: usize) -> Self {
-        Self { pointer: unsafe { NonNull::new_unchecked(pointer) }, length, capacity, _owns: core::marker::PhantomData }
+        Self {
+            pointer: unsafe { NonNull::new_unchecked(pointer) },
+            length,
+            capacity,
+            _owns: core::marker::PhantomData,
+        }
     }
 
     pub fn push(&mut self, value: T) {
@@ -57,6 +87,11 @@ impl<T> Vec<T> {
         }
         unsafe { self.pointer.as_ptr().add(self.length).write(value) };
         self.length += 1;
+    }
+
+    pub fn push_mut(&mut self, value: T) -> &mut T {
+        self.push(value);
+        unsafe { &mut *self.pointer.as_ptr().add(self.length - 1) }
     }
 
     pub fn insert(&mut self, index: usize, value: T) {
@@ -87,7 +122,9 @@ impl<T> Vec<T> {
             let p = self.pointer.as_ptr();
             let value = p.add(index).read();
             self.length -= 1;
-            if index != self.length { p.add(index).write(p.add(self.length).read()); }
+            if index != self.length {
+                p.add(index).write(p.add(self.length).read());
+            }
             value
         }
     }
@@ -98,9 +135,13 @@ impl<T> Vec<T> {
             unsafe {
                 let p = self.pointer.as_ptr();
                 if keep(&*p.add(read)) {
-                    if read != write { p.add(write).write(p.add(read).read()); }
+                    if read != write {
+                        p.add(write).write(p.add(read).read());
+                    }
                     write += 1;
-                } else { ptr::drop_in_place(p.add(read)); }
+                } else {
+                    ptr::drop_in_place(p.add(read));
+                }
             }
         }
         self.length = write;
@@ -112,16 +153,25 @@ impl<T> Vec<T> {
             unsafe {
                 let p = self.pointer.as_ptr();
                 if keep(&mut *p.add(read)) {
-                    if read != write { p.add(write).write(p.add(read).read()); }
+                    if read != write {
+                        p.add(write).write(p.add(read).read());
+                    }
                     write += 1;
-                } else { ptr::drop_in_place(p.add(read)); }
+                } else {
+                    ptr::drop_in_place(p.add(read));
+                }
             }
         }
         self.length = write;
     }
 
-    pub fn dedup(&mut self) where T: PartialEq {
-        if self.length < 2 { return; }
+    pub fn dedup(&mut self)
+    where
+        T: PartialEq,
+    {
+        if self.length < 2 {
+            return;
+        }
         let mut write = 1;
         for read in 1..self.length {
             unsafe {
@@ -129,7 +179,9 @@ impl<T> Vec<T> {
                 if *p.add(write - 1) == *p.add(read) {
                     ptr::drop_in_place(p.add(read));
                 } else {
-                    if read != write { p.add(write).write(p.add(read).read()); }
+                    if read != write {
+                        p.add(write).write(p.add(read).read());
+                    }
                     write += 1;
                 }
             }
@@ -140,7 +192,11 @@ impl<T> Vec<T> {
     pub fn append(&mut self, other: &mut Self) {
         self.reserve(other.length);
         unsafe {
-            ptr::copy_nonoverlapping(other.as_ptr(), self.pointer.as_ptr().add(self.length), other.length);
+            ptr::copy_nonoverlapping(
+                other.as_ptr(),
+                self.pointer.as_ptr().add(self.length),
+                other.length,
+            );
             self.length += other.length;
             other.length = 0;
         }
@@ -158,8 +214,14 @@ impl<T> Vec<T> {
         result
     }
 
-    pub fn resize(&mut self, new_len: usize, value: T) where T: Clone {
-        if new_len <= self.length { self.truncate(new_len); return; }
+    pub fn resize(&mut self, new_len: usize, value: T)
+    where
+        T: Clone,
+    {
+        if new_len <= self.length {
+            self.truncate(new_len);
+            return;
+        }
         let count = new_len - self.length;
         self.reserve(count);
         if !mem::needs_drop::<T>() {
@@ -177,21 +239,37 @@ impl<T> Vec<T> {
             self.length = new_len;
             return;
         }
-        for _ in 1..count { self.push(value.clone()); }
-        if count != 0 { self.push(value); }
+        for _ in 1..count {
+            self.push(value.clone());
+        }
+        if count != 0 {
+            self.push(value);
+        }
     }
 
     pub fn resize_with<F: FnMut() -> T>(&mut self, new_len: usize, mut make: F) {
-        if new_len <= self.length { self.truncate(new_len); return; }
+        if new_len <= self.length {
+            self.truncate(new_len);
+            return;
+        }
         self.reserve(new_len - self.length);
-        while self.length < new_len { self.push(make()); }
+        while self.length < new_len {
+            self.push(make());
+        }
     }
 
-    pub fn from_elem(elem: T, n: usize) -> Vec<T> where T: Clone {
+    pub fn from_elem(elem: T, n: usize) -> Vec<T>
+    where
+        T: Clone,
+    {
         // `vec![0u8; n]` and `vec![false; n]`: zeroed memory from the allocator, which hands
         // out fresh pages without touching them. A one-byte type has no padding, so its one
         // byte is its whole value and reading it is reading the element.
-        if n != 0 && mem::size_of::<T>() == 1 && mem::align_of::<T>() == 1 && !mem::needs_drop::<T>() {
+        if n != 0
+            && mem::size_of::<T>() == 1
+            && mem::align_of::<T>() == 1
+            && !mem::needs_drop::<T>()
+        {
             // SAFETY: `elem` is a live one-byte value with no padding.
             let zero = unsafe { *(&elem as *const T).cast::<u8>() } == 0;
             if zero {
@@ -222,8 +300,12 @@ impl<T> Vec<T> {
             result.length = n;
             return result;
         }
-        for _ in 1..n { result.push(elem.clone()); }
-        if n != 0 { result.push(elem); }
+        for _ in 1..n {
+            result.push(elem.clone());
+        }
+        if n != 0 {
+            result.push(elem);
+        }
         result
     }
 
@@ -257,7 +339,10 @@ impl<T> Vec<T> {
         self.reserve_inner(additional, false);
     }
 
-    pub fn try_reserve_exact(&mut self, additional: usize) -> Result<(), crate::collections::TryReserveError> {
+    pub fn try_reserve_exact(
+        &mut self,
+        additional: usize,
+    ) -> Result<(), crate::collections::TryReserveError> {
         let required = match self.length.checked_add(additional) {
             Some(required) => required,
             None => return Err(crate::collections::TryReserveError::capacity_overflow()),
@@ -275,7 +360,17 @@ impl<T> Vec<T> {
 
     fn reserve_inner(&mut self, additional: usize, exact: bool) {
         let mut pointer = self.pointer.cast();
-        unsafe { reserve_inner_raw(&mut pointer, &mut self.capacity, self.length, additional, mem::size_of::<T>(), mem::align_of::<T>(), exact) };
+        unsafe {
+            reserve_inner_raw(
+                &mut pointer,
+                &mut self.capacity,
+                self.length,
+                additional,
+                mem::size_of::<T>(),
+                mem::align_of::<T>(),
+                exact,
+            )
+        };
         self.pointer = pointer.cast();
     }
 
@@ -313,7 +408,9 @@ unsafe fn reserve_inner_raw(
     exact: bool,
 ) {
     let required = length.checked_add(additional).expect("capacity overflow");
-    if required <= *capacity { return; }
+    if required <= *capacity {
+        return;
+    }
     if elem_size == 0 {
         *capacity = usize::MAX;
         return;
@@ -337,7 +434,9 @@ unsafe fn reserve_inner_raw(
 }
 
 impl<T> Default for Vec<T> {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 // SAFETY: The elements are only dropped, never read; `_owns` tells the drop checker about that drop.
@@ -353,11 +452,15 @@ unsafe impl<#[may_dangle] T> Drop for Vec<T> {
 
 impl<T> core::ops::Deref for Vec<T> {
     type Target = [T];
-    fn deref(&self) -> &[T] { self.as_slice() }
+    fn deref(&self) -> &[T] {
+        self.as_slice()
+    }
 }
 
 impl<T> core::ops::DerefMut for Vec<T> {
-    fn deref_mut(&mut self) -> &mut [T] { self.as_mut_slice() }
+    fn deref_mut(&mut self) -> &mut [T] {
+        self.as_mut_slice()
+    }
 }
 
 impl<T: Clone> Clone for Vec<T> {
@@ -375,68 +478,206 @@ impl<T: core::fmt::Debug> core::fmt::Debug for Vec<T> {
 }
 
 impl<T: PartialEq<U>, U> PartialEq<Vec<U>> for Vec<T> {
-    fn eq(&self, other: &Vec<U>) -> bool { self.as_slice() == other.as_slice() }
+    fn eq(&self, other: &Vec<U>) -> bool {
+        self.as_slice() == other.as_slice()
+    }
 }
-impl<T: PartialEq<U>, U> PartialEq<[U]> for Vec<T> { fn eq(&self, other: &[U]) -> bool { self.as_slice() == other } }
-impl<T: PartialEq<U>, U> PartialEq<&[U]> for Vec<T> { fn eq(&self, other: &&[U]) -> bool { self.as_slice() == *other } }
-impl<T: PartialEq<U>, U> PartialEq<&mut [U]> for Vec<T> { fn eq(&self, other: &&mut [U]) -> bool { self.as_slice() == &**other } }
-impl<T: PartialEq<U>, U, const N: usize> PartialEq<[U; N]> for Vec<T> { fn eq(&self, other: &[U; N]) -> bool { self.as_slice() == other.as_slice() } }
-impl<T: PartialEq<U>, U, const N: usize> PartialEq<&[U; N]> for Vec<T> { fn eq(&self, other: &&[U; N]) -> bool { self.as_slice() == other.as_slice() } }
+impl<T: PartialEq<U>, U> PartialEq<[U]> for Vec<T> {
+    fn eq(&self, other: &[U]) -> bool {
+        self.as_slice() == other
+    }
+}
+impl<T: PartialEq<U>, U> PartialEq<&[U]> for Vec<T> {
+    fn eq(&self, other: &&[U]) -> bool {
+        self.as_slice() == *other
+    }
+}
+impl<T: PartialEq<U>, U> PartialEq<&mut [U]> for Vec<T> {
+    fn eq(&self, other: &&mut [U]) -> bool {
+        self.as_slice() == &**other
+    }
+}
+impl<T: PartialEq<U>, U, const N: usize> PartialEq<[U; N]> for Vec<T> {
+    fn eq(&self, other: &[U; N]) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+impl<T: PartialEq<U>, U, const N: usize> PartialEq<&[U; N]> for Vec<T> {
+    fn eq(&self, other: &&[U; N]) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
 
 impl<T: Eq> Eq for Vec<T> {}
 
-impl<T> AsRef<[T]> for Vec<T> { fn as_ref(&self) -> &[T] { self.as_slice() } }
-impl<T> AsMut<[T]> for Vec<T> { fn as_mut(&mut self) -> &mut [T] { self.as_mut_slice() } }
-impl<T> core::borrow::Borrow<[T]> for Vec<T> { fn borrow(&self) -> &[T] { self.as_slice() } }
-impl<T> core::borrow::BorrowMut<[T]> for Vec<T> { fn borrow_mut(&mut self) -> &mut [T] { self.as_mut_slice() } }
-impl<T, I> core::ops::Index<I> for Vec<T> where I: core::slice::SliceIndex<[T]> {
+impl<T> AsRef<[T]> for Vec<T> {
+    fn as_ref(&self) -> &[T] {
+        self.as_slice()
+    }
+}
+impl<T> AsMut<[T]> for Vec<T> {
+    fn as_mut(&mut self) -> &mut [T] {
+        self.as_mut_slice()
+    }
+}
+impl<T> core::borrow::Borrow<[T]> for Vec<T> {
+    fn borrow(&self) -> &[T] {
+        self.as_slice()
+    }
+}
+impl<T> core::borrow::BorrowMut<[T]> for Vec<T> {
+    fn borrow_mut(&mut self) -> &mut [T] {
+        self.as_mut_slice()
+    }
+}
+impl<T, I> core::ops::Index<I> for Vec<T>
+where
+    I: core::slice::SliceIndex<[T]>,
+{
     type Output = I::Output;
     #[inline(always)]
-    fn index(&self, index: I) -> &Self::Output { &self.as_slice()[index] }
+    fn index(&self, index: I) -> &Self::Output {
+        &self.as_slice()[index]
+    }
 }
-impl<T, I> core::ops::IndexMut<I> for Vec<T> where I: core::slice::SliceIndex<[T]> {
+impl<T, I> core::ops::IndexMut<I> for Vec<T>
+where
+    I: core::slice::SliceIndex<[T]>,
+{
     #[inline(always)]
-    fn index_mut(&mut self, index: I) -> &mut Self::Output { &mut self.as_mut_slice()[index] }
+    fn index_mut(&mut self, index: I) -> &mut Self::Output {
+        &mut self.as_mut_slice()[index]
+    }
 }
-impl<T: Clone> From<&[T]> for Vec<T> { fn from(values: &[T]) -> Self { let mut v=Self::with_capacity(values.len()); v.extend_from_slice(values); v } }
-impl<T> From<crate::boxed::Box<[T]>> for Vec<T> { fn from(values: crate::boxed::Box<[T]>) -> Self { crate::boxed::Box::into_vec(values) } }
-impl<T> core::iter::FromIterator<T> for Vec<T> { fn from_iter<I: IntoIterator<Item=T>>(iter: I) -> Self { let mut v=Self::new(); v.extend(iter); v } }
-impl<T> core::iter::Extend<T> for Vec<T> { fn extend<I: IntoIterator<Item=T>>(&mut self, iter: I) { let iter=iter.into_iter(); self.reserve(iter.size_hint().0); for item in iter { self.push(item); } } }
+impl<T: Clone> From<&[T]> for Vec<T> {
+    fn from(values: &[T]) -> Self {
+        let mut v = Self::with_capacity(values.len());
+        v.extend_from_slice(values);
+        v
+    }
+}
+impl<T> From<crate::boxed::Box<[T]>> for Vec<T> {
+    fn from(values: crate::boxed::Box<[T]>) -> Self {
+        crate::boxed::Box::into_vec(values)
+    }
+}
+impl<T> core::iter::FromIterator<T> for Vec<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+        let mut v = Self::new();
+        v.extend(iter);
+        v
+    }
+}
+impl<T> core::iter::Extend<T> for Vec<T> {
+    fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) {
+        let iter = iter.into_iter();
+        self.reserve(iter.size_hint().0);
+        for item in iter {
+            self.push(item);
+        }
+    }
+}
 impl<T> IntoIterator for Vec<T> {
-    type Item=T; type IntoIter=IntoIter<T>;
-    fn into_iter(self)->IntoIter<T> { let back=self.length; IntoIter { vec: self, front: 0, back } }
+    type Item = T;
+    type IntoIter = IntoIter<T>;
+    fn into_iter(self) -> IntoIter<T> {
+        let back = self.length;
+        IntoIter { vec: self, front: 0, back }
+    }
 }
-impl<'a,T> IntoIterator for &'a Vec<T> { type Item=&'a T; type IntoIter=core::slice::Iter<'a,T>; fn into_iter(self)->Self::IntoIter { self.as_slice().iter() } }
-impl<'a,T> IntoIterator for &'a mut Vec<T> { type Item=&'a mut T; type IntoIter=core::slice::IterMut<'a,T>; fn into_iter(self)->Self::IntoIter { self.as_mut_slice().iter_mut() } }
+impl<'a, T> IntoIterator for &'a Vec<T> {
+    type Item = &'a T;
+    type IntoIter = core::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+impl<'a, T> IntoIterator for &'a mut Vec<T> {
+    type Item = &'a mut T;
+    type IntoIter = core::slice::IterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_mut_slice().iter_mut()
+    }
+}
 
-pub struct IntoIter<T> { vec: Vec<T>, front: usize, back: usize }
+pub struct IntoIter<T> {
+    vec: Vec<T>,
+    front: usize,
+    back: usize,
+}
 impl<T> IntoIter<T> {
     /// The elements not yet yielded.
     pub fn as_slice(&self) -> &[T] {
-        unsafe { slice::from_raw_parts(self.vec.pointer.as_ptr().add(self.front), self.back - self.front) }
+        unsafe {
+            slice::from_raw_parts(self.vec.pointer.as_ptr().add(self.front), self.back - self.front)
+        }
     }
 }
 impl<T> Iterator for IntoIter<T> {
-    type Item=T;
-    fn next(&mut self)->Option<T> { if self.front==self.back{return None} let i=self.front; self.front+=1; Some(unsafe{self.vec.pointer.as_ptr().add(i).read()}) }
-    fn size_hint(&self)->(usize,Option<usize>) { let n=self.back-self.front;(n,Some(n)) }
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        if self.front == self.back {
+            return None;
+        }
+        let i = self.front;
+        self.front += 1;
+        Some(unsafe { self.vec.pointer.as_ptr().add(i).read() })
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.back - self.front;
+        (n, Some(n))
+    }
 }
-impl<T> DoubleEndedIterator for IntoIter<T> { fn next_back(&mut self)->Option<T> { if self.front==self.back{return None} self.back-=1; Some(unsafe{self.vec.pointer.as_ptr().add(self.back).read()}) } }
+impl<T> DoubleEndedIterator for IntoIter<T> {
+    fn next_back(&mut self) -> Option<T> {
+        if self.front == self.back {
+            return None;
+        }
+        self.back -= 1;
+        Some(unsafe { self.vec.pointer.as_ptr().add(self.back).read() })
+    }
+}
 impl<T> ExactSizeIterator for IntoIter<T> {}
 // SAFETY: As for `Vec`: the remaining elements are only dropped.
-unsafe impl<#[may_dangle] T> Drop for IntoIter<T> { fn drop(&mut self) { unsafe { let p=self.vec.pointer.as_ptr(); for i in self.front..self.back { ptr::drop_in_place(p.add(i)); } self.vec.length=0; } } }
+unsafe impl<#[may_dangle] T> Drop for IntoIter<T> {
+    fn drop(&mut self) {
+        unsafe {
+            let p = self.vec.pointer.as_ptr();
+            for i in self.front..self.back {
+                ptr::drop_in_place(p.add(i));
+            }
+            self.vec.length = 0;
+        }
+    }
+}
 
 impl<T: core::hash::Hash> core::hash::Hash for Vec<T> {
-    fn hash<H: core::hash::Hasher>(&self, state: &mut H) { self.as_slice().hash(state) }
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.as_slice().hash(state)
+    }
 }
 
 // SAFETY: A vector owns its elements; the pointer is not shared with anything else.
 unsafe impl<T: Send> Send for Vec<T> {}
 // SAFETY: Shared access to a vector is shared access to its elements.
 unsafe impl<T: Sync> Sync for Vec<T> {}
-impl<T> AsMut<Vec<T>> for Vec<T> { fn as_mut(&mut self) -> &mut Vec<T> { self } }
-impl<T> AsRef<Vec<T>> for Vec<T> { fn as_ref(&self) -> &Vec<T> { self } }
-impl<'a, T: Copy + 'a> core::iter::Extend<&'a T> for Vec<T> { fn extend<I: IntoIterator<Item = &'a T>>(&mut self, iter: I) { for item in iter { self.push(*item); } } }
+impl<T> AsMut<Vec<T>> for Vec<T> {
+    fn as_mut(&mut self) -> &mut Vec<T> {
+        self
+    }
+}
+impl<T> AsRef<Vec<T>> for Vec<T> {
+    fn as_ref(&self) -> &Vec<T> {
+        self
+    }
+}
+impl<'a, T: Copy + 'a> core::iter::Extend<&'a T> for Vec<T> {
+    fn extend<I: IntoIterator<Item = &'a T>>(&mut self, iter: I) {
+        for item in iter {
+            self.push(*item);
+        }
+    }
+}
 
 impl<T> Vec<T> {
     pub fn drain<R: core::ops::RangeBounds<usize>>(&mut self, range: R) -> Drain<'_, T> {
@@ -453,13 +694,7 @@ impl<T> Vec<T> {
         };
         assert!(start <= end && end <= len);
         self.length = start;
-        Drain {
-            vec: self,
-            idx: start,
-            end,
-            tail_start: end,
-            tail_len: len - end,
-        }
+        Drain { vec: self, idx: start, end, tail_start: end, tail_len: len - end }
     }
 }
 
@@ -520,13 +755,18 @@ impl<T> Drop for Drain<'_, T> {
 
 impl<T> Vec<T> {
     /// The vector's elements as a slice that lives for `'a`; the allocation is never freed.
-    pub fn leak<'a>(self) -> &'a mut [T] where T: 'a {
+    pub fn leak<'a>(self) -> &'a mut [T]
+    where
+        T: 'a,
+    {
         let mut this = mem::ManuallyDrop::new(self);
         unsafe { slice::from_raw_parts_mut(this.as_mut_ptr(), this.length) }
     }
 }
 impl<'a, T: Clone> From<crate::borrow::Cow<'a, [T]>> for Vec<T> {
-    fn from(cow: crate::borrow::Cow<'a, [T]>) -> Vec<T> { cow.into_owned() }
+    fn from(cow: crate::borrow::Cow<'a, [T]>) -> Vec<T> {
+        cow.into_owned()
+    }
 }
 impl<T, const N: usize> From<[T; N]> for Vec<T> {
     fn from(array: [T; N]) -> Vec<T> {
@@ -542,7 +782,9 @@ impl<T, const N: usize> From<[T; N]> for Vec<T> {
 impl<T, const N: usize> TryFrom<Vec<T>> for [T; N] {
     type Error = Vec<T>;
     fn try_from(mut vec: Vec<T>) -> Result<[T; N], Vec<T>> {
-        if vec.length != N { return Err(vec); }
+        if vec.length != N {
+            return Err(vec);
+        }
         // SAFETY: the vector holds exactly `N` initialized elements, whose ownership moves to the array.
         unsafe { vec.set_len(0) };
         Ok(unsafe { ptr::read(vec.as_ptr() as *const [T; N]) })
@@ -550,7 +792,10 @@ impl<T, const N: usize> TryFrom<Vec<T>> for [T; N] {
 }
 
 impl<T> Vec<T> {
-    pub fn try_reserve(&mut self, additional: usize) -> Result<(), crate::collections::TryReserveError> {
+    pub fn try_reserve(
+        &mut self,
+        additional: usize,
+    ) -> Result<(), crate::collections::TryReserveError> {
         match self.length.checked_add(additional) {
             Some(required) if mem::size_of::<T>() == 0 || Layout::array::<T>(required).is_ok() => {
                 self.reserve(additional);
@@ -560,19 +805,31 @@ impl<T> Vec<T> {
         }
     }
 }
-impl<T: PartialEq<U>, U> PartialEq<Vec<U>> for &[T] { fn eq(&self, other: &Vec<U>) -> bool { **self == other[..] } }
+impl<T: PartialEq<U>, U> PartialEq<Vec<U>> for &[T] {
+    fn eq(&self, other: &Vec<U>) -> bool {
+        **self == other[..]
+    }
+}
 
 impl<T: PartialOrd> PartialOrd for Vec<T> {
-    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> { PartialOrd::partial_cmp(&**self, &**other) }
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        PartialOrd::partial_cmp(&**self, &**other)
+    }
 }
 impl<T: Ord> Ord for Vec<T> {
-    fn cmp(&self, other: &Self) -> core::cmp::Ordering { Ord::cmp(&**self, &**other) }
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        Ord::cmp(&**self, &**other)
+    }
 }
 
 impl<T> Vec<T> {
     /// Replaces `range` with `replace_with`; the removed elements come out of the returned iterator.
     /// The replacement happens at once, where `std` defers it until the iterator is dropped.
-    pub fn splice<R: core::ops::RangeBounds<usize>, I: IntoIterator<Item = T>>(&mut self, range: R, replace_with: I) -> IntoIter<T> {
+    pub fn splice<R: core::ops::RangeBounds<usize>, I: IntoIterator<Item = T>>(
+        &mut self,
+        range: R,
+        replace_with: I,
+    ) -> IntoIter<T> {
         let len = self.length;
         let start = match range.start_bound() {
             core::ops::Bound::Included(&n) => n,
@@ -597,7 +854,9 @@ impl<T> Vec<T> {
     }
 
     pub fn dedup_by<F: FnMut(&mut T, &mut T) -> bool>(&mut self, mut same: F) {
-        if self.length < 2 { return; }
+        if self.length < 2 {
+            return;
+        }
         let mut write = 1;
         for read in 1..self.length {
             unsafe {
@@ -605,7 +864,9 @@ impl<T> Vec<T> {
                 if same(&mut *p.add(read), &mut *p.add(write - 1)) {
                     ptr::drop_in_place(p.add(read));
                 } else {
-                    if read != write { p.add(write).write(p.add(read).read()); }
+                    if read != write {
+                        p.add(write).write(p.add(read).read());
+                    }
                     write += 1;
                 }
             }
@@ -613,7 +874,11 @@ impl<T> Vec<T> {
         self.length = write;
     }
 }
-impl<T: PartialEq<U>, U> PartialEq<Vec<U>> for [T] { fn eq(&self, other: &Vec<U>) -> bool { *self == other[..] } }
+impl<T: PartialEq<U>, U> PartialEq<Vec<U>> for [T] {
+    fn eq(&self, other: &Vec<U>) -> bool {
+        *self == other[..]
+    }
+}
 
 /// The start and end of `range` inside a vector of `len` elements; panics when the range is inverted or past the end.
 fn range_within<R: core::ops::RangeBounds<usize>>(range: &R, len: usize) -> (usize, usize) {
@@ -634,7 +899,10 @@ fn range_within<R: core::ops::RangeBounds<usize>>(range: &R, len: usize) -> (usi
 
 impl<T> Vec<T> {
     /// Appends clones of the elements in `src` to the end; panics when `src` is out of range.
-    pub fn extend_from_within<R: core::ops::RangeBounds<usize>>(&mut self, src: R) where T: Clone {
+    pub fn extend_from_within<R: core::ops::RangeBounds<usize>>(&mut self, src: R)
+    where
+        T: Clone,
+    {
         let (start, end) = range_within(&src, self.length);
         // The source is read after `reserve`, which can move the buffer.
         self.reserve(end - start);
@@ -662,7 +930,8 @@ impl<T> Vec<T> {
         } else {
             let new_layout = Layout::array::<T>(target).unwrap();
             let pointer = unsafe {
-                alloc::realloc(self.pointer.as_ptr().cast(), old_layout, new_layout.size()).cast::<T>()
+                alloc::realloc(self.pointer.as_ptr().cast(), old_layout, new_layout.size())
+                    .cast::<T>()
             };
             self.pointer = unsafe { NonNull::new_unchecked(pointer) };
             self.capacity = target;
@@ -699,7 +968,11 @@ impl<T> Vec<T> {
             return None;
         }
         let last = unsafe { &mut *self.pointer.as_ptr().add(self.length - 1) };
-        if predicate(last) { self.pop() } else { None }
+        if predicate(last) {
+            self.pop()
+        } else {
+            None
+        }
     }
 }
 
@@ -765,7 +1038,12 @@ impl<T, const N: usize> Vec<[T; N]> {
 impl<T> IntoIter<T> {
     /// The elements not yet yielded, writable.
     pub fn as_mut_slice(&mut self) -> &mut [T] {
-        unsafe { slice::from_raw_parts_mut(self.vec.pointer.as_ptr().add(self.front), self.back - self.front) }
+        unsafe {
+            slice::from_raw_parts_mut(
+                self.vec.pointer.as_ptr().add(self.front),
+                self.back - self.front,
+            )
+        }
     }
 }
 impl<T: Clone> Clone for IntoIter<T> {
@@ -783,15 +1061,29 @@ impl<T: core::fmt::Debug> core::fmt::Debug for IntoIter<T> {
 }
 impl<T> core::iter::FusedIterator for IntoIter<T> {}
 impl<T> Default for IntoIter<T> {
-    fn default() -> Self { Vec::new().into_iter() }
+    fn default() -> Self {
+        Vec::new().into_iter()
+    }
 }
 
 impl<T: Clone> From<&mut [T]> for Vec<T> {
-    fn from(values: &mut [T]) -> Self { let mut v = Self::with_capacity(values.len()); v.extend_from_slice(values); v }
+    fn from(values: &mut [T]) -> Self {
+        let mut v = Self::with_capacity(values.len());
+        v.extend_from_slice(values);
+        v
+    }
 }
 impl<T: Clone, const N: usize> From<&[T; N]> for Vec<T> {
-    fn from(values: &[T; N]) -> Self { let mut v = Self::with_capacity(N); v.extend_from_slice(values); v }
+    fn from(values: &[T; N]) -> Self {
+        let mut v = Self::with_capacity(N);
+        v.extend_from_slice(values);
+        v
+    }
 }
 impl<T: Clone, const N: usize> From<&mut [T; N]> for Vec<T> {
-    fn from(values: &mut [T; N]) -> Self { let mut v = Self::with_capacity(N); v.extend_from_slice(values); v }
+    fn from(values: &mut [T; N]) -> Self {
+        let mut v = Self::with_capacity(N);
+        v.extend_from_slice(values);
+        v
+    }
 }
