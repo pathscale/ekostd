@@ -5,23 +5,85 @@
 //! `String` conversions are offered separately so a caller that genuinely needs text has to say
 //! so and handle the failure.
 
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::libc_lite as libc;
+use crate::thread::Mutex;
+
+/// In-process environment changes. A missing value masks a base process variable.
+pub type Overrides = BTreeMap<Vec<u8>, Option<Vec<u8>>>;
+
+static OVERRIDES: Mutex<Overrides> = Mutex::new(BTreeMap::new());
+
+/// Atomically install a new override table, returning the previous table.
+pub fn replace_overrides(overrides: Overrides) -> Overrides {
+    for (name, value) in overrides.iter() {
+        validate_override(name, value.as_ref().map(|v| v.as_slice()));
+    }
+    core::mem::replace(&mut *OVERRIDES.lock(), overrides)
+}
+
+/// Remove all overrides, restoring the base process environment.
+pub fn clear_overrides() {
+    replace_overrides(BTreeMap::new());
+}
+
+/// Restore the previous overrides when this scope ends.
+pub struct ScopedOverrides(Overrides);
+
+impl Drop for ScopedOverrides {
+    fn drop(&mut self) {
+        replace_overrides(core::mem::take(&mut self.0));
+    }
+}
+
+/// Preserve the current overrides across a scope (including unwinding, where supported).
+/// Scopes are process-wide and must not overlap across threads.
+pub fn scoped_overrides() -> ScopedOverrides {
+    ScopedOverrides(OVERRIDES.lock().clone())
+}
+
+/// Install scoped overrides and restore the previous table on drop.
+pub fn replace_scoped_overrides(overrides: Overrides) -> ScopedOverrides {
+    ScopedOverrides(replace_overrides(overrides))
+}
+
+fn validate_override(name: &[u8], value: Option<&[u8]>) {
+    assert!(!name.is_empty() && !name.contains(&0) && !name.contains(&b'='));
+    assert!(value.map_or(true, |v| !v.contains(&0)));
+}
+
+/// Set or mask a raw environment key without mutating libc's environment.
+pub fn set_override(name: &[u8], value: Option<&[u8]>) {
+    validate_override(name, value);
+    OVERRIDES.lock().insert(name.to_vec(), value.map(|v| v.to_vec()));
+}
 
 /// The raw bytes of an environment variable, or `None` if it is unset.
 ///
 /// This is `std::env::var_os`. The name is the same because the semantics are: unset and
 /// "set to nothing" are different, and callers deciding on a `-Z` flag rely on that.
 pub fn var_os(name: &str) -> Option<Vec<u8>> {
+    var_os_bytes(name.as_bytes())
+}
+
+/// Look up a raw environment key, including non-UTF-8 keys.
+pub fn var_os_bytes(name: &[u8]) -> Option<Vec<u8>> {
+    if name.is_empty() || name.contains(&0) || name.contains(&b'=') {
+        return None;
+    }
+    if let Some(value) = OVERRIDES.lock().get(name) {
+        return value.clone();
+    }
     #[cfg(any(target_os = "none", target_os = "uefi"))]
     {
-        ::libc_rs::startup::getenv_vec(name.as_bytes())
+        ::libc_rs::startup::getenv_vec(name)
     }
     #[cfg(not(any(target_os = "none", target_os = "uefi")))]
     {
-        let bytes = name.as_bytes();
+        let bytes = name;
         let p = if bytes.len() < 128 {
             let mut stack_buf = [0u8; 128];
             stack_buf[..bytes.len()].copy_from_slice(bytes);
@@ -63,25 +125,19 @@ pub fn var(name: &str) -> Option<String> {
     }
 }
 
-/// Set a variable. Unsafe for the same reason `std::env::set_var` is: it races other threads.
-///
-/// # Safety
-/// No other thread may be reading the environment concurrently.
-pub unsafe fn set_var(name: &str, value: &str) {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
-    {
-        let _ = ::libc_rs::startup::setenv_bytes(name.as_bytes(), value.as_bytes(), true);
-    }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
-    {
-        let mut n = Vec::with_capacity(name.len() + 1);
-        n.extend_from_slice(name.as_bytes());
-        n.push(0);
-        let mut v = Vec::with_capacity(value.len() + 1);
-        v.extend_from_slice(value.as_bytes());
-        v.push(0);
-        unsafe { libc::setenv(n.as_ptr().cast(), v.as_ptr().cast(), 1) };
-    }
+/// Set a variable in the in-process environment.
+pub fn set_var(name: &str, value: &str) {
+    set_var_bytes(name.as_bytes(), value.as_bytes());
+}
+
+/// Mask a variable in the in-process environment.
+pub fn remove_var(name: &str) {
+    remove_var_bytes(name.as_bytes());
+}
+
+/// Mask a raw environment key.
+pub fn remove_var_bytes(name: &[u8]) {
+    set_override(name, None);
 }
 
 fn zero_bytes(len: usize) -> Vec<u8> {
@@ -346,25 +402,9 @@ pub fn args() -> Vec<Vec<u8>> {
     }
 }
 
-/// Set a variable to raw bytes.
-///
-/// # Safety
-/// Races any other thread reading the environment, exactly as `setenv` does.
-pub unsafe fn set_var_bytes(name: &[u8], value: &[u8]) {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
-    {
-        let _ = ::libc_rs::startup::setenv_bytes(name, value, true);
-    }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
-    {
-        let mut n = Vec::with_capacity(name.len() + 1);
-        n.extend_from_slice(name);
-        n.push(0);
-        let mut v = Vec::with_capacity(value.len() + 1);
-        v.extend_from_slice(value);
-        v.push(0);
-        unsafe { libc::setenv(n.as_ptr().cast(), v.as_ptr().cast(), 1) };
-    }
+/// Set a variable to raw bytes in the in-process environment.
+pub fn set_var_bytes(name: &[u8], value: &[u8]) {
+    set_override(name, Some(value));
 }
 
 #[cfg(not(any(target_os = "none", target_os = "uefi")))]
@@ -391,8 +431,26 @@ pub(crate) unsafe fn raw_environ_ptr() -> *const *const libc::c_char {
 /// overrides entries in it, because a child that inherits nothing loses `PATH`, `HOME` and
 /// everything a toolchain reads, and a child that inherits blindly cannot be given anything.
 ///
-/// Read from `environ` rather than assembled, so it is what the process actually has.
+/// The base process environment merged with the current in-process overrides.
 pub fn environ() -> Vec<Vec<u8>> {
+    let overrides = OVERRIDES.lock();
+    let mut entries = base_environ();
+    entries.retain(|entry| {
+        entry.iter().position(|&b| b == b'=')
+            .map_or(true, |eq| !overrides.contains_key(&entry[..eq]))
+    });
+    for (key, value) in overrides.iter() {
+        if let Some(value) = value {
+            let mut entry = key.clone();
+            entry.push(b'=');
+            entry.extend_from_slice(value);
+            entries.push(entry);
+        }
+    }
+    entries
+}
+
+fn base_environ() -> Vec<Vec<u8>> {
     #[cfg(any(target_os = "none", target_os = "uefi"))]
     {
         ::libc_rs::startup::environ_vec()

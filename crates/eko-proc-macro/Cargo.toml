@@ -17,4 +17,5 @@ default = []
 host-std = ["dep:std"]
 
 [dependencies]
+eko = { package = "ekostd", path = "../.." }
 std = { package = "eko-host-std", path = "../eko-host-std", optional = true }

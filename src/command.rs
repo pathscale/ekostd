@@ -942,25 +942,6 @@ impl Command {
         matched
     }
 
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
-    unsafe fn step_base_env(
-        &self,
-        envp: *const *const libc::c_char,
-        index: usize,
-        buf: &mut Vec<u8>,
-        offsets: &mut Vec<usize>,
-    ) -> bool {
-        let p = unsafe { crate::env::cstr_table_at(envp, index) };
-        if p.is_null() {
-            return false;
-        }
-        let existing = unsafe { crate::env::cstr_to_vec(p) };
-        if !self.is_key_overridden(&existing, 0) {
-            push_nul_entry(buf, offsets, &existing);
-        }
-        true
-    }
-
     fn append_override_if_active(&self, idx: usize, buf: &mut Vec<u8>, offsets: &mut Vec<usize>) {
         let start = self.overrides_offsets[idx];
         let end = if idx + 1 < self.overrides_offsets.len() {
@@ -977,25 +958,9 @@ impl Command {
 
     fn environment(&self, buf: &mut Vec<u8>, offsets: &mut Vec<usize>) {
         if !self.env_cleared {
-            #[cfg(any(target_os = "none", target_os = "uefi"))]
-            {
-                for existing in crate::env::environ() {
-                    if !self.is_key_overridden(&existing, 0) {
-                        push_nul_entry(buf, offsets, &existing);
-                    }
-                }
-            }
-            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
-            {
-                let envp = unsafe { crate::env::raw_environ_ptr() };
-                if !envp.is_null() {
-                    let mut i = 0usize;
-                    loop {
-                        if !unsafe { self.step_base_env(envp, i, buf, offsets) } {
-                            break;
-                        }
-                        i += 1;
-                    }
+            for existing in crate::env::environ() {
+                if !self.is_key_overridden(&existing, 0) {
+                    push_nul_entry(buf, offsets, &existing);
                 }
             }
         }

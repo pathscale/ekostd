@@ -10,10 +10,6 @@ use crate::ffi::{OsStr, OsString};
 use crate::io::{self, Error};
 use crate::path::{Path, PathBuf};
 
-unsafe extern "C" {
-    fn unsetenv(name: *const libc::c_char) -> libc::c_int;
-}
-
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum VarError {
     NotPresent,
@@ -32,8 +28,7 @@ impl fmt::Display for VarError {
 impl core::error::Error for VarError {}
 
 pub fn var_os<K: AsRef<OsStr>>(key: K) -> Option<OsString> {
-    let key_str = key.as_ref().to_str()?;
-    eko::env::var_os(key_str).map(OsString::from_vec)
+    eko::env::var_os_bytes(key.as_ref().as_encoded_bytes()).map(OsString::from_vec)
 }
 
 pub fn var<K: AsRef<OsStr>>(key: K) -> Result<String, VarError> {
@@ -44,22 +39,14 @@ pub fn var<K: AsRef<OsStr>>(key: K) -> Result<String, VarError> {
 }
 
 pub fn set_var<K: AsRef<OsStr>, V: AsRef<OsStr>>(key: K, value: V) {
-    unsafe {
-        eko::env::set_var_bytes(
-            key.as_ref().as_encoded_bytes(),
-            value.as_ref().as_encoded_bytes(),
-        );
-    }
+    eko::env::set_var_bytes(
+        key.as_ref().as_encoded_bytes(),
+        value.as_ref().as_encoded_bytes(),
+    );
 }
 
 pub fn remove_var<K: AsRef<OsStr>>(key: K) {
-    let bytes = key.as_ref().as_encoded_bytes();
-    let mut c = Vec::with_capacity(bytes.len() + 1);
-    c.extend_from_slice(bytes);
-    c.push(0);
-    unsafe {
-        let _ = unsetenv(c.as_ptr().cast());
-    }
+    eko::env::remove_var_bytes(key.as_ref().as_encoded_bytes());
 }
 
 pub struct Args {

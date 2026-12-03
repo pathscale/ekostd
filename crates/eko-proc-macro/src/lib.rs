@@ -909,6 +909,10 @@ impl core::fmt::Display for Literal {
 /// Requests (compiler to server):
 ///   `list`                 reply Text `ok` then one Text `<index> <kind> <name> [helper..]` per entry
 ///                          (kind: bang, attr, derive) and a Text `end`.
+///   `env`                  followed by one Binary: u32 LE pair count, then each key and value
+///                          as u32 LE byte length + raw bytes. Replaces all overrides; replies `ok`.
+///                          An empty table restores the base environment. Values (including
+///                          CARGO_MANIFEST_DIR) remain active until the next `env` or `exit`.
 ///   `call <index>`         followed by one Binary (call-site span + input) for bang and derive
 ///                          entries, two for attr entries (call-site span + attribute arguments, then
 ///                          span + item). While the macro runs, the server may send Text `parse` and a
@@ -1073,11 +1077,23 @@ pub mod __eko {
     // SAFETY: one thread (the server's) ever touches the state; see CallState.
     unsafe impl Sync for CallState {}
 
+    const DEFAULT_SPAN: Span = Span { lo: 0, hi: 0, sl: 1, sc: 1, el: 1, ec: 1, file: 0 };
+
     static STATE: CallState = CallState {
-        call_site: Cell::new(Span { lo: 0, hi: 0, sl: 1, sc: 1, el: 1, ec: 1, file: 0 }),
+        call_site: Cell::new(DEFAULT_SPAN),
         in_macro: Cell::new(false),
         wire: Cell::new(None),
     };
+
+    struct CallGuard;
+
+    impl Drop for CallGuard {
+        fn drop(&mut self) {
+            STATE.wire.set(None);
+            STATE.in_macro.set(false);
+            STATE.call_site.set(DEFAULT_SPAN);
+        }
+    }
 
     pub(crate) fn call_site() -> Span {
         STATE.call_site.get()
@@ -1140,12 +1156,16 @@ pub mod __eko {
     }
 
     /// Runs one `call` request: reads its inputs, runs the macro, sends the reply.
+    /// Guards restore the call state on return or unwind. In panic=abort builds, a panic
+    /// terminates the server process instead.
     fn call(wire: &mut (dyn Wire + 'static), entry: &Entry) -> Result<(), WireError> {
         let (call, first) = expect_binary(wire)?;
         let item = match entry.run {
             Macro::Attr(_) => Some(expect_binary(wire)?.1),
             Macro::Bang(_) | Macro::Derive(_) => None,
         };
+        let _env = eko::env::scoped_overrides();
+        let guard = CallGuard;
         STATE.call_site.set(call);
         STATE.in_macro.set(true);
         let running: *mut dyn Wire = &mut *wire;
@@ -1155,8 +1175,7 @@ pub mod __eko {
             (Macro::Bang(f), _) | (Macro::Derive(f), _) => f(first),
             (Macro::Attr(_), None) => unreachable!("attr entries read their item above"),
         };
-        STATE.wire.set(None);
-        STATE.in_macro.set(false);
+        drop(guard);
         let mut body = Vec::new();
         wspan(&mut body, &call);
         write_stream(&mut body, &out.trees);
@@ -1164,8 +1183,30 @@ pub mod __eko {
         wire.send(KIND_BINARY, &body)
     }
 
+    fn decode_env(body: &[u8]) -> Option<eko::env::Overrides> {
+        let mut r = Reader { b: body, i: 0 };
+        let count = r.u32()? as usize;
+        if count > body.len().saturating_sub(r.i) / 8 {
+            return None;
+        }
+        let mut overrides = eko::env::Overrides::new();
+        for _ in 0..count {
+            let key = r.bytes()?;
+            let value = r.bytes()?;
+            if key.is_empty() || key.contains(&0) || key.contains(&b'=') || value.contains(&0) {
+                return None;
+            }
+            overrides.insert(key.to_vec(), Some(value.to_vec()));
+        }
+        if r.i != body.len() {
+            return None;
+        }
+        Some(overrides)
+    }
+
     /// Serves requests on `wire` until `exit` (Ok) or a wire failure.
     pub fn serve_on(wire: &mut (dyn Wire + 'static), entries: &[Entry]) -> Result<(), WireError> {
+        let _env = eko::env::scoped_overrides();
         loop {
             let (kind, line) = wire.recv()?;
             if kind != KIND_TEXT {
@@ -1192,6 +1233,16 @@ pub mod __eko {
                         wire.send(KIND_TEXT, row.as_bytes())?;
                     }
                     wire.send(KIND_TEXT, b"end")?;
+                }
+                (Some("env"), None, _) => {
+                    let (kind, body) = wire.recv()?;
+                    if kind != KIND_BINARY {
+                        return Err(WireError::Protocol("expected Binary environment frame"));
+                    }
+                    let overrides = decode_env(&body)
+                        .ok_or(WireError::Protocol("invalid environment frame"))?;
+                    eko::env::replace_overrides(overrides);
+                    wire.send(KIND_TEXT, b"ok")?;
                 }
                 (Some("call"), Some(index), None) => {
                     let entry = index.parse::<usize>().ok().and_then(|i| entries.get(i));
@@ -1282,11 +1333,15 @@ pub mod __eko {
                 file: self.u32()?,
             })
         }
-        fn text(&mut self) -> Option<String> {
+        fn bytes(&mut self) -> Option<&'a [u8]> {
             let n = self.u32()? as usize;
-            let bytes = self.b.get(self.i..self.i + n)?;
-            self.i += n;
-            String::from_utf8(bytes.to_vec()).ok()
+            let end = self.i.checked_add(n)?;
+            let bytes = self.b.get(self.i..end)?;
+            self.i = end;
+            Some(bytes)
+        }
+        fn text(&mut self) -> Option<String> {
+            String::from_utf8(self.bytes()?.to_vec()).ok()
         }
         fn stream(&mut self) -> Option<TokenStream> {
             let n = self.u32()? as usize;
