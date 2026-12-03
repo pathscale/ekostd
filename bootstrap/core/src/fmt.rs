@@ -2,11 +2,20 @@
 pub use crate::macros::builtin::Debug;
 pub struct Error;
 impl Copy for Error {}
-impl Clone for Error { fn clone(&self) -> Self { *self } }
+impl Clone for Error {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
 pub type Result = crate::result::Result<(), Error>;
 
 macro_rules! attempt {
-    ($e:expr) => { match $e { Ok(value) => value, Err(error) => return Err(error) } };
+    ($e:expr) => {
+        match $e {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        }
+    };
 }
 #[rustc_diagnostic_item = "FmtWrite"]
 pub trait Write {
@@ -18,22 +27,40 @@ pub trait Write {
     fn write_fmt(&mut self, args: Arguments<'_>) -> Result {
         struct Adapter<'a, T: ?Sized + 'a>(&'a mut T);
         impl<T: Write + ?Sized> Write for Adapter<'_, T> {
-            fn write_str(&mut self, s: &str) -> Result { self.0.write_str(s) }
-            fn write_fmt(&mut self, args: Arguments<'_>) -> Result { write(self, args) }
+            fn write_str(&mut self, s: &str) -> Result {
+                self.0.write_str(s)
+            }
+            fn write_fmt(&mut self, args: Arguments<'_>) -> Result {
+                write(self, args)
+            }
         }
         write(&mut Adapter(self), args)
     }
 }
 impl<W: Write + ?Sized> Write for &mut W {
-    fn write_str(&mut self, s: &str) -> Result { (**self).write_str(s) }
-    fn write_char(&mut self, c: char) -> Result { (**self).write_char(c) }
-    fn write_fmt(&mut self, args: Arguments<'_>) -> Result { (**self).write_fmt(args) }
+    fn write_str(&mut self, s: &str) -> Result {
+        (**self).write_str(s)
+    }
+    fn write_char(&mut self, c: char) -> Result {
+        (**self).write_char(c)
+    }
+    fn write_fmt(&mut self, args: Arguments<'_>) -> Result {
+        (**self).write_fmt(args)
+    }
 }
 /// Placeholder options, encoded as in rustc's format_args lowering: the low 21 bits of `flags` are the fill
 /// character, the rest are the flag bits below.
-struct Options { flags: u32, width: u16, precision: u16 }
+struct Options {
+    flags: u32,
+    width: u16,
+    precision: u16,
+}
 impl Copy for Options {}
-impl Clone for Options { fn clone(&self) -> Self { *self } }
+impl Clone for Options {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
 mod flags {
     pub const SIGN_PLUS: u32 = 1 << 21;
     pub const SIGN_MINUS: u32 = 1 << 22;
@@ -51,13 +78,24 @@ mod flags {
     /// The flag value of a placeholder without options.
     pub const DEFAULT: u32 = ' ' as u32 | ALIGN_UNKNOWN;
 }
-pub struct Formatter<'a> { writer: &'a mut dyn Write, options: Options }
+pub struct Formatter<'a> {
+    writer: &'a mut dyn Write,
+    options: Options,
+}
 impl<'a> Formatter<'a> {
     /// Whether the `#` flag was given.
-    pub fn alternate(&self) -> bool { self.options.flags & flags::ALTERNATE != 0 }
-    pub fn write_str(&mut self, s: &str) -> Result { self.writer.write_str(s) }
-    pub fn write_char(&mut self, c: char) -> Result { self.writer.write_char(c) }
-    pub fn write_fmt(&mut self, args: Arguments<'_>) -> Result { write(self.writer, args) }
+    pub fn alternate(&self) -> bool {
+        self.options.flags & flags::ALTERNATE != 0
+    }
+    pub fn write_str(&mut self, s: &str) -> Result {
+        self.writer.write_str(s)
+    }
+    pub fn write_char(&mut self, c: char) -> Result {
+        self.writer.write_char(c)
+    }
+    pub fn write_fmt(&mut self, args: Arguments<'_>) -> Result {
+        write(self.writer, args)
+    }
     pub fn debug_map(&mut self) -> DebugMap<'_, 'a> {
         let failed = self.write_str("{").is_err();
         DebugMap { fmt: self, failed, fields: false, has_key: false, on_newline: true }
@@ -75,43 +113,137 @@ impl<'a> Formatter<'a> {
     pub fn debug_tuple_field1_finish<'b>(&'b mut self, name: &str, value1: &dyn Debug) -> Result {
         self.debug_tuple_fields_finish(name, &[value1])
     }
-    pub fn debug_tuple_field2_finish<'b>(&'b mut self, name: &str, value1: &dyn Debug, value2: &dyn Debug) -> Result {
+    pub fn debug_tuple_field2_finish<'b>(
+        &'b mut self,
+        name: &str,
+        value1: &dyn Debug,
+        value2: &dyn Debug,
+    ) -> Result {
         self.debug_tuple_fields_finish(name, &[value1, value2])
     }
-    pub fn debug_tuple_field3_finish<'b>(&'b mut self, name: &str, value1: &dyn Debug, value2: &dyn Debug, value3: &dyn Debug) -> Result {
+    pub fn debug_tuple_field3_finish<'b>(
+        &'b mut self,
+        name: &str,
+        value1: &dyn Debug,
+        value2: &dyn Debug,
+        value3: &dyn Debug,
+    ) -> Result {
         self.debug_tuple_fields_finish(name, &[value1, value2, value3])
     }
-    pub fn debug_tuple_field4_finish<'b>(&'b mut self, name: &str, value1: &dyn Debug, value2: &dyn Debug, value3: &dyn Debug, value4: &dyn Debug) -> Result {
+    pub fn debug_tuple_field4_finish<'b>(
+        &'b mut self,
+        name: &str,
+        value1: &dyn Debug,
+        value2: &dyn Debug,
+        value3: &dyn Debug,
+        value4: &dyn Debug,
+    ) -> Result {
         self.debug_tuple_fields_finish(name, &[value1, value2, value3, value4])
     }
-    pub fn debug_tuple_field5_finish<'b>(&'b mut self, name: &str, value1: &dyn Debug, value2: &dyn Debug, value3: &dyn Debug, value4: &dyn Debug, value5: &dyn Debug) -> Result {
+    pub fn debug_tuple_field5_finish<'b>(
+        &'b mut self,
+        name: &str,
+        value1: &dyn Debug,
+        value2: &dyn Debug,
+        value3: &dyn Debug,
+        value4: &dyn Debug,
+        value5: &dyn Debug,
+    ) -> Result {
         self.debug_tuple_fields_finish(name, &[value1, value2, value3, value4, value5])
     }
-    pub fn debug_tuple_fields_finish<'b>(&'b mut self, name: &str, values: &[&dyn Debug]) -> Result {
+    pub fn debug_tuple_fields_finish<'b>(
+        &'b mut self,
+        name: &str,
+        values: &[&dyn Debug],
+    ) -> Result {
         let mut builder = self.debug_tuple(name);
         let mut i = 0;
-        while i < values.len() { builder.field(values[i]); i += 1; }
+        while i < values.len() {
+            builder.field(values[i]);
+            i += 1;
+        }
         builder.finish()
     }
-    pub fn debug_struct_field1_finish<'b>(&'b mut self, name: &str, name1: &str, value1: &dyn Debug) -> Result {
+    pub fn debug_struct_field1_finish<'b>(
+        &'b mut self,
+        name: &str,
+        name1: &str,
+        value1: &dyn Debug,
+    ) -> Result {
         self.debug_struct_fields_finish(name, &[name1], &[value1])
     }
-    pub fn debug_struct_field2_finish<'b>(&'b mut self, name: &str, name1: &str, value1: &dyn Debug, name2: &str, value2: &dyn Debug) -> Result {
+    pub fn debug_struct_field2_finish<'b>(
+        &'b mut self,
+        name: &str,
+        name1: &str,
+        value1: &dyn Debug,
+        name2: &str,
+        value2: &dyn Debug,
+    ) -> Result {
         self.debug_struct_fields_finish(name, &[name1, name2], &[value1, value2])
     }
-    pub fn debug_struct_field3_finish<'b>(&'b mut self, name: &str, name1: &str, value1: &dyn Debug, name2: &str, value2: &dyn Debug, name3: &str, value3: &dyn Debug) -> Result {
+    pub fn debug_struct_field3_finish<'b>(
+        &'b mut self,
+        name: &str,
+        name1: &str,
+        value1: &dyn Debug,
+        name2: &str,
+        value2: &dyn Debug,
+        name3: &str,
+        value3: &dyn Debug,
+    ) -> Result {
         self.debug_struct_fields_finish(name, &[name1, name2, name3], &[value1, value2, value3])
     }
-    pub fn debug_struct_field4_finish<'b>(&'b mut self, name: &str, name1: &str, value1: &dyn Debug, name2: &str, value2: &dyn Debug, name3: &str, value3: &dyn Debug, name4: &str, value4: &dyn Debug) -> Result {
-        self.debug_struct_fields_finish(name, &[name1, name2, name3, name4], &[value1, value2, value3, value4])
+    pub fn debug_struct_field4_finish<'b>(
+        &'b mut self,
+        name: &str,
+        name1: &str,
+        value1: &dyn Debug,
+        name2: &str,
+        value2: &dyn Debug,
+        name3: &str,
+        value3: &dyn Debug,
+        name4: &str,
+        value4: &dyn Debug,
+    ) -> Result {
+        self.debug_struct_fields_finish(
+            name,
+            &[name1, name2, name3, name4],
+            &[value1, value2, value3, value4],
+        )
     }
-    pub fn debug_struct_field5_finish<'b>(&'b mut self, name: &str, name1: &str, value1: &dyn Debug, name2: &str, value2: &dyn Debug, name3: &str, value3: &dyn Debug, name4: &str, value4: &dyn Debug, name5: &str, value5: &dyn Debug) -> Result {
-        self.debug_struct_fields_finish(name, &[name1, name2, name3, name4, name5], &[value1, value2, value3, value4, value5])
+    pub fn debug_struct_field5_finish<'b>(
+        &'b mut self,
+        name: &str,
+        name1: &str,
+        value1: &dyn Debug,
+        name2: &str,
+        value2: &dyn Debug,
+        name3: &str,
+        value3: &dyn Debug,
+        name4: &str,
+        value4: &dyn Debug,
+        name5: &str,
+        value5: &dyn Debug,
+    ) -> Result {
+        self.debug_struct_fields_finish(
+            name,
+            &[name1, name2, name3, name4, name5],
+            &[value1, value2, value3, value4, value5],
+        )
     }
-    pub fn debug_struct_fields_finish<'b>(&'b mut self, name: &str, names: &[&str], values: &[&dyn Debug]) -> Result {
+    pub fn debug_struct_fields_finish<'b>(
+        &'b mut self,
+        name: &str,
+        names: &[&str],
+        values: &[&dyn Debug],
+    ) -> Result {
         let mut builder = self.debug_struct(name);
         let mut i = 0;
-        while i < names.len() && i < values.len() { builder.field(names[i], values[i]); i += 1; }
+        while i < names.len() && i < values.len() {
+            builder.field(names[i], values[i]);
+            i += 1;
+        }
         builder.finish()
     }
     /// Writes `text` through the `{:#?}` indenting adapter; `on_newline` is the adapter's state.
@@ -138,43 +270,68 @@ impl<'a> Formatter<'a> {
 }
 
 impl Write for Formatter<'_> {
-    fn write_str(&mut self, s: &str) -> Result { self.writer.write_str(s) }
-    fn write_char(&mut self, c: char) -> Result { self.writer.write_char(c) }
-    fn write_fmt(&mut self, args: Arguments<'_>) -> Result { write(self.writer, args) }
+    fn write_str(&mut self, s: &str) -> Result {
+        self.writer.write_str(s)
+    }
+    fn write_char(&mut self, c: char) -> Result {
+        self.writer.write_char(c)
+    }
+    fn write_fmt(&mut self, args: Arguments<'_>) -> Result {
+        write(self.writer, args)
+    }
 }
 
 /// Rust's `PadAdapter`: what `{:#?}` writes one level down, with four spaces at the start of every line.
-struct PadAdapter<'w> { inner: &'w mut dyn Write, on_newline: &'w mut bool }
+struct PadAdapter<'w> {
+    inner: &'w mut dyn Write,
+    on_newline: &'w mut bool,
+}
 impl Write for PadAdapter<'_> {
     fn write_str(&mut self, s: &str) -> Result {
         let bytes = s.as_bytes();
         let mut start = 0;
         while start < bytes.len() {
             let mut end = start;
-            while end < bytes.len() && bytes[end] != b'\n' { end += 1; }
-            if end < bytes.len() { end += 1; }
-            if *self.on_newline { attempt!(self.inner.write_str("    ")); }
+            while end < bytes.len() && bytes[end] != b'\n' {
+                end += 1;
+            }
+            if end < bytes.len() {
+                end += 1;
+            }
+            if *self.on_newline {
+                attempt!(self.inner.write_str("    "));
+            }
             *self.on_newline = bytes[end - 1] == b'\n';
             // Split after a `\n` byte, which is never inside a multi-byte character.
-            attempt!(self.inner.write_str(unsafe { crate::str::from_utf8_unchecked(&bytes[start..end]) }));
+            attempt!(
+                self.inner
+                    .write_str(unsafe { crate::str::from_utf8_unchecked(&bytes[start..end]) })
+            );
             start = end;
         }
         Ok(())
     }
     fn write_char(&mut self, c: char) -> Result {
-        if *self.on_newline { attempt!(self.inner.write_str("    ")); }
+        if *self.on_newline {
+            attempt!(self.inner.write_str("    "));
+        }
         *self.on_newline = c == '\n';
         self.inner.write_char(c)
     }
 }
 
 /// The entries of a list or set: `a, b` or, under `{:#?}`, one indented line each.
-struct DebugInner<'b, 'a: 'b> { fmt: &'b mut Formatter<'a>, failed: bool, fields: bool }
+struct DebugInner<'b, 'a: 'b> {
+    fmt: &'b mut Formatter<'a>,
+    failed: bool,
+    fields: bool,
+}
 impl<'b, 'a: 'b> DebugInner<'b, 'a> {
     fn entry(&mut self, entry: &dyn Debug) {
         if !self.failed {
             self.failed = if self.fmt.alternate() {
-                (!self.fields && self.fmt.write_str("\n").is_err()) || self.fmt.indented_entry(entry).is_err()
+                (!self.fields && self.fmt.write_str("\n").is_err())
+                    || self.fmt.indented_entry(entry).is_err()
             } else {
                 (self.fields && self.fmt.write_str(", ").is_err()) || entry.fmt(self.fmt).is_err()
             };
@@ -182,46 +339,84 @@ impl<'b, 'a: 'b> DebugInner<'b, 'a> {
         self.fields = true;
     }
     fn finish_non_exhaustive(&mut self, close: &str) -> Result {
-        if self.failed { return Err(Error); }
-        if !self.fields { attempt!(self.fmt.write_str("..")); }
-        else if self.fmt.alternate() { attempt!(self.fmt.indented_rest()); }
-        else { attempt!(self.fmt.write_str(", ..")); }
+        if self.failed {
+            return Err(Error);
+        }
+        if !self.fields {
+            attempt!(self.fmt.write_str(".."));
+        } else if self.fmt.alternate() {
+            attempt!(self.fmt.indented_rest());
+        } else {
+            attempt!(self.fmt.write_str(", .."));
+        }
         self.fmt.write_str(close)
     }
     fn finish(&mut self, close: &str) -> Result {
-        if self.failed { return Err(Error); }
+        if self.failed {
+            return Err(Error);
+        }
         self.fmt.write_str(close)
     }
 }
 
-pub struct DebugList<'b, 'a: 'b> { inner: DebugInner<'b, 'a> }
+pub struct DebugList<'b, 'a: 'b> {
+    inner: DebugInner<'b, 'a>,
+}
 impl<'b, 'a: 'b> DebugList<'b, 'a> {
-    pub fn entry(&mut self, entry: &dyn Debug) -> &mut Self { self.inner.entry(entry); self }
-    pub fn entries<D: Debug, I: crate::iter::IntoIterator<Item = D>>(&mut self, entries: I) -> &mut Self {
+    pub fn entry(&mut self, entry: &dyn Debug) -> &mut Self {
+        self.inner.entry(entry);
+        self
+    }
+    pub fn entries<D: Debug, I: crate::iter::IntoIterator<Item = D>>(
+        &mut self,
+        entries: I,
+    ) -> &mut Self {
         for entry in entries {
             self.entry(&entry);
         }
         self
     }
-    pub fn finish_non_exhaustive(&mut self) -> Result { self.inner.finish_non_exhaustive("]") }
-    pub fn finish(&mut self) -> Result { self.inner.finish("]") }
+    pub fn finish_non_exhaustive(&mut self) -> Result {
+        self.inner.finish_non_exhaustive("]")
+    }
+    pub fn finish(&mut self) -> Result {
+        self.inner.finish("]")
+    }
 }
 
-pub struct DebugSet<'b, 'a: 'b> { inner: DebugInner<'b, 'a> }
+pub struct DebugSet<'b, 'a: 'b> {
+    inner: DebugInner<'b, 'a>,
+}
 impl<'b, 'a: 'b> DebugSet<'b, 'a> {
-    pub fn entry(&mut self, entry: &dyn Debug) -> &mut Self { self.inner.entry(entry); self }
-    pub fn entries<D: Debug, I: crate::iter::IntoIterator<Item = D>>(&mut self, entries: I) -> &mut Self {
+    pub fn entry(&mut self, entry: &dyn Debug) -> &mut Self {
+        self.inner.entry(entry);
+        self
+    }
+    pub fn entries<D: Debug, I: crate::iter::IntoIterator<Item = D>>(
+        &mut self,
+        entries: I,
+    ) -> &mut Self {
         for entry in entries {
             self.entry(&entry);
         }
         self
     }
-    pub fn finish_non_exhaustive(&mut self) -> Result { self.inner.finish_non_exhaustive("}") }
-    pub fn finish(&mut self) -> Result { self.inner.finish("}") }
+    pub fn finish_non_exhaustive(&mut self) -> Result {
+        self.inner.finish_non_exhaustive("}")
+    }
+    pub fn finish(&mut self) -> Result {
+        self.inner.finish("}")
+    }
 }
 
 /// `{k: v, ..}`; under `{:#?}` one indented `k: v,` line per entry, the key and its value through one adapter state.
-pub struct DebugMap<'b, 'a: 'b> { fmt: &'b mut Formatter<'a>, failed: bool, fields: bool, has_key: bool, on_newline: bool }
+pub struct DebugMap<'b, 'a: 'b> {
+    fmt: &'b mut Formatter<'a>,
+    failed: bool,
+    fields: bool,
+    has_key: bool,
+    on_newline: bool,
+}
 impl<'b, 'a: 'b> DebugMap<'b, 'a> {
     pub fn key(&mut self, key: &dyn Debug) -> &mut Self {
         if !self.failed {
@@ -231,7 +426,8 @@ impl<'b, 'a: 'b> DebugMap<'b, 'a> {
                     || self.fmt.indented_value(&mut self.on_newline, key).is_err()
                     || self.fmt.indented_str(&mut self.on_newline, ": ").is_err()
             } else {
-                (self.fields && self.fmt.write_str(", ").is_err()) || key.fmt(self.fmt).is_err()
+                (self.fields && self.fmt.write_str(", ").is_err())
+                    || key.fmt(self.fmt).is_err()
                     || self.fmt.write_str(": ").is_err()
             };
         }
@@ -254,38 +450,69 @@ impl<'b, 'a: 'b> DebugMap<'b, 'a> {
     pub fn entry(&mut self, key: &dyn Debug, value: &dyn Debug) -> &mut Self {
         self.key(key).value(value)
     }
-    pub fn entries<K: Debug, V: Debug, I: crate::iter::IntoIterator<Item = (K, V)>>(&mut self, entries: I) -> &mut Self {
+    pub fn entries<K: Debug, V: Debug, I: crate::iter::IntoIterator<Item = (K, V)>>(
+        &mut self,
+        entries: I,
+    ) -> &mut Self {
         for (k, v) in entries {
             self.entry(&k, &v);
         }
         self
     }
     pub fn finish_non_exhaustive(&mut self) -> Result {
-        if self.failed { return Err(Error); }
-        if !self.fields { attempt!(self.fmt.write_str("..")); }
-        else if self.fmt.alternate() { attempt!(self.fmt.indented_rest()); }
-        else { attempt!(self.fmt.write_str(", ..")); }
+        if self.failed {
+            return Err(Error);
+        }
+        if !self.fields {
+            attempt!(self.fmt.write_str(".."));
+        } else if self.fmt.alternate() {
+            attempt!(self.fmt.indented_rest());
+        } else {
+            attempt!(self.fmt.write_str(", .."));
+        }
         self.fmt.write_str("}")
     }
     pub fn finish(&mut self) -> Result {
-        if self.failed { return Err(Error); }
+        if self.failed {
+            return Err(Error);
+        }
         self.fmt.write_str("}")
     }
 }
 #[rustc_diagnostic_item = "Display"]
-pub trait Display { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
+pub trait Display {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
 #[rustc_diagnostic_item = "Debug"]
-pub trait Debug { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
-pub trait LowerHex { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
-pub trait UpperHex { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
-pub trait Binary { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
-pub trait Octal { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
-pub trait LowerExp { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
-pub trait UpperExp { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
-pub trait Pointer { fn fmt(&self, f: &mut Formatter<'_>) -> Result; }
+pub trait Debug {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+pub trait LowerHex {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+pub trait UpperHex {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+pub trait Binary {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+pub trait Octal {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+pub trait LowerExp {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+pub trait UpperExp {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
+pub trait Pointer {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+}
 
 impl Debug for () {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.pad("()") }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.pad("()")
+    }
 }
 impl<A: Debug, B: Debug> Debug for (A, B) {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
@@ -299,7 +526,10 @@ impl<T: Debug> Debug for [T] {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         let mut list = f.debug_list();
         let mut i = 0;
-        while i < self.len() { list.entry(&self[i]); i += 1; }
+        while i < self.len() {
+            list.entry(&self[i]);
+            i += 1;
+        }
         list.finish()
     }
 }
@@ -328,35 +558,71 @@ impl<T: Debug, E: Debug> Debug for crate::result::Result<T, E> {
 pub mod rt {
     use super::*;
     #[lang = "format_argument"]
-    pub struct Argument<'a> { kind: Kind<'a> }
+    pub struct Argument<'a> {
+        kind: Kind<'a>,
+    }
     enum Kind<'a> {
-        Display(&'a dyn Display), Debug(&'a dyn Debug),
-        LowerHex(&'a dyn LowerHex), UpperHex(&'a dyn UpperHex),
-        Binary(&'a dyn Binary), Octal(&'a dyn Octal),
-        LowerExp(&'a dyn LowerExp), UpperExp(&'a dyn UpperExp),
-        Pointer(&'a dyn Pointer), Count(usize),
+        Display(&'a dyn Display),
+        Debug(&'a dyn Debug),
+        LowerHex(&'a dyn LowerHex),
+        UpperHex(&'a dyn UpperHex),
+        Binary(&'a dyn Binary),
+        Octal(&'a dyn Octal),
+        LowerExp(&'a dyn LowerExp),
+        UpperExp(&'a dyn UpperExp),
+        Pointer(&'a dyn Pointer),
+        Count(usize),
     }
     impl<'a> Argument<'a> {
-        pub const fn new_display<T: Display>(v: &'a T) -> Self { Self { kind: Kind::Display(v) } }
-        pub const fn new_debug<T: Debug>(v: &'a T) -> Self { Self { kind: Kind::Debug(v) } }
-        pub const fn new_lower_hex<T: LowerHex>(v: &'a T) -> Self { Self { kind: Kind::LowerHex(v) } }
-        pub const fn new_upper_hex<T: UpperHex>(v: &'a T) -> Self { Self { kind: Kind::UpperHex(v) } }
-        pub const fn new_binary<T: Binary>(v: &'a T) -> Self { Self { kind: Kind::Binary(v) } }
-        pub const fn new_octal<T: Octal>(v: &'a T) -> Self { Self { kind: Kind::Octal(v) } }
-        pub const fn new_lower_exp<T: LowerExp>(v: &'a T) -> Self { Self { kind: Kind::LowerExp(v) } }
-        pub const fn new_upper_exp<T: UpperExp>(v: &'a T) -> Self { Self { kind: Kind::UpperExp(v) } }
-        pub const fn new_pointer<T: Pointer>(v: &'a T) -> Self { Self { kind: Kind::Pointer(v) } }
-        pub const fn from_usize(v: &'a usize) -> Self { Self { kind: Kind::Count(*v) } }
-        pub(super) fn as_u16(&self) -> Option<u16> {
-            match &self.kind { Kind::Count(n) => Some(*n as u16), _ => None }
+        pub const fn new_display<T: Display>(v: &'a T) -> Self {
+            Self { kind: Kind::Display(v) }
         }
+        pub const fn new_debug<T: Debug>(v: &'a T) -> Self {
+            Self { kind: Kind::Debug(v) }
+        }
+        pub const fn new_lower_hex<T: LowerHex>(v: &'a T) -> Self {
+            Self { kind: Kind::LowerHex(v) }
+        }
+        pub const fn new_upper_hex<T: UpperHex>(v: &'a T) -> Self {
+            Self { kind: Kind::UpperHex(v) }
+        }
+        pub const fn new_binary<T: Binary>(v: &'a T) -> Self {
+            Self { kind: Kind::Binary(v) }
+        }
+        pub const fn new_octal<T: Octal>(v: &'a T) -> Self {
+            Self { kind: Kind::Octal(v) }
+        }
+        pub const fn new_lower_exp<T: LowerExp>(v: &'a T) -> Self {
+            Self { kind: Kind::LowerExp(v) }
+        }
+        pub const fn new_upper_exp<T: UpperExp>(v: &'a T) -> Self {
+            Self { kind: Kind::UpperExp(v) }
+        }
+        pub const fn new_pointer<T: Pointer>(v: &'a T) -> Self {
+            Self { kind: Kind::Pointer(v) }
+        }
+        pub const fn from_usize(v: &'a usize) -> Self {
+            Self { kind: Kind::Count(*v) }
+        }
+        pub(super) fn as_u16(&self) -> Option<u16> {
+            match &self.kind {
+                Kind::Count(n) => Some(*n as u16),
+                _ => None,
+            }
+        }
+        #[inline(never)]
         pub(super) fn format(&self, f: &mut Formatter<'_>) -> Result {
             match &self.kind {
-                Kind::Display(v) => Display::fmt(*v, f), Kind::Debug(v) => Debug::fmt(*v, f),
-                Kind::LowerHex(v) => LowerHex::fmt(*v, f), Kind::UpperHex(v) => UpperHex::fmt(*v, f),
-                Kind::Binary(v) => Binary::fmt(*v, f), Kind::Octal(v) => Octal::fmt(*v, f),
-                Kind::LowerExp(v) => LowerExp::fmt(*v, f), Kind::UpperExp(v) => UpperExp::fmt(*v, f),
-                Kind::Pointer(v) => Pointer::fmt(*v, f), Kind::Count(_) => Err(Error),
+                Kind::Display(v) => Display::fmt(*v, f),
+                Kind::Debug(v) => Debug::fmt(*v, f),
+                Kind::LowerHex(v) => LowerHex::fmt(*v, f),
+                Kind::UpperHex(v) => UpperHex::fmt(*v, f),
+                Kind::Binary(v) => Binary::fmt(*v, f),
+                Kind::Octal(v) => Octal::fmt(*v, f),
+                Kind::LowerExp(v) => LowerExp::fmt(*v, f),
+                Kind::UpperExp(v) => UpperExp::fmt(*v, f),
+                Kind::Pointer(v) => Pointer::fmt(*v, f),
+                Kind::Count(_) => Err(Error),
             }
         }
     }
@@ -369,82 +635,134 @@ pub struct Arguments<'a> {
     literal: Option<&'a str>,
 }
 impl Copy for Arguments<'_> {}
-impl Clone for Arguments<'_> { fn clone(&self) -> Self { *self } }
+impl Clone for Arguments<'_> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
 #[rustc_diagnostic_item = "FmtArgumentsNew"]
 impl<'a> Arguments<'a> {
     /// The compiler must supply a valid encoded template and matching arguments.
     pub const unsafe fn new<const N: usize, const M: usize>(
-        template: &'a [u8; N], args: &'a [rt::Argument<'a>; M],
-    ) -> Self { Self { template, args, literal: None } }
+        template: &'a [u8; N],
+        args: &'a [rt::Argument<'a>; M],
+    ) -> Self {
+        Self { template, args, literal: None }
+    }
     pub const fn from_str(s: &'static str) -> Self {
         Self { template: &[], args: &[], literal: Some(s) }
     }
-    pub fn from_str_nonconst(s: &'static str) -> Self { Self::from_str(s) }
-    pub const fn as_str(&self) -> Option<&'a str> { self.literal }
+    pub fn from_str_nonconst(s: &'static str) -> Self {
+        Self::from_str(s)
+    }
+    pub const fn as_str(&self) -> Option<&'a str> {
+        self.literal
+    }
 }
 impl Display for Arguments<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_fmt(*self) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_fmt(*self)
+    }
 }
 impl Debug for Arguments<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Display::fmt(self, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Display::fmt(self, f)
+    }
 }
 pub fn write(output: &mut dyn Write, args: Arguments<'_>) -> Result {
-    if let Some(s) = args.literal { return output.write_str(s); }
+    if let Some(s) = args.literal {
+        return output.write_str(s);
+    }
     let mut offset = 0;
     let mut next = 0;
     let bytes = args.template;
     while offset < bytes.len() {
         let tag = bytes[offset];
         offset += 1;
-        if tag == 0 { return Ok(()); }
+        if tag == 0 {
+            return Ok(());
+        }
         if tag <= 128 {
             let mut len = tag as usize;
             if tag == 128 {
-                if bytes.len() - offset < 2 { return Err(Error); }
+                if bytes.len() - offset < 2 {
+                    return Err(Error);
+                }
                 len = bytes[offset] as usize | ((bytes[offset + 1] as usize) << 8);
                 offset += 2;
             }
-            if len > bytes.len() - offset { return Err(Error); }
+            if len > bytes.len() - offset {
+                return Err(Error);
+            }
             // Compiler templates contain validated UTF-8 literal pieces.
             let piece = unsafe { crate::slice::from_raw_parts(bytes.as_ptr().add(offset), len) };
             attempt!(output.write_str(unsafe { crate::str::from_utf8_unchecked(piece) }));
             offset += len;
         } else {
-            // The encoding is rustc's: 0xC0 | bit 0 flags (u32), bit 1 width (u16), bit 2 precision (u16),
-            // bit 3 explicit argument index (u16), bit 4/5 width/precision taken from a count argument.
-            if tag < 192 { return Err(Error); }
-            let mut options = Options { flags: flags::DEFAULT, width: 0, precision: 0 };
-            let need = (if tag & 1 != 0 { 4 } else { 0 }) + (if tag & 2 != 0 { 2 } else { 0 })
-                + (if tag & 4 != 0 { 2 } else { 0 }) + (if tag & 8 != 0 { 2 } else { 0 });
-            if bytes.len() - offset < need { return Err(Error); }
-            if tag & 1 != 0 {
-                options.flags = u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]);
-                offset += 4;
-            }
-            if tag & 2 != 0 { options.width = bytes[offset] as u16 | ((bytes[offset + 1] as u16) << 8); offset += 2; }
-            if tag & 4 != 0 { options.precision = bytes[offset] as u16 | ((bytes[offset + 1] as u16) << 8); offset += 2; }
-            let index = if tag & 8 != 0 {
-                let index = bytes[offset] as usize | ((bytes[offset + 1] as usize) << 8);
-                offset += 2;
-                next = index + 1;
-                index
-            } else { let index = next; next += 1; index };
-            if tag & 16 != 0 {
-                let Some(count) = args.args.get(options.width as usize) else { return Err(Error) };
-                let Some(width) = count.as_u16() else { return Err(Error) };
-                options.width = width;
-            }
-            if tag & 32 != 0 {
-                let Some(count) = args.args.get(options.precision as usize) else { return Err(Error) };
-                let Some(precision) = count.as_u16() else { return Err(Error) };
-                options.precision = precision;
-            }
-            if index >= args.args.len() { return Err(Error); }
-            attempt!(args.args[index].format(&mut Formatter { writer: output, options }));
+            attempt!(write_argument(output, args, tag, &mut offset, &mut next));
         }
     }
     Err(Error)
 }
+// Keep the optional formatting fields and dynamic dispatch out of the literal loop.
+#[inline(never)]
+fn write_argument(
+    output: &mut dyn Write,
+    args: Arguments<'_>,
+    tag: u8,
+    offset: &mut usize,
+    next: &mut usize,
+) -> Result {
+    let bytes = args.template;
+    // The encoding is rustc's: 0xC0 | bit 0 flags (u32), bit 1 width (u16), bit 2 precision (u16),
+    // bit 3 explicit argument index (u16), bit 4/5 width/precision taken from a count argument.
+    if tag < 192 {
+        return Err(Error);
+    }
+    let mut options = Options { flags: flags::DEFAULT, width: 0, precision: 0 };
+    let need = (if tag & 1 != 0 { 4 } else { 0 })
+        + (if tag & 2 != 0 { 2 } else { 0 })
+        + (if tag & 4 != 0 { 2 } else { 0 })
+        + (if tag & 8 != 0 { 2 } else { 0 });
+    if bytes.len() - *offset < need {
+        return Err(Error);
+    }
+    // The length check above covers every field selected by the tag.
+    let mut cursor = unsafe { bytes.as_ptr().add(*offset) };
+    if tag & 1 != 0 {
+        options.flags = u32::from_le(unsafe { crate::ptr::read_unaligned(cursor as *const u32) });
+        cursor = unsafe { cursor.add(4) };
+    }
+    if tag & 2 != 0 {
+        options.width = u16::from_le(unsafe { crate::ptr::read_unaligned(cursor as *const u16) });
+        cursor = unsafe { cursor.add(2) };
+    }
+    if tag & 4 != 0 {
+        options.precision =
+            u16::from_le(unsafe { crate::ptr::read_unaligned(cursor as *const u16) });
+        cursor = unsafe { cursor.add(2) };
+    }
+    let index = if tag & 8 != 0 {
+        u16::from_le(unsafe { crate::ptr::read_unaligned(cursor as *const u16) }) as usize
+    } else {
+        *next
+    };
+    *offset += need;
+    *next = index + 1;
+    if tag & 16 != 0 {
+        let Some(count) = args.args.get(options.width as usize) else { return Err(Error) };
+        let Some(width) = count.as_u16() else { return Err(Error) };
+        options.width = width;
+    }
+    if tag & 32 != 0 {
+        let Some(count) = args.args.get(options.precision as usize) else { return Err(Error) };
+        let Some(precision) = count.as_u16() else { return Err(Error) };
+        options.precision = precision;
+    }
+    let Some(argument) = args.args.get(index) else { return Err(Error) };
+    argument.format(&mut Formatter { writer: output, options })
+}
+
 fn number(value: u128, radix: u128, upper: bool, f: &mut Formatter<'_>) -> Result {
     let mut bytes = [0u8; 128];
     f.write_str(digits(value, radix, upper, &mut bytes))
@@ -455,21 +773,36 @@ fn digits(mut value: u128, radix: u128, upper: bool, bytes: &mut [u8; 128]) -> &
     loop {
         let digit = (value % radix) as u8;
         start -= 1;
-        bytes[start] = if digit < 10 { b'0' + digit }
-            else if upper { b'A' + digit - 10 } else { b'a' + digit - 10 };
+        bytes[start] = if digit < 10 {
+            b'0' + digit
+        } else if upper {
+            b'A' + digit - 10
+        } else {
+            b'a' + digit - 10
+        };
         value /= radix;
-        if value == 0 { break; }
+        if value == 0 {
+            break;
+        }
     }
     let s = unsafe { crate::slice::from_raw_parts(bytes.as_ptr().add(start), 128 - start) };
     unsafe { crate::str::from_utf8_unchecked(s) }
 }
 impl Display for bool {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.pad(if *self { "true" } else { "false" }) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.pad(if *self { "true" } else { "false" })
+    }
 }
-impl Debug for bool { fn fmt(&self, f: &mut Formatter<'_>) -> Result { Display::fmt(self, f) } }
+impl Debug for bool {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Display::fmt(self, f)
+    }
+}
 impl Display for char {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        if f.options.flags & (flags::WIDTH | flags::PRECISION) == 0 { return f.write_char(*self); }
+        if f.options.flags & (flags::WIDTH | flags::PRECISION) == 0 {
+            return f.write_char(*self);
+        }
         let mut bytes = [0u8; 4];
         f.pad(self.encode_utf8(&mut bytes))
     }
@@ -481,7 +814,11 @@ impl Debug for char {
         f.write_char('\'')
     }
 }
-impl Display for str { fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.pad(self) } }
+impl Display for str {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.pad(self)
+    }
+}
 impl Debug for str {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         attempt!(f.write_char('"'));
@@ -489,12 +826,23 @@ impl Debug for str {
         let bytes = self.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
-            let b = bytes[i]; i += 1;
-            let (mut code, count) = if b < 128 { (b as u32, 0) }
-                else if b < 224 { ((b & 31) as u32, 1) }
-                else if b < 240 { ((b & 15) as u32, 2) } else { ((b & 7) as u32, 3) };
+            let b = bytes[i];
+            i += 1;
+            let (mut code, count) = if b < 128 {
+                (b as u32, 0)
+            } else if b < 224 {
+                ((b & 31) as u32, 1)
+            } else if b < 240 {
+                ((b & 15) as u32, 2)
+            } else {
+                ((b & 7) as u32, 3)
+            };
             let mut n = 0;
-            while n < count { code = (code << 6) | (bytes[i] & 63) as u32; i += 1; n += 1; }
+            while n < count {
+                code = (code << 6) | (bytes[i] & 63) as u32;
+                i += 1;
+                n += 1;
+            }
             let c = unsafe { crate::intrinsics::transmute::<u32, char>(code) };
             attempt!(Display::fmt(&c.escape_debug_ext(false, true), f));
         }
@@ -504,15 +852,25 @@ impl Debug for str {
 macro_rules! reference {
     ($trait:ident) => {
         impl<T: $trait + ?Sized> $trait for &T {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result { $trait::fmt(*self, f) }
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                $trait::fmt(*self, f)
+            }
         }
         impl<T: $trait + ?Sized> $trait for &mut T {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result { $trait::fmt(&**self, f) }
+            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+                $trait::fmt(&**self, f)
+            }
         }
     };
 }
-reference!(Display); reference!(Debug); reference!(LowerHex); reference!(UpperHex);
-reference!(Binary); reference!(Octal); reference!(LowerExp); reference!(UpperExp);
+reference!(Display);
+reference!(Debug);
+reference!(LowerHex);
+reference!(UpperHex);
+reference!(Binary);
+reference!(Octal);
+reference!(LowerExp);
+reference!(UpperExp);
 macro_rules! integer {
     (@exp $t:ty, $u:ty, $signed:expr, $trait:ident, $e:expr) => {
         impl $trait for $t {
@@ -628,12 +986,18 @@ macro_rules! integer {
         }
     };
 }
-integer!(i8, u8, true); integer!(u8, u8, false);
-integer!(i16, u16, true); integer!(u16, u16, false);
-integer!(i32, u32, true); integer!(u32, u32, false);
-integer!(i64, u64, true); integer!(u64, u64, false);
-integer!(i128, u128, true); integer!(u128, u128, false);
-integer!(isize, usize, true); integer!(usize, usize, false);
+integer!(i8, u8, true);
+integer!(u8, u8, false);
+integer!(i16, u16, true);
+integer!(u16, u16, false);
+integer!(i32, u32, true);
+integer!(u32, u32, false);
+integer!(i64, u64, true);
+integer!(u64, u64, false);
+integer!(i128, u128, true);
+integer!(u128, u128, false);
+integer!(isize, usize, true);
+integer!(usize, usize, false);
 impl<T: ?Sized> Pointer for *const T {
     /// As Rust: always `0x`-prefixed lower hex; `#` zero-extends to the full pointer width.
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
@@ -652,31 +1016,53 @@ impl<T: ?Sized> Pointer for *const T {
     }
 }
 impl<T: ?Sized> Pointer for *mut T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(&(*self as *const T), f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(&(*self as *const T), f)
+    }
 }
 impl<T: ?Sized> Debug for *const T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(self, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(self, f)
+    }
 }
 impl<T: ?Sized> Debug for *mut T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(self, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(self, f)
+    }
 }
-impl Debug for Error { fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_str("Error") } }
+impl Debug for Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("Error")
+    }
+}
 impl Display for Error {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_str("an error occurred when formatting an argument") }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("an error occurred when formatting an argument")
+    }
 }
 
 impl<T: ?Sized> Display for *const T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(self, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(self, f)
+    }
 }
 impl<T: ?Sized> Display for *mut T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(self, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(self, f)
+    }
 }
 impl<T: ?Sized> Pointer for &T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(&(*self as *const T), f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(&(*self as *const T), f)
+    }
 }
 /// Builder behind `Formatter::debug_struct`. Writes `Name { a: 1, b: 2 }`, or `Name` with no fields; under `{:#?}`
 /// `Name {\n    a: 1,\n    b: 2,\n}`, as Rust.
-pub struct DebugStruct<'b, 'a: 'b> { fmt: &'b mut Formatter<'a>, failed: bool, fields: bool }
+pub struct DebugStruct<'b, 'a: 'b> {
+    fmt: &'b mut Formatter<'a>,
+    failed: bool,
+    fields: bool,
+}
 impl<'b, 'a: 'b> DebugStruct<'b, 'a> {
     pub fn field(&mut self, name: &str, value: &dyn Debug) -> &mut Self {
         if !self.failed {
@@ -688,7 +1074,9 @@ impl<'b, 'a: 'b> DebugStruct<'b, 'a> {
     }
     fn entry(&mut self, first: bool, name: &str, value: &dyn Debug) -> Result {
         if self.fmt.alternate() {
-            if first { attempt!(self.fmt.write_str(" {\n")); }
+            if first {
+                attempt!(self.fmt.write_str(" {\n"));
+            }
             let mut on_newline = true;
             attempt!(self.fmt.indented_str(&mut on_newline, name));
             attempt!(self.fmt.indented_str(&mut on_newline, ": "));
@@ -701,22 +1089,37 @@ impl<'b, 'a: 'b> DebugStruct<'b, 'a> {
         value.fmt(self.fmt)
     }
     pub fn finish_non_exhaustive(&mut self) -> Result {
-        if self.failed { return Err(Error); }
-        if !self.fields { return self.fmt.write_str(" { .. }"); }
-        if !self.fmt.alternate() { return self.fmt.write_str(", .. }"); }
+        if self.failed {
+            return Err(Error);
+        }
+        if !self.fields {
+            return self.fmt.write_str(" { .. }");
+        }
+        if !self.fmt.alternate() {
+            return self.fmt.write_str(", .. }");
+        }
         attempt!(self.fmt.indented_rest());
         self.fmt.write_str("}")
     }
     pub fn finish(&mut self) -> Result {
-        if self.failed { return Err(Error); }
-        if !self.fields { return Ok(()); }
+        if self.failed {
+            return Err(Error);
+        }
+        if !self.fields {
+            return Ok(());
+        }
         self.fmt.write_str(if self.fmt.alternate() { "}" } else { " }" })
     }
 }
 
 /// Builder behind `Formatter::debug_tuple`. Writes `Name(1, 2)`, or `Name` with no fields; under `{:#?}`
 /// `Name(\n    1,\n    2,\n)`. A one-field tuple with an empty name is `(1,)`, as Rust.
-pub struct DebugTuple<'b, 'a: 'b> { fmt: &'b mut Formatter<'a>, failed: bool, fields: usize, empty_name: bool }
+pub struct DebugTuple<'b, 'a: 'b> {
+    fmt: &'b mut Formatter<'a>,
+    failed: bool,
+    fields: usize,
+    empty_name: bool,
+}
 impl<'b, 'a: 'b> DebugTuple<'b, 'a> {
     pub fn field(&mut self, value: &dyn Debug) -> &mut Self {
         if !self.failed {
@@ -728,23 +1131,37 @@ impl<'b, 'a: 'b> DebugTuple<'b, 'a> {
     }
     fn entry(&mut self, first: bool, value: &dyn Debug) -> Result {
         if self.fmt.alternate() {
-            if first { attempt!(self.fmt.write_str("(\n")); }
+            if first {
+                attempt!(self.fmt.write_str("(\n"));
+            }
             return self.fmt.indented_entry(value);
         }
         attempt!(self.fmt.write_str(if first { "(" } else { ", " }));
         value.fmt(self.fmt)
     }
     pub fn finish_non_exhaustive(&mut self) -> Result {
-        if self.failed { return Err(Error); }
-        if self.fields == 0 { return self.fmt.write_str("(..)"); }
-        if !self.fmt.alternate() { return self.fmt.write_str(", ..)"); }
+        if self.failed {
+            return Err(Error);
+        }
+        if self.fields == 0 {
+            return self.fmt.write_str("(..)");
+        }
+        if !self.fmt.alternate() {
+            return self.fmt.write_str(", ..)");
+        }
         attempt!(self.fmt.indented_rest());
         self.fmt.write_str(")")
     }
     pub fn finish(&mut self) -> Result {
-        if self.failed { return Err(Error); }
-        if self.fields == 0 { return Ok(()); }
-        if self.fields == 1 && self.empty_name && !self.fmt.alternate() { attempt!(self.fmt.write_str(",")); }
+        if self.failed {
+            return Err(Error);
+        }
+        if self.fields == 0 {
+            return Ok(());
+        }
+        if self.fields == 1 && self.empty_name && !self.fmt.alternate() {
+            attempt!(self.fmt.write_str(","));
+        }
         self.fmt.write_str(")")
     }
 }
@@ -761,16 +1178,24 @@ impl<'a> Formatter<'a> {
 }
 
 impl<T: ?Sized> Pointer for crate::ptr::NonNull<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(&(self.as_ptr() as *const T), f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(&(self.as_ptr() as *const T), f)
+    }
 }
 impl<T: ?Sized> Debug for crate::ptr::NonNull<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Pointer::fmt(self, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Pointer::fmt(self, f)
+    }
 }
 impl<T: crate::marker::Copy + Debug> Debug for crate::cell::Cell<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.debug_struct("Cell").field("value", &self.get()).finish() }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_struct("Cell").field("value", &self.get()).finish()
+    }
 }
 impl<T: ?Sized> Debug for crate::marker::PhantomData<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.write_str("PhantomData") }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.write_str("PhantomData")
+    }
 }
 impl Debug for crate::alloc::Layout {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
@@ -779,12 +1204,22 @@ impl Debug for crate::alloc::Layout {
 }
 
 impl Debug for ! {
-    fn fmt(&self, _f: &mut Formatter<'_>) -> Result { match *self {} }
+    fn fmt(&self, _f: &mut Formatter<'_>) -> Result {
+        match *self {}
+    }
 }
 const DEC_DIGITS: &[u8] = b"0123456789";
 
-fn fmt_float_f64(val: f64, is_f32: bool, exp_char: u8, debug: bool, f: &mut Formatter<'_>) -> Result {
-    if let Some(precision) = f.precision() { return float_exact(val, exp_char, precision, f); }
+fn fmt_float_f64(
+    val: f64,
+    is_f32: bool,
+    exp_char: u8,
+    debug: bool,
+    f: &mut Formatter<'_>,
+) -> Result {
+    if let Some(precision) = f.precision() {
+        return float_exact(val, exp_char, precision, f);
+    }
     if val.is_nan() {
         return f.pad_number("", "NaN", 0, "");
     }
@@ -824,12 +1259,20 @@ fn fmt_float_f64(val: f64, is_f32: bool, exp_char: u8, debug: bool, f: &mut Form
         let bits = (val as f32).to_bits();
         let biased = ((bits >> 23) & 0xff) as i32;
         let fraction = (bits & 0x7f_ffff) as u64;
-        if biased == 0 { (fraction << 1, -150, false, 1u64 << 23) } else { (fraction | (1u64 << 23), biased - 150, true, 1u64 << 23) }
+        if biased == 0 {
+            (fraction << 1, -150, false, 1u64 << 23)
+        } else {
+            (fraction | (1u64 << 23), biased - 150, true, 1u64 << 23)
+        }
     } else {
         let bits = val.to_bits();
         let biased = ((bits >> 52) & 0x7ff) as i32;
         let fraction = bits & ((1u64 << 52) - 1);
-        if biased == 0 { (fraction << 1, -1075, false, 1u64 << 52) } else { (fraction | (1u64 << 52), biased - 1075, true, 1u64 << 52) }
+        if biased == 0 {
+            (fraction << 1, -1075, false, 1u64 << 52)
+        } else {
+            (fraction | (1u64 << 52), biased - 1075, true, 1u64 << 52)
+        }
     };
     let inclusive = (stored & 1) == 0;
     let (mant, minus, plus, exp) = if !normal {
@@ -950,7 +1393,14 @@ fn fmt_float_f64(val: f64, is_f32: bool, exp_char: u8, debug: bool, f: &mut Form
 /// interval is `((mant - minus) * 2^exp, (mant + plus) * 2^exp)`, its ends included when `inclusive`: Steele &
 /// White / Dragon4 free format with exact bignums, choosing the closest candidate as Rust's shortest mode does.
 /// Writes ASCII digits d1..dn into `out` and returns `(n, k)` with the value close to 0.d1..dn * 10^k.
-fn shortest_digits(mant: u64, minus: u64, plus: u64, exp: i32, inclusive: bool, out: &mut [u8; 32]) -> (usize, i32) {
+fn shortest_digits(
+    mant: u64,
+    minus: u64,
+    plus: u64,
+    exp: i32,
+    inclusive: bool,
+    out: &mut [u8; 32],
+) -> (usize, i32) {
     // value = r / s, interval half-widths mm / s below and mp / s above.
     let mut r = Big::from_u64(mant);
     let mut mm = Big::from_u64(minus);
@@ -1036,29 +1486,45 @@ fn shortest_digits(mant: u64, minus: u64, plus: u64, exp: i32, inclusive: bool, 
 }
 
 impl Display for f32 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self as f64, true, 0, false, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self as f64, true, 0, false, f)
+    }
 }
 impl Debug for f32 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self as f64, true, 0, true, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self as f64, true, 0, true, f)
+    }
 }
 impl LowerExp for f32 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self as f64, true, b'e', false, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self as f64, true, b'e', false, f)
+    }
 }
 impl UpperExp for f32 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self as f64, true, b'E', false, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self as f64, true, b'E', false, f)
+    }
 }
 
 impl Display for f64 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self, false, 0, false, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self, false, 0, false, f)
+    }
 }
 impl Debug for f64 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self, false, 0, true, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self, false, 0, true, f)
+    }
 }
 impl LowerExp for f64 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self, false, b'e', false, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self, false, b'e', false, f)
+    }
 }
 impl UpperExp for f64 {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { fmt_float_f64(*self, false, b'E', false, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        fmt_float_f64(*self, false, b'E', false, f)
+    }
 }
 
 macro_rules! fnptr_fmt_impls {
@@ -1142,31 +1608,45 @@ fnptr_hrtb_ref_fmt_impls!(
 );
 
 impl<T: ?Sized> Debug for crate::cell::UnsafeCell<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.debug_struct("UnsafeCell").finish_non_exhaustive() }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_struct("UnsafeCell").finish_non_exhaustive()
+    }
 }
 impl<T> Debug for crate::mem::MaybeUninit<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.pad(crate::any::type_name::<Self>()) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.pad(crate::any::type_name::<Self>())
+    }
 }
 
 impl<T: Debug> Debug for crate::slice::Iter<'_, T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.debug_tuple("Iter").field(&self.as_slice()).finish() }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_tuple("Iter").field(&self.as_slice()).finish()
+    }
 }
 impl<I: Debug> Debug for crate::iter::Enumerate<I> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { f.debug_struct("Enumerate").field("iter", &self.iter).field("count", &self.count).finish() }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_struct("Enumerate").field("iter", &self.iter).field("count", &self.count).finish()
+    }
 }
 impl<T: ?Sized + Debug> Debug for crate::cell::RefCell<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         let mut d = f.debug_struct("RefCell");
         match self.try_borrow() {
-            Ok(borrow) => { d.field("value", &borrow); }
-            Err(_) => { d.field("value", &format_args!("<borrowed>")); }
+            Ok(borrow) => {
+                d.field("value", &borrow);
+            }
+            Err(_) => {
+                d.field("value", &format_args!("<borrowed>"));
+            }
         }
         d.finish()
     }
 }
 
 impl<T: ?Sized + Debug> Debug for crate::cell::Ref<'_, T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result { Debug::fmt(&**self, f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        Debug::fmt(&**self, f)
+    }
 }
 
 macro_rules! tuple_debug {
@@ -1186,64 +1666,137 @@ tuple_debug!((A 0) (A 0, B 1, C 2) (A 0, B 1, C 2, D 3) (A 0, B 1, C 2, D 3, E 4
     (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10) (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11));
 
 /// Alignment requested by a placeholder: `<`, `>` or `^`.
-pub enum Alignment { Left, Right, Center }
+pub enum Alignment {
+    Left,
+    Right,
+    Center,
+}
 impl Copy for Alignment {}
-impl Clone for Alignment { fn clone(&self) -> Self { *self } }
+impl Clone for Alignment {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
 
 /// Character count of UTF-8 text: every byte that is not a continuation byte starts a character.
 fn char_count(s: &str) -> usize {
     let bytes = s.as_bytes();
     let mut count = 0;
     let mut i = 0;
-    while i < bytes.len() { if bytes[i] & 0xC0 != 0x80 { count += 1; } i += 1; }
+    while i < bytes.len() {
+        if bytes[i] & 0xC0 != 0x80 {
+            count += 1;
+        }
+        i += 1;
+    }
     count
 }
 
 impl<'a> Formatter<'a> {
     /// The fill character (space unless the placeholder names one).
-    pub fn fill(&self) -> char { unsafe { crate::intrinsics::transmute::<u32, char>(self.options.flags & flags::FILL) } }
+    pub fn fill(&self) -> char {
+        unsafe { crate::intrinsics::transmute::<u32, char>(self.options.flags & flags::FILL) }
+    }
     pub fn align(&self) -> Option<Alignment> {
         match (self.options.flags & flags::ALIGN_BITS) >> flags::ALIGN_SHIFT {
-            0 => Some(Alignment::Left), 1 => Some(Alignment::Right), 2 => Some(Alignment::Center), _ => None,
+            0 => Some(Alignment::Left),
+            1 => Some(Alignment::Right),
+            2 => Some(Alignment::Center),
+            _ => None,
         }
     }
     pub fn width(&self) -> Option<usize> {
-        if self.options.flags & flags::WIDTH != 0 { Some(self.options.width as usize) } else { None }
+        if self.options.flags & flags::WIDTH != 0 {
+            Some(self.options.width as usize)
+        } else {
+            None
+        }
     }
     pub fn precision(&self) -> Option<usize> {
-        if self.options.flags & flags::PRECISION != 0 { Some(self.options.precision as usize) } else { None }
+        if self.options.flags & flags::PRECISION != 0 {
+            Some(self.options.precision as usize)
+        } else {
+            None
+        }
     }
-    pub fn sign_plus(&self) -> bool { self.options.flags & flags::SIGN_PLUS != 0 }
-    pub fn sign_minus(&self) -> bool { self.options.flags & flags::SIGN_MINUS != 0 }
-    pub fn sign_aware_zero_pad(&self) -> bool { self.options.flags & flags::ZERO_PAD != 0 }
-    fn debug_lower_hex(&self) -> bool { self.options.flags & flags::DEBUG_LOWER_HEX != 0 }
-    fn debug_upper_hex(&self) -> bool { self.options.flags & flags::DEBUG_UPPER_HEX != 0 }
-    fn min_width(&self) -> usize { match self.width() { Some(width) => width, None => 0 } }
+    pub fn sign_plus(&self) -> bool {
+        self.options.flags & flags::SIGN_PLUS != 0
+    }
+    pub fn sign_minus(&self) -> bool {
+        self.options.flags & flags::SIGN_MINUS != 0
+    }
+    pub fn sign_aware_zero_pad(&self) -> bool {
+        self.options.flags & flags::ZERO_PAD != 0
+    }
+    fn debug_lower_hex(&self) -> bool {
+        self.options.flags & flags::DEBUG_LOWER_HEX != 0
+    }
+    fn debug_upper_hex(&self) -> bool {
+        self.options.flags & flags::DEBUG_UPPER_HEX != 0
+    }
+    fn min_width(&self) -> usize {
+        match self.width() {
+            Some(width) => width,
+            None => 0,
+        }
+    }
 
     /// Writes the fill owed before a value of `count` missing columns and returns the fill and count owed after it.
-    fn padding(&mut self, count: usize, default: Alignment) -> crate::result::Result<(char, usize), Error> {
+    fn padding(
+        &mut self,
+        count: usize,
+        default: Alignment,
+    ) -> crate::result::Result<(char, usize), Error> {
         let fill = self.fill();
-        let align = match self.align() { Some(align) => align, None => default };
-        let before = match align { Alignment::Left => 0, Alignment::Right => count, Alignment::Center => count / 2 };
+        let align = match self.align() {
+            Some(align) => align,
+            None => default,
+        };
+        let before = match align {
+            Alignment::Left => 0,
+            Alignment::Right => count,
+            Alignment::Center => count / 2,
+        };
         let mut i = 0;
-        while i < before { attempt!(self.writer.write_char(fill)); i += 1; }
+        while i < before {
+            attempt!(self.writer.write_char(fill));
+            i += 1;
+        }
         Ok((fill, count - before))
     }
     fn post_padding(&mut self, (fill, count): (char, usize)) -> Result {
         let mut i = 0;
-        while i < count { attempt!(self.writer.write_char(fill)); i += 1; }
+        while i < count {
+            attempt!(self.writer.write_char(fill));
+            i += 1;
+        }
         Ok(())
     }
     /// Sign-aware zero padding: fill `0`, aligned right.
     fn set_zero_fill(&mut self) {
-        self.options.flags = (self.options.flags & !(flags::FILL | flags::ALIGN_BITS)) | '0' as u32 | flags::ALIGN_RIGHT;
+        self.options.flags = (self.options.flags & !(flags::FILL | flags::ALIGN_BITS))
+            | '0' as u32
+            | flags::ALIGN_RIGHT;
     }
 
     /// Writes an integer's digits `buf` with its sign, the `#` prefix, width, fill, alignment and `0`, as Rust.
     pub fn pad_integral(&mut self, is_nonnegative: bool, prefix: &str, buf: &str) -> Result {
         let mut width = buf.len();
-        let sign = if !is_nonnegative { width += 1; "-" } else if self.sign_plus() { width += 1; "+" } else { "" };
-        let prefix = if self.alternate() { width += char_count(prefix); prefix } else { "" };
+        let sign = if !is_nonnegative {
+            width += 1;
+            "-"
+        } else if self.sign_plus() {
+            width += 1;
+            "+"
+        } else {
+            ""
+        };
+        let prefix = if self.alternate() {
+            width += char_count(prefix);
+            prefix
+        } else {
+            ""
+        };
         let min = self.min_width();
         if width >= min {
             attempt!(self.writer.write_str(sign));
@@ -1270,7 +1823,9 @@ impl<'a> Formatter<'a> {
 
     /// Writes `s` truncated to the precision (in characters) and padded to the width, left aligned by default, as Rust.
     pub fn pad(&mut self, s: &str) -> Result {
-        if self.options.flags & (flags::WIDTH | flags::PRECISION) == 0 { return self.writer.write_str(s); }
+        if self.options.flags & (flags::WIDTH | flags::PRECISION) == 0 {
+            return self.writer.write_str(s);
+        }
         let (s, count) = match self.precision() {
             Some(max) => {
                 let bytes = s.as_bytes();
@@ -1278,7 +1833,15 @@ impl<'a> Formatter<'a> {
                 let mut count = 0;
                 while end < bytes.len() && count < max {
                     let lead = bytes[end];
-                    end += if lead < 0x80 { 1 } else if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 };
+                    end += if lead < 0x80 {
+                        1
+                    } else if lead < 0xE0 {
+                        2
+                    } else if lead < 0xF0 {
+                        3
+                    } else {
+                        4
+                    };
                     count += 1;
                 }
                 (unsafe { crate::str::from_utf8_unchecked(&bytes[..end]) }, count)
@@ -1324,7 +1887,10 @@ impl<'a> Formatter<'a> {
         const ZEROS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
         while zeros > 0 {
             let n = if zeros < ZEROS.len() { zeros } else { ZEROS.len() };
-            attempt!(self.writer.write_str(unsafe { crate::str::from_utf8_unchecked(&ZEROS.as_bytes()[..n]) }));
+            attempt!(
+                self.writer
+                    .write_str(unsafe { crate::str::from_utf8_unchecked(&ZEROS.as_bytes()[..n]) })
+            );
             zeros -= n;
         }
         self.writer.write_str(suffix)
@@ -1333,13 +1899,20 @@ impl<'a> Formatter<'a> {
 
 /// Pads float text produced by `fmt_float_f64` (a leading `-` is its sign).
 fn finish_float(f: &mut Formatter<'_>, bytes: &[u8]) -> Result {
-    let (sign, body) = if !bytes.is_empty() && bytes[0] == b'-' { ("-", &bytes[1..]) }
-        else if f.sign_plus() { ("+", bytes) } else { ("", bytes) };
+    let (sign, body) = if !bytes.is_empty() && bytes[0] == b'-' {
+        ("-", &bytes[1..])
+    } else if f.sign_plus() {
+        ("+", bytes)
+    } else {
+        ("", bytes)
+    };
     f.pad_number(sign, unsafe { crate::str::from_utf8_unchecked(body) }, 0, "")
 }
 
 /// Fixed-size unsigned integer, little-endian 32-bit limbs; 1152 bits hold every finite f64 scaled as below.
-struct Big { limbs: [u32; 36] }
+struct Big {
+    limbs: [u32; 36],
+}
 impl Big {
     fn from_u64(value: u64) -> Self {
         let mut limbs = [0u32; 36];
@@ -1349,7 +1922,12 @@ impl Big {
     }
     fn is_zero(&self) -> bool {
         let mut i = 0;
-        while i < 36 { if self.limbs[i] != 0 { return false; } i += 1; }
+        while i < 36 {
+            if self.limbs[i] != 0 {
+                return false;
+            }
+            i += 1;
+        }
         true
     }
     fn shl(&mut self, n: usize) {
@@ -1361,7 +1939,9 @@ impl Big {
             let mut value = 0u32;
             if i >= words {
                 value = self.limbs[i - words] << bits;
-                if bits != 0 && i > words { value |= self.limbs[i - words - 1] >> (32 - bits); }
+                if bits != 0 && i > words {
+                    value |= self.limbs[i - words - 1] >> (32 - bits);
+                }
             }
             self.limbs[i] = value;
         }
@@ -1374,7 +1954,9 @@ impl Big {
             let mut value = 0u32;
             if i + words < 36 {
                 value = self.limbs[i + words] >> bits;
-                if bits != 0 && i + words + 1 < 36 { value |= self.limbs[i + words + 1] << (32 - bits); }
+                if bits != 0 && i + words + 1 < 36 {
+                    value |= self.limbs[i + words + 1] << (32 - bits);
+                }
             }
             self.limbs[i] = value;
             i += 1;
@@ -1386,7 +1968,11 @@ impl Big {
         let bits = (n % 32) as u32;
         let mut i = words;
         while i < 36 {
-            if i == words && bits != 0 { self.limbs[i] &= (1u32 << bits) - 1; } else { self.limbs[i] = 0; }
+            if i == words && bits != 0 {
+                self.limbs[i] &= (1u32 << bits) - 1;
+            } else {
+                self.limbs[i] = 0;
+            }
             i += 1;
         }
     }
@@ -1452,7 +2038,9 @@ impl Big {
         let mut i = 36;
         while i > 0 {
             i -= 1;
-            if self.limbs[i] != other.limbs[i] { return if self.limbs[i] < other.limbs[i] { -1 } else { 1 }; }
+            if self.limbs[i] != other.limbs[i] {
+                return if self.limbs[i] < other.limbs[i] { -1 } else { 1 };
+            }
         }
         0
     }
@@ -1482,10 +2070,15 @@ impl Big {
                 len += 1;
                 k += 1;
             }
-            if last { break; }
+            if last {
+                break;
+            }
         }
         let mut i = 0;
-        while i < len { out[i] = reversed[len - 1 - i]; i += 1; }
+        while i < len {
+            out[i] = reversed[len - 1 - i];
+            i += 1;
+        }
         len
     }
 }
@@ -1496,8 +2089,15 @@ fn round_up(digits: &mut [u8], len: usize) -> bool {
     let mut i = len;
     while i > 0 {
         i -= 1;
-        if digits[i] == b'.' { continue; }
-        if digits[i] == b'9' { digits[i] = b'0'; } else { digits[i] += 1; return false; }
+        if digits[i] == b'.' {
+            continue;
+        }
+        if digits[i] == b'9' {
+            digits[i] = b'0';
+        } else {
+            digits[i] += 1;
+            return false;
+        }
     }
     true
 }
@@ -1505,22 +2105,42 @@ fn round_up(digits: &mut [u8], len: usize) -> bool {
 /// Whether discarding `rest` (ASCII digits) after a kept digit `last` rounds up: above half, or exactly half with
 /// an odd `last` (ties to even, as Rust's exact float formatting).
 fn rounds_up(rest: &[u8], last: u8) -> bool {
-    if rest.is_empty() || rest[0] < b'5' { return false; }
-    if rest[0] > b'5' { return true; }
+    if rest.is_empty() || rest[0] < b'5' {
+        return false;
+    }
+    if rest[0] > b'5' {
+        return true;
+    }
     let mut i = 1;
-    while i < rest.len() { if rest[i] != b'0' { return true; } i += 1; }
+    while i < rest.len() {
+        if rest[i] != b'0' {
+            return true;
+        }
+        i += 1;
+    }
     (last - b'0') % 2 == 1
 }
 
 /// `{:.N}` and `{:.Ne}` of a float: the exact binary value expanded to decimal, then rounded ties-to-even.
 fn float_exact(val: f64, exp_char: u8, precision: usize, f: &mut Formatter<'_>) -> Result {
-    if val.is_nan() { return f.pad_number("", "NaN", 0, ""); }
-    let sign = if val.is_sign_negative() { "-" } else if f.sign_plus() { "+" } else { "" };
-    if val.is_infinite() { return f.pad_number(sign, "inf", 0, ""); }
+    if val.is_nan() {
+        return f.pad_number("", "NaN", 0, "");
+    }
+    let sign = if val.is_sign_negative() {
+        "-"
+    } else if f.sign_plus() {
+        "+"
+    } else {
+        ""
+    };
+    if val.is_infinite() {
+        return f.pad_number(sign, "inf", 0, "");
+    }
     let bits = val.to_bits();
     let biased = ((bits >> 52) & 0x7ff) as i32;
     let fraction = bits & ((1u64 << 52) - 1);
-    let (mantissa, exponent) = if biased == 0 { (fraction, -1074) } else { (fraction | (1u64 << 52), biased - 1075) };
+    let (mantissa, exponent) =
+        if biased == 0 { (fraction, -1074) } else { (fraction | (1u64 << 52), biased - 1075) };
     // int: integer-part digits; frac: every fractional digit (a binary fraction terminates in decimal).
     let mut int = [0u8; 320];
     let mut frac = [0u8; 1080];
@@ -1547,13 +2167,27 @@ fn float_exact(val: f64, exp_char: u8, precision: usize, f: &mut Formatter<'_>) 
         let kept = if precision < frac_len { precision } else { frac_len };
         let mut len = 1;
         let mut i = 0;
-        while i < int_len { out[len] = int[i]; len += 1; i += 1; }
-        if precision > 0 { out[len] = b'.'; len += 1; }
+        while i < int_len {
+            out[len] = int[i];
+            len += 1;
+            i += 1;
+        }
+        if precision > 0 {
+            out[len] = b'.';
+            len += 1;
+        }
         i = 0;
-        while i < kept { out[len] = frac[i]; len += 1; i += 1; }
+        while i < kept {
+            out[len] = frac[i];
+            len += 1;
+            i += 1;
+        }
         let last = if kept > 0 { frac[kept - 1] } else { int[int_len - 1] };
         let mut start = 1;
-        if rounds_up(&frac[kept..frac_len], last) && round_up(&mut out[1..], len - 1) { out[0] = b'1'; start = 0; }
+        if rounds_up(&frac[kept..frac_len], last) && round_up(&mut out[1..], len - 1) {
+            out[0] = b'1';
+            start = 0;
+        }
         let body = unsafe { crate::str::from_utf8_unchecked(&out[start..len]) };
         return f.pad_number(sign, body, precision - kept, "");
     }
@@ -1564,17 +2198,34 @@ fn float_exact(val: f64, exp_char: u8, precision: usize, f: &mut Formatter<'_>) 
     if !(int_len == 1 && int[0] == b'0') {
         exp10 = int_len as i32 - 1;
         let mut i = 0;
-        while i < int_len { sig[sig_len] = int[i]; sig_len += 1; i += 1; }
+        while i < int_len {
+            sig[sig_len] = int[i];
+            sig_len += 1;
+            i += 1;
+        }
         i = 0;
-        while i < frac_len { sig[sig_len] = frac[i]; sig_len += 1; i += 1; }
+        while i < frac_len {
+            sig[sig_len] = frac[i];
+            sig_len += 1;
+            i += 1;
+        }
     } else {
         let mut first = 0;
-        while first < frac_len && frac[first] == b'0' { first += 1; }
+        while first < frac_len && frac[first] == b'0' {
+            first += 1;
+        }
         exp10 = if first < frac_len { -(first as i32) - 1 } else { 0 };
         let mut i = first;
-        while i < frac_len { sig[sig_len] = frac[i]; sig_len += 1; i += 1; }
+        while i < frac_len {
+            sig[sig_len] = frac[i];
+            sig_len += 1;
+            i += 1;
+        }
     }
-    if sig_len == 0 { sig[0] = b'0'; sig_len = 1; }
+    if sig_len == 0 {
+        sig[0] = b'0';
+        sig_len = 1;
+    }
     let keep = precision + 1;
     let kept = if keep < sig_len { keep } else { sig_len };
     if rounds_up(&sig[kept..sig_len], sig[kept - 1]) && round_up(&mut sig, kept) {
@@ -1582,18 +2233,36 @@ fn float_exact(val: f64, exp_char: u8, precision: usize, f: &mut Formatter<'_>) 
         exp10 += 1;
     }
     let mut len = 0;
-    out[len] = sig[0]; len += 1;
-    if precision > 0 { out[len] = b'.'; len += 1; }
+    out[len] = sig[0];
+    len += 1;
+    if precision > 0 {
+        out[len] = b'.';
+        len += 1;
+    }
     let mut i = 1;
-    while i < kept { out[len] = sig[i]; len += 1; i += 1; }
+    while i < kept {
+        out[len] = sig[i];
+        len += 1;
+        i += 1;
+    }
     let mut suffix = [0u8; 8];
     let mut suffix_len = 0;
-    suffix[suffix_len] = exp_char; suffix_len += 1;
-    if exp10 < 0 { suffix[suffix_len] = b'-'; suffix_len += 1; }
+    suffix[suffix_len] = exp_char;
+    suffix_len += 1;
+    if exp10 < 0 {
+        suffix[suffix_len] = b'-';
+        suffix_len += 1;
+    }
     let mut magnitude = [0u8; 128];
-    let text = digits(if exp10 < 0 { (-exp10) as u128 } else { exp10 as u128 }, 10, false, &mut magnitude).as_bytes();
+    let text =
+        digits(if exp10 < 0 { (-exp10) as u128 } else { exp10 as u128 }, 10, false, &mut magnitude)
+            .as_bytes();
     i = 0;
-    while i < text.len() { suffix[suffix_len] = text[i]; suffix_len += 1; i += 1; }
+    while i < text.len() {
+        suffix[suffix_len] = text[i];
+        suffix_len += 1;
+        i += 1;
+    }
     let body = unsafe { crate::str::from_utf8_unchecked(&out[..len]) };
     let suffix = unsafe { crate::str::from_utf8_unchecked(&suffix[..suffix_len]) };
     f.pad_number(sign, body, keep - kept, suffix)

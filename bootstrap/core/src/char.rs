@@ -162,9 +162,9 @@ impl<I: crate::iter::Iterator<Item = u16>> crate::iter::Iterator for DecodeUtf16
             };
             if u2 < 0xDC00 || u2 > 0xDFFF {
                 self.buf = crate::option::Option::Some(u2);
-                return crate::option::Option::Some(crate::result::Result::Err(
-                    DecodeUtf16Error { code: u },
-                ));
+                return crate::option::Option::Some(crate::result::Result::Err(DecodeUtf16Error {
+                    code: u,
+                }));
             }
             let c = (((u & 0x3FF) as u32) << 10 | (u2 & 0x3FF) as u32) + 0x1_0000;
             crate::option::Option::Some(crate::result::Result::Ok(unsafe {
@@ -205,11 +205,15 @@ impl char {
     /// The digit `num` in the given radix, lowercase letters from 10 on; `None` when `num >= radix`.
     /// Panics for a radix outside 2 to 36.
     pub const fn from_digit(num: u32, radix: u32) -> Option<char> {
-        if radix < 2 || radix > 36 { panic!("from_digit: radix is too high (maximum 36)"); }
+        if radix < 2 || radix > 36 {
+            panic!("from_digit: radix is too high (maximum 36)");
+        }
         if num < radix {
             let num = num as u8;
             if num < 10 { Some((b'0' + num) as char) } else { Some((b'a' + num - 10) as char) }
-        } else { None }
+        } else {
+            None
+        }
     }
 
     /// 1, or 2 (a surrogate pair) above U+FFFF.
@@ -238,17 +242,25 @@ impl char {
     pub const fn from_u32(i: u32) -> Option<char> {
         if i <= 0x10ffff && !(i >= 0xd800 && i <= 0xdfff) {
             Some(unsafe { Self::from_u32_unchecked(i) })
-        } else { None }
+        } else {
+            None
+        }
     }
 
-    pub const unsafe fn from_u32_unchecked(i: u32) -> char { unsafe { crate::intrinsics::transmute(i) } }
+    pub const unsafe fn from_u32_unchecked(i: u32) -> char {
+        unsafe { crate::intrinsics::transmute(i) }
+    }
 
     pub const fn to_digit(self, radix: u32) -> Option<u32> {
         // If not a digit, a number greater than radix will be created.
         let mut digit = (self as u32).wrapping_sub('0' as u32);
         if radix > 10 {
-            if radix > 36 { panic!("to_digit: invalid radix -- radix must be in the range 2 to 36 inclusive"); }
-            if digit < 10 { return Some(digit); }
+            if radix > 36 {
+                panic!("to_digit: invalid radix -- radix must be in the range 2 to 36 inclusive");
+            }
+            if digit < 10 {
+                return Some(digit);
+            }
             // Force the 6th bit to be set to ensure ascii is lower case.
             digit = (self as u32 | 0b10_0000).wrapping_sub('a' as u32).saturating_add(10);
         }
@@ -262,34 +274,55 @@ impl char {
 
     pub const fn len_utf8(self) -> usize {
         let n = self as u32;
-        if n <= 0x7f { 1 } else if n <= 0x7ff { 2 } else if n <= 0xffff { 3 } else { 4 }
+        if n <= 0x7f {
+            1
+        } else if n <= 0x7ff {
+            2
+        } else if n <= 0xffff {
+            3
+        } else {
+            4
+        }
     }
 
     pub const fn encode_utf8(self, dst: &mut [u8]) -> &mut str {
         let n = self as u32;
         let len = self.len_utf8();
         let _ = dst[len - 1];
-        if len == 1 { dst[0] = n as u8; }
-        else if len == 2 {
-            dst[0] = (0xc0 | (n >> 6)) as u8; dst[1] = (0x80 | (n & 0x3f)) as u8;
+        if len == 1 {
+            dst[0] = n as u8;
+        } else if len == 2 {
+            dst[0] = (0xc0 | (n >> 6)) as u8;
+            dst[1] = (0x80 | (n & 0x3f)) as u8;
         } else if len == 3 {
-            dst[0] = (0xe0 | (n >> 12)) as u8; dst[1] = (0x80 | ((n >> 6) & 0x3f)) as u8;
+            dst[0] = (0xe0 | (n >> 12)) as u8;
+            dst[1] = (0x80 | ((n >> 6) & 0x3f)) as u8;
             dst[2] = (0x80 | (n & 0x3f)) as u8;
         } else {
-            dst[0] = (0xf0 | (n >> 18)) as u8; dst[1] = (0x80 | ((n >> 12) & 0x3f)) as u8;
-            dst[2] = (0x80 | ((n >> 6) & 0x3f)) as u8; dst[3] = (0x80 | (n & 0x3f)) as u8;
+            dst[0] = (0xf0 | (n >> 18)) as u8;
+            dst[1] = (0x80 | ((n >> 12) & 0x3f)) as u8;
+            dst[2] = (0x80 | ((n >> 6) & 0x3f)) as u8;
+            dst[3] = (0x80 | (n & 0x3f)) as u8;
         }
         let ptr = dst.as_mut_ptr();
         unsafe { crate::str::from_utf8_unchecked_mut(crate::slice::from_raw_parts_mut(ptr, len)) }
     }
 
-    pub const fn is_ascii(&self) -> bool { *self as u32 <= 0x7f }
-    pub const fn is_ascii_uppercase(&self) -> bool { *self >= 'A' && *self <= 'Z' }
-    pub const fn is_ascii_digit(&self) -> bool { *self >= '0' && *self <= '9' }
+    pub const fn is_ascii(&self) -> bool {
+        *self as u32 <= 0x7f
+    }
+    pub const fn is_ascii_uppercase(&self) -> bool {
+        *self >= 'A' && *self <= 'Z'
+    }
+    pub const fn is_ascii_digit(&self) -> bool {
+        *self >= '0' && *self <= '9'
+    }
     pub const fn is_ascii_alphabetic(&self) -> bool {
         (*self >= 'a' && *self <= 'z') || (*self >= 'A' && *self <= 'Z')
     }
-    pub const fn is_ascii_alphanumeric(&self) -> bool { self.is_ascii_alphabetic() || self.is_ascii_digit() }
+    pub const fn is_ascii_alphanumeric(&self) -> bool {
+        self.is_ascii_alphabetic() || self.is_ascii_digit()
+    }
     /// Space, tab, line feed, form feed or carriage return; vertical tab (U+000B) is not included.
     pub const fn is_ascii_whitespace(&self) -> bool {
         matches!(*self, ' ' | '\t' | '\n' | '\x0C' | '\r')
@@ -302,11 +335,24 @@ impl char {
 
 /// The escape of one character as `char::escape_debug` writes it: at most `\u{10ffff}`, eleven characters.
 #[derive(Clone, Debug)]
-pub struct EscapeDebug { buf: [char; 11], pos: usize, len: usize }
+pub struct EscapeDebug {
+    buf: [char; 11],
+    pos: usize,
+    len: usize,
+}
 
 impl EscapeDebug {
-    fn one(c: char) -> Self { let mut buf = ['\0'; 11]; buf[0] = c; EscapeDebug { buf, pos: 0, len: 1 } }
-    fn backslash(c: char) -> Self { let mut buf = ['\0'; 11]; buf[0] = '\\'; buf[1] = c; EscapeDebug { buf, pos: 0, len: 2 } }
+    fn one(c: char) -> Self {
+        let mut buf = ['\0'; 11];
+        buf[0] = c;
+        EscapeDebug { buf, pos: 0, len: 1 }
+    }
+    fn backslash(c: char) -> Self {
+        let mut buf = ['\0'; 11];
+        buf[0] = '\\';
+        buf[1] = c;
+        EscapeDebug { buf, pos: 0, len: 2 }
+    }
     fn unicode(c: char) -> Self {
         let (buf, len) = unicode_escape(c);
         EscapeDebug { buf, pos: 0, len }
@@ -316,10 +362,14 @@ impl EscapeDebug {
 /// `\u{` + the lowercase hex digits of `c` without leading zeros + `}`, and how many characters that is.
 fn unicode_escape(c: char) -> ([char; 11], usize) {
     let mut buf = ['\0'; 11];
-    buf[0] = '\\'; buf[1] = 'u'; buf[2] = '{';
+    buf[0] = '\\';
+    buf[1] = 'u';
+    buf[2] = '{';
     let value = c as u32;
     let mut digits = 1;
-    while digits < 6 && (value >> (4 * digits)) != 0 { digits += 1; }
+    while digits < 6 && (value >> (4 * digits)) != 0 {
+        digits += 1;
+    }
     let mut len = 3;
     let mut shift = digits;
     while shift > 0 {
@@ -335,36 +385,53 @@ fn unicode_escape(c: char) -> ([char; 11], usize) {
 impl crate::iter::Iterator for EscapeDebug {
     type Item = char;
     fn next(&mut self) -> Option<char> {
-        if self.pos == self.len { return None; }
+        if self.pos == self.len {
+            return None;
+        }
         let c = self.buf[self.pos];
         self.pos += 1;
         Some(c)
     }
-    fn size_hint(&self) -> (usize, Option<usize>) { let n = self.len - self.pos; (n, Some(n)) }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.len - self.pos;
+        (n, Some(n))
+    }
 }
 impl crate::iter::ExactSizeIterator for EscapeDebug {}
 
 impl crate::fmt::Display for EscapeDebug {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
         let mut i = self.pos;
-        while i < self.len { f.write_char(self.buf[i])?; i += 1; }
+        while i < self.len {
+            f.write_char(self.buf[i])?;
+            i += 1;
+        }
         Ok(())
     }
 }
 
 /// The escape of one character as `char::escape_unicode` writes it: always `\u{...}`.
 #[derive(Clone, Debug)]
-pub struct EscapeUnicode { buf: [char; 11], pos: usize, len: usize }
+pub struct EscapeUnicode {
+    buf: [char; 11],
+    pos: usize,
+    len: usize,
+}
 
 impl crate::iter::Iterator for EscapeUnicode {
     type Item = char;
     fn next(&mut self) -> Option<char> {
-        if self.pos == self.len { return None; }
+        if self.pos == self.len {
+            return None;
+        }
         let c = self.buf[self.pos];
         self.pos += 1;
         Some(c)
     }
-    fn size_hint(&self) -> (usize, Option<usize>) { let n = self.len - self.pos; (n, Some(n)) }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.len - self.pos;
+        (n, Some(n))
+    }
 }
 impl crate::iter::ExactSizeIterator for EscapeUnicode {}
 impl crate::iter::FusedIterator for EscapeUnicode {}
@@ -372,7 +439,10 @@ impl crate::iter::FusedIterator for EscapeUnicode {}
 impl crate::fmt::Display for EscapeUnicode {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
         let mut i = self.pos;
-        while i < self.len { f.write_char(self.buf[i])?; i += 1; }
+        while i < self.len {
+            f.write_char(self.buf[i])?;
+            i += 1;
+        }
         Ok(())
     }
 }
@@ -380,17 +450,26 @@ impl crate::fmt::Display for EscapeUnicode {
 /// The escape of one character as `char::escape_default` writes it: the character itself,
 /// a backslash pair, or `\u{...}`.
 #[derive(Clone, Debug)]
-pub struct EscapeDefault { buf: [char; 11], pos: usize, len: usize }
+pub struct EscapeDefault {
+    buf: [char; 11],
+    pos: usize,
+    len: usize,
+}
 
 impl crate::iter::Iterator for EscapeDefault {
     type Item = char;
     fn next(&mut self) -> Option<char> {
-        if self.pos == self.len { return None; }
+        if self.pos == self.len {
+            return None;
+        }
         let c = self.buf[self.pos];
         self.pos += 1;
         Some(c)
     }
-    fn size_hint(&self) -> (usize, Option<usize>) { let n = self.len - self.pos; (n, Some(n)) }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.len - self.pos;
+        (n, Some(n))
+    }
 }
 impl crate::iter::ExactSizeIterator for EscapeDefault {}
 impl crate::iter::FusedIterator for EscapeDefault {}
@@ -398,7 +477,10 @@ impl crate::iter::FusedIterator for EscapeDefault {}
 impl crate::fmt::Display for EscapeDefault {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
         let mut i = self.pos;
-        while i < self.len { f.write_char(self.buf[i])?; i += 1; }
+        while i < self.len {
+            f.write_char(self.buf[i])?;
+            i += 1;
+        }
         Ok(())
     }
 }
@@ -415,11 +497,30 @@ impl char {
     pub fn escape_default(self) -> EscapeDefault {
         let mut buf = ['\0'; 11];
         let len = match self {
-            '\t' => { buf[0] = '\\'; buf[1] = 't'; 2 }
-            '\r' => { buf[0] = '\\'; buf[1] = 'r'; 2 }
-            '\n' => { buf[0] = '\\'; buf[1] = 'n'; 2 }
-            '\\' | '\'' | '"' => { buf[0] = '\\'; buf[1] = self; 2 }
-            '\x20'..='\x7e' => { buf[0] = self; 1 }
+            '\t' => {
+                buf[0] = '\\';
+                buf[1] = 't';
+                2
+            }
+            '\r' => {
+                buf[0] = '\\';
+                buf[1] = 'r';
+                2
+            }
+            '\n' => {
+                buf[0] = '\\';
+                buf[1] = 'n';
+                2
+            }
+            '\\' | '\'' | '"' => {
+                buf[0] = '\\';
+                buf[1] = self;
+                2
+            }
+            '\x20'..='\x7e' => {
+                buf[0] = self;
+                1
+            }
             _ => {
                 let (unicode, len) = unicode_escape(self);
                 buf = unicode;
@@ -436,32 +537,58 @@ impl char {
         matches!(self, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}')
     }
 
+    #[inline(never)]
     fn is_assigned(self) -> bool {
         match self {
             '\0'..='\u{377}' => true,
             '\u{378}'..='\u{3FFFD}' => !crate::unicode::cn_planes_0_3::lookup(self),
-            '\u{E0001}' | '\u{E0020}'..='\u{E007F}' | '\u{E0100}'..='\u{E01EF}'
-            | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}' => true,
+            '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+            | '\u{F0000}'..='\u{FFFFD}'
+            | '\u{100000}'..='\u{10FFFD}' => true,
             _ => false,
         }
     }
 
     /// The Rust algorithm (`char::escape_debug_ext` with every quote escaped), over the Rust tables.
-    pub fn escape_debug(self) -> EscapeDebug { self.escape_debug_ext(true, true) }
+    pub fn escape_debug(self) -> EscapeDebug {
+        self.escape_debug_ext(true, true)
+    }
 
     /// The Rust algorithm (`char::escape_debug_ext`): each quote is escaped only when its flag is set,
     /// as `Debug for char` (single quote) and `Debug for str` (double quote) need.
-    pub(crate) fn escape_debug_ext(self, escape_single_quote: bool, escape_double_quote: bool) -> EscapeDebug {
+    pub(crate) fn escape_debug_ext(
+        self,
+        escape_single_quote: bool,
+        escape_double_quote: bool,
+    ) -> EscapeDebug {
         self.escape_debug_args(true, escape_single_quote, escape_double_quote)
     }
 
     /// The Rust algorithm with all three of Rust's switches: grapheme extenders are escaped only when
     /// `escape_grapheme_extended` is set, which `str::escape_debug` clears after the first character.
-    pub(crate) fn escape_debug_args(self, escape_grapheme_extended: bool, escape_single_quote: bool,
-        escape_double_quote: bool) -> EscapeDebug {
+    pub(crate) fn escape_debug_args(
+        self,
+        escape_grapheme_extended: bool,
+        escape_single_quote: bool,
+        escape_double_quote: bool,
+    ) -> EscapeDebug {
         match self {
-            '"' => if escape_double_quote { EscapeDebug::backslash('"') } else { EscapeDebug::one(self) },
-            '\'' => if escape_single_quote { EscapeDebug::backslash('\'') } else { EscapeDebug::one(self) },
+            '"' => {
+                if escape_double_quote {
+                    EscapeDebug::backslash('"')
+                } else {
+                    EscapeDebug::one(self)
+                }
+            }
+            '\'' => {
+                if escape_single_quote {
+                    EscapeDebug::backslash('\'')
+                } else {
+                    EscapeDebug::one(self)
+                }
+            }
             '\\' => EscapeDebug::backslash('\\'),
             '\n' => EscapeDebug::backslash('n'),
             '\t' => EscapeDebug::backslash('t'),
@@ -486,7 +613,9 @@ impl char {
         self.is_control()
             || self.is_private_use()
             || self.is_whitespace()
-            || (escape_grapheme_extended && self > '\u{02FF}' && crate::unicode::grapheme_extend::lookup(self))
+            || (escape_grapheme_extended
+                && self > '\u{02FF}'
+                && crate::unicode::grapheme_extend::lookup(self))
             || (self > '\u{AC}' && crate::unicode::default_ignorable_code_point::lookup(self))
             || (self > '\u{AC}' && crate::unicode::cf::lookup(self))
             || !self.is_assigned()
@@ -495,24 +624,36 @@ impl char {
 
 /// The uppercase mapping of one character: one, two or three characters.
 #[derive(Clone, Debug)]
-pub struct ToUppercase { chars: [char; 3], pos: usize, len: usize }
+pub struct ToUppercase {
+    chars: [char; 3],
+    pos: usize,
+    len: usize,
+}
 
 impl crate::iter::Iterator for ToUppercase {
     type Item = char;
     fn next(&mut self) -> Option<char> {
-        if self.pos == self.len { return None; }
+        if self.pos == self.len {
+            return None;
+        }
         let c = self.chars[self.pos];
         self.pos += 1;
         Some(c)
     }
-    fn size_hint(&self) -> (usize, Option<usize>) { let n = self.len - self.pos; (n, Some(n)) }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.len - self.pos;
+        (n, Some(n))
+    }
 }
 impl crate::iter::ExactSizeIterator for ToUppercase {}
 
 impl crate::fmt::Display for ToUppercase {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
         let mut i = self.pos;
-        while i < self.len { f.write_char(self.chars[i])?; i += 1; }
+        while i < self.len {
+            f.write_char(self.chars[i])?;
+            i += 1;
+        }
         Ok(())
     }
 }
@@ -521,13 +662,22 @@ impl char {
     /// The Rust table (`unicode_data::conversions::to_upper`), including the multi-character mappings.
     pub fn to_uppercase(self) -> ToUppercase {
         let [a, b, c] = crate::unicode::conversions::to_upper(self);
-        let len = if b == '\0' { 1 } else if c == '\0' { 2 } else { 3 };
+        let len = if b == '\0' {
+            1
+        } else if c == '\0' {
+            2
+        } else {
+            3
+        };
         ToUppercase { chars: [a, b, c], pos: 0, len }
     }
 
     /// Whether the character is a digit in the given radix (2 to 36); panics for another radix, as `to_digit`.
     pub const fn is_digit(self, radix: u32) -> bool {
-        match self.to_digit(radix) { Some(_) => true, None => false }
+        match self.to_digit(radix) {
+            Some(_) => true,
+            None => false,
+        }
     }
 }
 
@@ -560,27 +710,41 @@ impl char {
             c => c > '\x7f' && crate::unicode::n::lookup(c),
         }
     }
-    pub fn is_alphanumeric(self) -> bool { self.is_alphabetic() || self.is_numeric() }
+    pub fn is_alphanumeric(self) -> bool {
+        self.is_alphabetic() || self.is_numeric()
+    }
 }
 
 /// The lowercase mapping of one character: one, two or three characters.
 #[derive(Clone, Debug)]
-pub struct ToLowercase { chars: [char; 3], pos: usize, len: usize }
+pub struct ToLowercase {
+    chars: [char; 3],
+    pos: usize,
+    len: usize,
+}
 impl crate::iter::Iterator for ToLowercase {
     type Item = char;
     fn next(&mut self) -> Option<char> {
-        if self.pos == self.len { return None; }
+        if self.pos == self.len {
+            return None;
+        }
         let c = self.chars[self.pos];
         self.pos += 1;
         Some(c)
     }
-    fn size_hint(&self) -> (usize, Option<usize>) { let n = self.len - self.pos; (n, Some(n)) }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let n = self.len - self.pos;
+        (n, Some(n))
+    }
 }
 impl crate::iter::ExactSizeIterator for ToLowercase {}
 impl crate::fmt::Display for ToLowercase {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
         let mut i = self.pos;
-        while i < self.len { f.write_char(self.chars[i])?; i += 1; }
+        while i < self.len {
+            f.write_char(self.chars[i])?;
+            i += 1;
+        }
         Ok(())
     }
 }
@@ -588,7 +752,13 @@ impl char {
     /// The Rust table (`unicode_data::conversions::to_lower`). The context-free mapping: no final sigma.
     pub fn to_lowercase(self) -> ToLowercase {
         let [a, b, c] = crate::unicode::conversions::to_lower(self);
-        let len = if b == '\0' { 1 } else if c == '\0' { 2 } else { 3 };
+        let len = if b == '\0' {
+            1
+        } else if c == '\0' {
+            2
+        } else {
+            3
+        };
         ToLowercase { chars: [a, b, c], pos: 0, len }
     }
     pub fn is_lowercase(self) -> bool {
@@ -603,7 +773,11 @@ impl char {
         match self {
             'a'..='z' | 'A'..='Z' => true,
             '\0'..='\u{A9}' => false,
-            _ => crate::unicode::lowercase::lookup(self) || crate::unicode::uppercase::lookup(self) || crate::unicode::lt::lookup(self),
+            _ => {
+                crate::unicode::lowercase::lookup(self)
+                    || crate::unicode::uppercase::lookup(self)
+                    || crate::unicode::lt::lookup(self)
+            }
         }
     }
     /// Rust: the `Case_Ignorable` property (the final-sigma rule of `str::to_lowercase`).
@@ -654,7 +828,9 @@ impl char {
 
     /// Creates an iterator over the UTF-16 encoded code points in `iter`, returning
     /// unpaired surrogates as `Err`s.
-    pub fn decode_utf16<I: crate::iter::IntoIterator<Item = u16>>(iter: I) -> DecodeUtf16<I::IntoIter> {
+    pub fn decode_utf16<I: crate::iter::IntoIterator<Item = u16>>(
+        iter: I,
+    ) -> DecodeUtf16<I::IntoIter> {
         decode_utf16(iter)
     }
 }
