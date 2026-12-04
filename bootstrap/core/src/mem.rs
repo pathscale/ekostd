@@ -185,7 +185,7 @@ pub unsafe fn transmute_copy<Src, Dst>(src: &Src) -> Dst {
 /// The byte offset of a field in a type. Expanded by the compiler.
 #[allow_internal_unstable(builtin_syntax)]
 pub macro offset_of($Container:ty, $($fields:expr)+ $(,)?) {
-    {builtin # offset_of($Container, $($fields)+)}
+    const { builtin # offset_of($Container, $($fields)+)}
 }
 
 /// An alignment in bytes: a power of two. The `global_allocator` expansion passes alignments to
