@@ -460,6 +460,13 @@ impl str {
     }
 }
 
+#[cold]
+#[inline(never)]
+#[track_caller]
+fn str_slice_index_fail(len: usize) -> ! {
+    panic!("str slice index out of bounds or not on char boundary (len {len})")
+}
+
 unsafe impl SliceIndex<str> for Range<usize> {
     type Output = str;
 
@@ -504,7 +511,7 @@ unsafe impl SliceIndex<str> for Range<usize> {
     fn index(self, slice: &str) -> &str {
         match self.get(slice) {
             Some(s) => s,
-            None => panic!("str slice index out of bounds or not on char boundary (len {})", slice.len()),
+            None => str_slice_index_fail(slice.len()),
         }
     }
 
@@ -514,7 +521,7 @@ unsafe impl SliceIndex<str> for Range<usize> {
         let len = slice.len();
         match self.get_mut(slice) {
             Some(s) => s,
-            None => panic!("str slice index out of bounds or not on char boundary (len {len})"),
+            None => str_slice_index_fail(len),
         }
     }
 }
