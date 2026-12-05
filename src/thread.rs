@@ -1117,7 +1117,7 @@ impl<T> OnceLock<T> {
     /// The value, if it has been initialised.
     pub fn get(&self) -> Option<&T> {
         use core::sync::atomic::Ordering;
-        if self.state.fetch_add(0, Ordering::Acquire) != ONCE_READY {
+        if self.state.load(Ordering::Acquire) != ONCE_READY {
             return None;
         }
         // Safe: the Acquire load paired with the Release store in `get_or_init` means the write
@@ -1131,6 +1131,9 @@ impl<T> OnceLock<T> {
     /// the same lock: that deadlocks, exactly as `std`'s does.
     pub fn get_or_init(&self, f: impl FnOnce() -> T) -> &T {
         use core::sync::atomic::Ordering;
+        if let Some(value) = self.get() {
+            return value;
+        }
         loop {
             match self.state.compare_exchange(
                 ONCE_EMPTY,
