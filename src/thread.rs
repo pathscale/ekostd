@@ -1846,7 +1846,7 @@ impl Builder {
         self,
         f: F,
     ) -> Result<JoinHandle<T>, Errno> {
-        let slot = alloc::sync::Arc::new(ThreadResult {
+        let slot = alloc::sync::Arc::new(ThreadResult::<T> {
             finished: core::sync::atomic::AtomicBool::new(false),
             value: core::cell::UnsafeCell::new(None),
         });
