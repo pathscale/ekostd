@@ -1040,6 +1040,7 @@ impl Display for Error {
         f.write_str("an error occurred when formatting an argument")
     }
 }
+impl crate::error::Error for Error {}
 
 impl<T: ?Sized> Display for *const T {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {

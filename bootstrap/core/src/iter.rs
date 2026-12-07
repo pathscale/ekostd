@@ -874,6 +874,43 @@ impl_step!(
     i8 => u8, i16 => u16, i32 => u32, i64 => u64, i128 => u128, isize => usize,
 );
 
+impl Step for char {
+    #[inline]
+    fn forward_one(start: Self) -> Self {
+        match start as u32 {
+            0xD7FF => '\u{E000}',
+            n => unsafe { char::from_u32_unchecked(n + 1) },
+        }
+    }
+
+    #[inline]
+    fn backward_one(end: Self) -> Self {
+        match end as u32 {
+            0xE000 => '\u{D7FF}',
+            n => unsafe { char::from_u32_unchecked(n - 1) },
+        }
+    }
+
+    #[inline]
+    fn steps_between(start: &Self, end: &Self) -> (usize, Option<usize>) {
+        let start = *start as u32;
+        let end = *end as u32;
+        if start < end {
+            let mut count = end - start;
+            if start < 0xE000 && 0xD800 <= end {
+                count -= 0x800;
+            }
+            if count as u64 <= usize::MAX as u64 {
+                (count as usize, Some(count as usize))
+            } else {
+                (usize::MAX, None)
+            }
+        } else {
+            (0, Some(0))
+        }
+    }
+}
+
 impl<A: Step> Iterator for crate::ops::RangeFrom<A> {
     type Item = A;
     fn next(&mut self) -> Option<A> {

@@ -794,6 +794,7 @@ impl crate::fmt::Display for ParseBoolError {
         f.write_str("provided string was not `true` or `false`")
     }
 }
+impl crate::error::Error for ParseBoolError {}
 
 impl FromStr for bool {
     type Err = ParseBoolError;
@@ -822,6 +823,7 @@ impl crate::fmt::Display for ParseCharError {
         f.write_str("failed to parse char")
     }
 }
+impl crate::error::Error for ParseCharError {}
 
 impl FromStr for char {
     type Err = ParseCharError;
@@ -1300,6 +1302,7 @@ impl crate::fmt::Display for Utf8Error {
         }
     }
 }
+impl crate::error::Error for Utf8Error {}
 
 /// The characters of a string slice with the byte offset each starts at.
 pub struct CharIndices<'a> {

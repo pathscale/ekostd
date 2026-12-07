@@ -11,7 +11,7 @@ impl<Ptr: crate::ops::LegacyReceiver> crate::ops::LegacyReceiver for Pin<Ptr> {}
 impl<P, U> CoerceUnsized<Pin<U>> for Pin<P> where P: CoerceUnsized<U> {}
 impl<P, U> DispatchFromDyn<Pin<U>> for Pin<P> where P: DispatchFromDyn<U> {}
 
-impl<P, T: Unpin> Pin<P> where P: Deref<Target = T> {
+impl<P, T: ?Sized + Unpin> Pin<P> where P: Deref<Target = T> {
     pub fn new(pointer: P) -> Self { Self { pointer } }
     pub fn into_inner(self) -> P { self.pointer }
 }
@@ -32,7 +32,7 @@ impl<P: Deref> Deref for Pin<P> {
     type Target = P::Target;
     fn deref(&self) -> &Self::Target { self.pointer.deref() }
 }
-impl<P: DerefMut, T: Unpin> DerefMut for Pin<P> where P: DerefMut<Target = T> {
+impl<P: DerefMut, T: ?Sized + Unpin> DerefMut for Pin<P> where P: DerefMut<Target = T> {
     fn deref_mut(&mut self) -> &mut Self::Target { self.pointer.deref_mut() }
 }
 impl<P: Copy> Copy for Pin<P> {}

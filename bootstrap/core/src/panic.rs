@@ -68,7 +68,20 @@ impl<T: ?Sized> !UnwindSafe for &mut T {}
 impl<T: RefUnwindSafe + ?Sized> UnwindSafe for &T {}
 impl<T: RefUnwindSafe + ?Sized> UnwindSafe for *const T {}
 impl<T: RefUnwindSafe + ?Sized> UnwindSafe for *mut T {}
+impl<T: RefUnwindSafe + ?Sized> UnwindSafe for crate::ptr::NonNull<T> {}
 impl<T: ?Sized> !RefUnwindSafe for crate::cell::UnsafeCell<T> {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicBool {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicI8 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicI16 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicI32 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicI64 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicIsize {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicU8 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicU16 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicU32 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicU64 {}
+impl RefUnwindSafe for crate::sync::atomic::AtomicUsize {}
+impl<T> RefUnwindSafe for crate::sync::atomic::AtomicPtr<T> {}
 pub struct AssertUnwindSafe<T>(pub T);
 impl<T> UnwindSafe for AssertUnwindSafe<T> {}
 impl<T> RefUnwindSafe for AssertUnwindSafe<T> {}

@@ -83,6 +83,22 @@ pub const trait Ord: [const] Eq + [const] PartialOrd<Self> + PointeeSized {
     {
         if other < self { self } else { other }
     }
+
+    fn clamp(self, min: Self, max: Self) -> Self
+    where
+        Self: Sized + [const] Destruct,
+    {
+        if min > max {
+            crate::panic::panic_nounwind("Ord::clamp: min > max");
+        }
+        if self < min {
+            min
+        } else if self > max {
+            max
+        } else {
+            self
+        }
+    }
 }
 
 impl PartialEq for () {

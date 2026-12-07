@@ -404,8 +404,10 @@ macro_rules! nonzero {
             }
         }
         impl $name {
+            pub const BITS: u32 = <$t>::BITS;
             pub const fn leading_zeros(self) -> u32 { self.0.leading_zeros() }
             pub const fn trailing_zeros(self) -> u32 { self.0.trailing_zeros() }
+            pub const fn count_ones(self) -> Self { Self(self.0.count_ones() as $t) }
         }
     };
 }
@@ -561,6 +563,7 @@ impl crate::fmt::Debug for ParseFloatError {
         f.debug_struct("ParseFloatError").field("kind", &self.text()).finish()
     }
 }
+impl crate::error::Error for ParseFloatError {}
 
 pub(crate) fn parse_f64(s: &str) -> crate::result::Result<f64, ParseFloatError> {
     let bytes = s.as_bytes();
@@ -752,6 +755,7 @@ impl crate::fmt::Display for ParseIntError {
 impl crate::fmt::Debug for ParseIntError {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result { f.write_str(self.text()) }
 }
+impl crate::error::Error for ParseIntError {}
 
 impl u8 {
     pub const fn to_ascii_uppercase(&self) -> u8 { if *self >= b'a' && *self <= b'z' { *self - 32 } else { *self } }
@@ -794,18 +798,159 @@ pub enum FpCategory {
 }
 
 macro_rules! nonzero_unsigned_bounds {
-    ($($name:ident, $t:ty);*) => {$(
+    ($($name:ident, $t:ty, $s:ty);*) => {$(
         impl $name {
             /// The smallest value: one.
             pub const MIN: Self = Self(1);
             /// The largest value.
             pub const MAX: Self = Self(<$t>::MAX);
+            /// Checked addition with an unsigned integer.
+            #[inline]
+            pub const fn checked_add(self, other: $t) -> Option<Self> {
+                match self.0.checked_add(other) {
+                    Some(v) => Some(Self(v)),
+                    None => None,
+                }
+            }
+            /// Checked addition with a signed integer.
+            #[inline]
+            pub const fn checked_add_signed(self, other: $s) -> Option<Self> {
+                match self.0.checked_add_signed(other) {
+                    Some(v) => Self::new(v),
+                    None => None,
+                }
+            }
             /// The sum, held at the largest value when it would not fit.
+            #[inline]
             pub const fn saturating_add(self, other: $t) -> Self { Self(self.0.saturating_add(other)) }
+            /// Saturating addition with a signed integer.
+            #[inline]
+            pub const fn saturating_add_signed(self, other: $s) -> Option<Self> {
+                if other >= 0 {
+                    Some(Self(self.0.saturating_add(other as $t)))
+                } else {
+                    Self::new(self.0.saturating_sub(other.unsigned_abs()))
+                }
+            }
+            /// Checked multiplication by another non-zero unsigned integer.
+            #[inline]
+            pub const fn checked_mul(self, other: Self) -> Option<Self> {
+                match self.0.checked_mul(other.0) {
+                    Some(v) => Some(Self(v)),
+                    None => None,
+                }
+            }
+            /// Saturating multiplication by another non-zero unsigned integer.
+            #[inline]
+            pub const fn saturating_mul(self, other: Self) -> Self {
+                Self(self.0.saturating_mul(other.0))
+            }
+            /// Checked exponentiation.
+            #[inline]
+            pub const fn checked_pow(self, exp: u32) -> Option<Self> {
+                match self.0.checked_pow(exp) {
+                    Some(v) => Some(Self(v)),
+                    None => None,
+                }
+            }
+            /// Saturating exponentiation.
+            #[inline]
+            pub const fn saturating_pow(self, exp: u32) -> Self {
+                Self(self.0.saturating_pow(exp))
+            }
+            /// Exact integer division by a non-zero divisor.
+            #[inline]
+            pub const fn div_ceil(self, rhs: Self) -> Self {
+                Self(self.0.div_ceil(rhs.0))
+            }
+            /// Next multiple of a non-zero factor.
+            #[inline]
+            pub const fn checked_next_multiple_of(self, rhs: Self) -> Option<Self> {
+                match self.0.checked_next_multiple_of(rhs.0) {
+                    Some(v) => Some(Self(v)),
+                    None => None,
+                }
+            }
+            /// Whether `self` is a power of two.
+            #[inline]
+            pub const fn is_power_of_two(self) -> bool {
+                self.0.is_power_of_two()
+            }
+            /// Smallest power of two greater than or equal to `self`, or `None` on overflow.
+            #[inline]
+            pub const fn checked_next_power_of_two(self) -> Option<Self> {
+                match self.0.checked_next_power_of_two() {
+                    Some(v) => Some(Self(v)),
+                    None => None,
+                }
+            }
+            /// Base-2 logarithm rounded down.
+            #[inline]
+            pub const fn ilog2(self) -> u32 {
+                Self::BITS - 1 - self.leading_zeros()
+            }
+            /// Base-10 logarithm rounded down.
+            #[inline]
+            pub const fn ilog10(self) -> u32 {
+                self.0.ilog10()
+            }
+            /// Midpoint of two non-zero unsigned integers without overflow.
+            #[inline]
+            pub const fn midpoint(self, rhs: Self) -> Self {
+                Self((self.0 & rhs.0) + ((self.0 ^ rhs.0) >> 1))
+            }
+        }
+        impl crate::ops::Div<$name> for $t {
+            type Output = $t;
+            #[inline]
+            fn div(self, rhs: $name) -> $t { self / rhs.0 }
+        }
+        impl crate::ops::DivAssign<$name> for $t {
+            #[inline]
+            fn div_assign(&mut self, rhs: $name) { *self /= rhs.0; }
+        }
+        impl crate::ops::Rem<$name> for $t {
+            type Output = $t;
+            #[inline]
+            fn rem(self, rhs: $name) -> $t { self % rhs.0 }
+        }
+        impl crate::ops::RemAssign<$name> for $t {
+            #[inline]
+            fn rem_assign(&mut self, rhs: $name) { *self %= rhs.0; }
+        }
+        impl crate::ops::BitOr for $name {
+            type Output = Self;
+            #[inline]
+            fn bitor(self, rhs: Self) -> Self { Self(self.0 | rhs.0) }
+        }
+        impl crate::ops::BitOr<$t> for $name {
+            type Output = Self;
+            #[inline]
+            fn bitor(self, rhs: $t) -> Self { Self(self.0 | rhs) }
+        }
+        impl crate::ops::BitOr<$name> for $t {
+            type Output = $name;
+            #[inline]
+            fn bitor(self, rhs: $name) -> $name { NonZero(self | rhs.0) }
+        }
+        impl crate::ops::BitOrAssign for $name {
+            #[inline]
+            fn bitor_assign(&mut self, rhs: Self) { *self = *self | rhs; }
+        }
+        impl crate::ops::BitOrAssign<$t> for $name {
+            #[inline]
+            fn bitor_assign(&mut self, rhs: $t) { *self = *self | rhs; }
         }
     )*};
 }
-nonzero_unsigned_bounds!(NonZeroU8, u8; NonZeroU16, u16; NonZeroU32, u32; NonZeroU64, u64; NonZeroU128, u128; NonZeroUsize, usize);
+nonzero_unsigned_bounds!(
+    NonZeroU8, u8, i8;
+    NonZeroU16, u16, i16;
+    NonZeroU32, u32, i32;
+    NonZeroU64, u64, i64;
+    NonZeroU128, u128, i128;
+    NonZeroUsize, usize, isize
+);
 
 pub use crate::convert::TryFromIntError;
 

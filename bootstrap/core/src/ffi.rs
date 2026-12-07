@@ -41,6 +41,20 @@ impl Clone for FromBytesWithNulError { fn clone(&self) -> Self { *self } }
 impl FromBytesWithNulError {
     pub const fn nul_position(&self) -> Option<usize> { self.position }
 }
+impl crate::fmt::Debug for FromBytesWithNulError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.debug_struct("FromBytesWithNulError").field("position", &self.position).finish()
+    }
+}
+impl crate::fmt::Display for FromBytesWithNulError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        match self.position {
+            Some(pos) => crate::write!(f, "data provided contains an interior nul byte at pos {}", pos),
+            None => f.write_str("data provided is not nul terminated"),
+        }
+    }
+}
+impl crate::error::Error for FromBytesWithNulError {}
 impl CStr {
     /// The pointer must address a readable, NUL-terminated byte sequence that
     /// remains alive and unchanged for the returned reference's lifetime.

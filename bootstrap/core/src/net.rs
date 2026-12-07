@@ -774,6 +774,7 @@ impl fmt::Display for AddrParseError {
         f.write_str("invalid IP address syntax")
     }
 }
+impl crate::error::Error for AddrParseError {}
 
 fn parse_ipv4_bytes(bytes: &[u8]) -> crate::result::Result<Ipv4Addr, AddrParseError> {
     let mut octets = [0u8; 4];

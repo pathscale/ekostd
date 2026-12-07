@@ -474,6 +474,7 @@ pub mod error {
         slot
     }
 
+    #[fundamental]
     pub trait Error: crate::fmt::Debug + crate::fmt::Display {
         fn provide<'a>(&'a self, _request: &mut Request<'a>) {}
 

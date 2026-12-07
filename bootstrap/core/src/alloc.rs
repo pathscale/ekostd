@@ -106,7 +106,14 @@ impl Layout {
     }
 }
 
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct AllocError;
+impl crate::fmt::Display for AllocError {
+    fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+        f.write_str("memory allocation failed")
+    }
+}
+impl crate::error::Error for AllocError {}
 
 #[cfg(unix)]
 unsafe extern "C" {

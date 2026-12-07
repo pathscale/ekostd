@@ -111,9 +111,11 @@ pub struct BorrowMutError;
 impl crate::fmt::Debug for BorrowError {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result { f.write_str("already mutably borrowed") }
 }
+impl crate::error::Error for BorrowError {}
 impl crate::fmt::Debug for BorrowMutError {
     fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result { f.write_str("already borrowed") }
 }
+impl crate::error::Error for BorrowMutError {}
 
 impl<T> RefCell<T> {
     pub const fn new(value: T) -> Self { Self { state: Cell::new(0), value: UnsafeCell::new(value) } }

@@ -204,6 +204,7 @@ impl crate::fmt::Display for TryFromSliceError {
         f.write_str("could not convert slice to array")
     }
 }
+impl crate::error::Error for TryFromSliceError {}
 impl<T: Copy, const N: usize> TryFrom<&[T]> for [T; N] {
     type Error = TryFromSliceError;
     fn try_from(slice: &[T]) -> crate::result::Result<Self, TryFromSliceError> {
