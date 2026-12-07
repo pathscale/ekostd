@@ -91,6 +91,52 @@ impl core::ops::Sub<Duration> for Instant {
     }
 }
 
+/// A reading of the processor time the calling thread has consumed.
+///
+/// Unlike `Instant` it does not advance while the thread is descheduled, blocked or waiting in a
+/// queue, so a span measured with it is the work the thread did and nothing else. Two readings
+/// are comparable only when taken on the same thread. On a target with no per-thread clock it is
+/// the monotonic clock.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct ThreadCpuInstant {
+    // Signed: a reading moved earlier than the thread's start is still a valid origin for a span.
+    nanos: i128,
+}
+
+impl ThreadCpuInstant {
+    /// Read the calling thread's processor clock.
+    pub fn now() -> ThreadCpuInstant {
+        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // CLOCK_THREAD_CPUTIME_ID: 16 on Darwin, 3 on Linux.
+        #[cfg(target_os = "macos")]
+        unsafe {
+            libc::clock_gettime(16 as _, &mut ts)
+        };
+        #[cfg(target_os = "linux")]
+        unsafe {
+            libc::clock_gettime(3 as _, &mut ts)
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        unsafe {
+            libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts)
+        };
+        ThreadCpuInstant { nanos: (ts.tv_sec as i128) * 1_000_000_000 + (ts.tv_nsec as i128) }
+    }
+
+    /// Processor time the calling thread has consumed since this reading. Saturates at zero.
+    pub fn elapsed(&self) -> Duration {
+        let d = ThreadCpuInstant::now().nanos.saturating_sub(self.nanos).max(0);
+        Duration::new((d / 1_000_000_000) as u64, (d % 1_000_000_000) as u32)
+    }
+
+    /// This reading moved earlier by `duration`, so a span resumed on any thread carries the
+    /// processor time already charged to it. `None` only when the result does not fit.
+    pub fn checked_sub(&self, duration: Duration) -> Option<ThreadCpuInstant> {
+        let earlier = i128::try_from(duration.as_nanos()).ok()?;
+        self.nanos.checked_sub(earlier).map(|nanos| ThreadCpuInstant { nanos })
+    }
+}
+
 /// Seconds since the Unix epoch.
 ///
 /// Not an `Instant`: this is the wall clock, it moves when the system clock is adjusted, and the
