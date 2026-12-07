@@ -16,6 +16,11 @@ use crate::io;
 pub const MAIN_SEPARATOR: char = '/';
 pub const MAIN_SEPARATOR_STR: &str = "/";
 
+#[inline]
+pub fn is_separator(c: char) -> bool {
+    c == '/'
+}
+
 #[derive(Hash)]
 #[repr(transparent)]
 pub struct Path {
@@ -114,6 +119,10 @@ impl Path {
 
     pub fn components(&self) -> Components<'_> {
         Components { inner: self.as_eko().components() }
+    }
+
+    pub fn iter(&self) -> Iter<'_> {
+        Iter { inner: self.components() }
     }
 
     pub fn ancestors(&self) -> Ancestors<'_> {
@@ -258,7 +267,43 @@ impl fmt::Display for StripPrefixError {
 impl core::error::Error for StripPrefixError {}
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Prefix<'a> {
+    Verbatim(&'a OsStr),
+    VerbatimUNC(&'a OsStr, &'a OsStr),
+    VerbatimDisk(u8),
+    DeviceNS(&'a OsStr),
+    UNC(&'a OsStr, &'a OsStr),
+    Disk(u8),
+}
+
+impl<'a> Prefix<'a> {
+    pub fn is_verbatim(&self) -> bool {
+        matches!(
+            self,
+            Prefix::Verbatim(_) | Prefix::VerbatimUNC(..) | Prefix::VerbatimDisk(_)
+        )
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct PrefixComponent<'a> {
+    raw: &'a OsStr,
+    parsed: Prefix<'a>,
+}
+
+impl<'a> PrefixComponent<'a> {
+    pub fn kind(&self) -> Prefix<'a> {
+        self.parsed
+    }
+
+    pub fn as_os_str(&self) -> &'a OsStr {
+        self.raw
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Component<'a> {
+    Prefix(PrefixComponent<'a>),
     RootDir,
     CurDir,
     ParentDir,
@@ -268,6 +313,7 @@ pub enum Component<'a> {
 impl<'a> Component<'a> {
     pub fn as_os_str(&self) -> &'a OsStr {
         match self {
+            Component::Prefix(p) => p.as_os_str(),
             Component::RootDir => OsStr::from_bytes(b"/"),
             Component::CurDir => OsStr::from_bytes(b"."),
             Component::ParentDir => OsStr::from_bytes(b".."),
@@ -307,6 +353,63 @@ impl<'a> Iterator for Components<'a> {
             eko::path::Component::ParentDir => Component::ParentDir,
             eko::path::Component::Normal(b) => Component::Normal(OsStr::from_bytes(b)),
         })
+    }
+}
+
+impl<'a> AsRef<Path> for Components<'a> {
+    fn as_ref(&self) -> &Path {
+        self.as_path()
+    }
+}
+
+impl<'a> AsRef<OsStr> for Components<'a> {
+    fn as_ref(&self) -> &OsStr {
+        self.as_path().as_os_str()
+    }
+}
+
+pub struct Iter<'a> {
+    inner: Components<'a>,
+}
+
+impl<'a> Iter<'a> {
+    pub fn as_path(&self) -> &'a Path {
+        self.inner.as_path()
+    }
+}
+
+impl<'a> Iterator for Iter<'a> {
+    type Item = &'a OsStr;
+    fn next(&mut self) -> Option<&'a OsStr> {
+        self.inner.next().map(|c| c.as_os_str())
+    }
+}
+
+impl<'a> AsRef<Path> for Iter<'a> {
+    fn as_ref(&self) -> &Path {
+        self.as_path()
+    }
+}
+
+impl<'a> AsRef<OsStr> for Iter<'a> {
+    fn as_ref(&self) -> &OsStr {
+        self.as_path().as_os_str()
+    }
+}
+
+impl<'a> IntoIterator for &'a Path {
+    type Item = &'a OsStr;
+    type IntoIter = Iter<'a>;
+    fn into_iter(self) -> Iter<'a> {
+        self.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a PathBuf {
+    type Item = &'a OsStr;
+    type IntoIter = Iter<'a>;
+    fn into_iter(self) -> Iter<'a> {
+        self.as_path().iter()
     }
 }
 

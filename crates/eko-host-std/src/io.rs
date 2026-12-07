@@ -194,6 +194,15 @@ impl core::error::Error for Error {
     }
 }
 
+impl From<alloc_crate::ffi::NulError> for Error {
+    fn from(_: alloc_crate::ffi::NulError) -> Error {
+        Error::new(
+            ErrorKind::InvalidInput,
+            String::from("data provided contains a nul byte"),
+        )
+    }
+}
+
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum SeekFrom {
     Start(u64),
@@ -222,6 +231,15 @@ impl<S: Seek + ?Sized> Seek for &mut S {
 
 pub trait Read {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize>;
+
+    fn read_vectored(&mut self, bufs: &mut [IoSliceMut<'_>]) -> Result<usize> {
+        for b in bufs {
+            if !b.is_empty() {
+                return self.read(b);
+            }
+        }
+        self.read(&mut [])
+    }
 
     fn read_to_end(&mut self, buf: &mut Vec<u8>) -> Result<usize> {
         let start = buf.len();
@@ -500,6 +518,15 @@ impl<R: Read> BufRead for BufReader<R> {
 pub trait Write {
     fn write(&mut self, buf: &[u8]) -> Result<usize>;
     fn flush(&mut self) -> Result<()>;
+
+    fn write_vectored(&mut self, bufs: &[IoSlice<'_>]) -> Result<usize> {
+        for b in bufs {
+            if !b.is_empty() {
+                return self.write(b);
+            }
+        }
+        self.write(&[])
+    }
 
     fn write_all(&mut self, mut buf: &[u8]) -> Result<()> {
         while !buf.is_empty() {
@@ -954,5 +981,134 @@ pub fn copy<R: Read + ?Sized, W: Write + ?Sized>(reader: &mut R, writer: &mut W)
         };
         writer.write_all(&buf[..n])?;
         total += n as u64;
+    }
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+struct RawIoVec {
+    iov_base: *mut u8,
+    iov_len: usize,
+}
+
+#[derive(Copy, Clone)]
+#[repr(transparent)]
+pub struct IoSlice<'a> {
+    vec: RawIoVec,
+    _p: core::marker::PhantomData<&'a [u8]>,
+}
+
+unsafe impl Send for IoSlice<'_> {}
+unsafe impl Sync for IoSlice<'_> {}
+
+impl<'a> IoSlice<'a> {
+    #[inline]
+    pub fn new(buf: &'a [u8]) -> IoSlice<'a> {
+        IoSlice {
+            vec: RawIoVec {
+                iov_base: buf.as_ptr() as *mut u8,
+                iov_len: buf.len(),
+            },
+            _p: core::marker::PhantomData,
+        }
+    }
+
+    #[inline]
+    pub fn advance(&mut self, n: usize) {
+        if self.vec.iov_len < n {
+            panic!("advancing IoSlice beyond its length");
+        }
+        unsafe {
+            self.vec.iov_len -= n;
+            self.vec.iov_base = self.vec.iov_base.add(n);
+        }
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &'a [u8] {
+        unsafe { core::slice::from_raw_parts(self.vec.iov_base as *const u8, self.vec.iov_len) }
+    }
+}
+
+impl core::ops::Deref for IoSlice<'_> {
+    type Target = [u8];
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl fmt::Debug for IoSlice<'_> {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_slice(), fmt)
+    }
+}
+
+#[repr(transparent)]
+pub struct IoSliceMut<'a> {
+    vec: RawIoVec,
+    _p: core::marker::PhantomData<&'a mut [u8]>,
+}
+
+unsafe impl Send for IoSliceMut<'_> {}
+unsafe impl Sync for IoSliceMut<'_> {}
+
+impl<'a> IoSliceMut<'a> {
+    #[inline]
+    pub fn new(buf: &'a mut [u8]) -> IoSliceMut<'a> {
+        IoSliceMut {
+            vec: RawIoVec {
+                iov_base: buf.as_mut_ptr(),
+                iov_len: buf.len(),
+            },
+            _p: core::marker::PhantomData,
+        }
+    }
+
+    #[inline]
+    pub fn advance(&mut self, n: usize) {
+        if self.vec.iov_len < n {
+            panic!("advancing IoSliceMut beyond its length");
+        }
+        unsafe {
+            self.vec.iov_len -= n;
+            self.vec.iov_base = self.vec.iov_base.add(n);
+        }
+    }
+
+    #[inline]
+    pub fn into_slice(self) -> &'a mut [u8] {
+        unsafe { core::slice::from_raw_parts_mut(self.vec.iov_base, self.vec.iov_len) }
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &[u8] {
+        unsafe { core::slice::from_raw_parts(self.vec.iov_base as *const u8, self.vec.iov_len) }
+    }
+
+    #[inline]
+    pub fn as_mut_slice(&mut self) -> &mut [u8] {
+        unsafe { core::slice::from_raw_parts_mut(self.vec.iov_base, self.vec.iov_len) }
+    }
+}
+
+impl core::ops::Deref for IoSliceMut<'_> {
+    type Target = [u8];
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        self.as_slice()
+    }
+}
+
+impl core::ops::DerefMut for IoSliceMut<'_> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [u8] {
+        self.as_mut_slice()
+    }
+}
+
+impl fmt::Debug for IoSliceMut<'_> {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_slice(), fmt)
     }
 }

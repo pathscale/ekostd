@@ -2,13 +2,83 @@
 
 pub use eko::thread::{scope, Scope, ThreadId};
 
+use core::any::Any;
 use core::cell::{Cell, RefCell};
 use core::fmt;
 use core::num::NonZeroUsize;
 use core::time::Duration;
+use alloc_crate::boxed::Box;
+use alloc_crate::string::String;
 use eko::libc_lite as libc;
 
 use crate::io;
+
+pub type Result<T> = core::result::Result<T, Box<dyn Any + Send + 'static>>;
+
+pub struct JoinHandle<T> {
+    inner: eko::thread::JoinHandle<T>,
+}
+
+impl<T> JoinHandle<T> {
+    pub fn is_finished(&self) -> bool {
+        self.inner.is_finished()
+    }
+
+    pub fn thread(&self) -> Thread {
+        current()
+    }
+
+    pub fn join(self) -> Result<T> {
+        match self.inner.join() {
+            Ok(val) => Ok(val),
+            Err(err) => Err(Box::new(err)),
+        }
+    }
+}
+
+impl<T> fmt::Debug for JoinHandle<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("JoinHandle").finish_non_exhaustive()
+    }
+}
+
+#[derive(Default)]
+pub struct Builder {
+    inner: eko::thread::Builder,
+}
+
+impl Builder {
+    pub fn new() -> Builder {
+        Builder { inner: eko::thread::Builder::new() }
+    }
+
+    pub fn name(self, name: String) -> Builder {
+        Builder { inner: self.inner.name(name) }
+    }
+
+    pub fn stack_size(self, size: usize) -> Builder {
+        Builder { inner: self.inner.stack_size(size) }
+    }
+
+    pub fn spawn<F, T>(self, f: F) -> io::Result<JoinHandle<T>>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        match self.inner.spawn(f) {
+            Ok(inner) => Ok(JoinHandle { inner }),
+            Err(err) => Err(io::Error::from_raw_os_error(err.0)),
+        }
+    }
+}
+
+pub fn spawn<F, T>(f: F) -> JoinHandle<T>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    Builder::new().spawn(f).expect("failed to spawn thread")
+}
 
 #[derive(Clone, Debug)]
 pub struct Thread {

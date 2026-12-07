@@ -64,6 +64,18 @@ impl<T: Termination, E: fmt::Debug> Termination for Result<T, E> {
 
 impl ExitCode {
     pub fn exit_process(self) -> ! {
+        #[cfg(all(target_arch = "aarch64", target_os = "none"))]
+        {
+            let _ = core::hint::black_box((
+                crate::__eko_none_rt::__eko_std_none_init as usize,
+                crate::__eko_none_rt::__eko_std_none_exit as usize,
+                crate::__eko_none_rt::__eko_std_none_abort as usize,
+                crate::__eko_none_rt::__eko_std_none_alloc as usize,
+                crate::__eko_none_rt::__eko_std_none_dealloc as usize,
+                crate::__eko_none_rt::__eko_std_none_realloc as usize,
+                crate::__eko_none_rt::__eko_std_none_alloc_zeroed as usize,
+            ));
+        }
         exit(i32::from(self.0))
     }
 }

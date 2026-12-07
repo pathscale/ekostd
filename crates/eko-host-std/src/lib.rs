@@ -9,6 +9,8 @@
 
 extern crate alloc as alloc_crate;
 extern crate eko;
+#[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
+extern crate libc_rs;
 
 #[path = "collections.rs"]
 mod collections_impl;
@@ -30,7 +32,59 @@ pub mod thread;
 pub use core::any;
 pub use core::arch;
 pub use core::array;
-pub use eko::ascii;
+pub mod ascii {
+    pub use core::ascii::*;
+
+    pub trait AsciiExt {
+        type Owned;
+        fn is_ascii(&self) -> bool;
+        fn to_ascii_uppercase(&self) -> Self::Owned;
+        fn to_ascii_lowercase(&self) -> Self::Owned;
+        fn eq_ignore_ascii_case(&self, other: &Self) -> bool;
+        fn make_ascii_uppercase(&mut self);
+        fn make_ascii_lowercase(&mut self);
+    }
+
+    impl AsciiExt for str {
+        type Owned = alloc_crate::string::String;
+        fn is_ascii(&self) -> bool { str::is_ascii(self) }
+        fn to_ascii_uppercase(&self) -> Self::Owned { str::to_ascii_uppercase(self) }
+        fn to_ascii_lowercase(&self) -> Self::Owned { str::to_ascii_lowercase(self) }
+        fn eq_ignore_ascii_case(&self, other: &Self) -> bool { str::eq_ignore_ascii_case(self, other) }
+        fn make_ascii_uppercase(&mut self) { str::make_ascii_uppercase(self); }
+        fn make_ascii_lowercase(&mut self) { str::make_ascii_lowercase(self); }
+    }
+
+    impl AsciiExt for [u8] {
+        type Owned = alloc_crate::vec::Vec<u8>;
+        fn is_ascii(&self) -> bool { <[u8]>::is_ascii(self) }
+        fn to_ascii_uppercase(&self) -> Self::Owned { <[u8]>::to_ascii_uppercase(self) }
+        fn to_ascii_lowercase(&self) -> Self::Owned { <[u8]>::to_ascii_lowercase(self) }
+        fn eq_ignore_ascii_case(&self, other: &Self) -> bool { <[u8]>::eq_ignore_ascii_case(self, other) }
+        fn make_ascii_uppercase(&mut self) { <[u8]>::make_ascii_uppercase(self); }
+        fn make_ascii_lowercase(&mut self) { <[u8]>::make_ascii_lowercase(self); }
+    }
+
+    impl AsciiExt for u8 {
+        type Owned = u8;
+        fn is_ascii(&self) -> bool { u8::is_ascii(self) }
+        fn to_ascii_uppercase(&self) -> u8 { u8::to_ascii_uppercase(self) }
+        fn to_ascii_lowercase(&self) -> u8 { u8::to_ascii_lowercase(self) }
+        fn eq_ignore_ascii_case(&self, other: &u8) -> bool { u8::eq_ignore_ascii_case(self, other) }
+        fn make_ascii_uppercase(&mut self) { u8::make_ascii_uppercase(self); }
+        fn make_ascii_lowercase(&mut self) { u8::make_ascii_lowercase(self); }
+    }
+
+    impl AsciiExt for char {
+        type Owned = char;
+        fn is_ascii(&self) -> bool { char::is_ascii(self) }
+        fn to_ascii_uppercase(&self) -> char { char::to_ascii_uppercase(self) }
+        fn to_ascii_lowercase(&self) -> char { char::to_ascii_lowercase(self) }
+        fn eq_ignore_ascii_case(&self, other: &char) -> bool { char::eq_ignore_ascii_case(self, other) }
+        fn make_ascii_uppercase(&mut self) { char::make_ascii_uppercase(self); }
+        fn make_ascii_lowercase(&mut self) { char::make_ascii_lowercase(self); }
+    }
+}
 pub use core::cell;
 pub use core::char;
 pub use core::clone;
@@ -43,7 +97,127 @@ pub use core::hint;
 pub use core::iter;
 pub use core::marker;
 pub use core::mem;
-pub use core::net;
+pub mod net {
+    pub use core::net::*;
+    pub use eko::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
+
+    pub trait ToSocketAddrs {
+        type Iter: core::iter::Iterator<Item = SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter>;
+    }
+
+    impl ToSocketAddrs for SocketAddr {
+        type Iter = core::option::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            Ok(Some(*self).into_iter())
+        }
+    }
+
+    impl ToSocketAddrs for SocketAddrV4 {
+        type Iter = core::option::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            Ok(Some(SocketAddr::V4(*self)).into_iter())
+        }
+    }
+
+    impl ToSocketAddrs for SocketAddrV6 {
+        type Iter = core::option::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            Ok(Some(SocketAddr::V6(*self)).into_iter())
+        }
+    }
+
+    impl ToSocketAddrs for (IpAddr, u16) {
+        type Iter = core::option::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            Ok(Some(SocketAddr::new(self.0, self.1)).into_iter())
+        }
+    }
+
+    impl ToSocketAddrs for (Ipv4Addr, u16) {
+        type Iter = core::option::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            Ok(Some(SocketAddr::V4(SocketAddrV4::new(self.0, self.1))).into_iter())
+        }
+    }
+
+    impl ToSocketAddrs for (Ipv6Addr, u16) {
+        type Iter = core::option::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            Ok(Some(SocketAddr::V6(SocketAddrV6::new(self.0, self.1, 0, 0))).into_iter())
+        }
+    }
+
+    impl<'a> ToSocketAddrs for &'a [SocketAddr] {
+        type Iter = core::iter::Cloned<core::slice::Iter<'a, SocketAddr>>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            Ok(self.iter().cloned())
+        }
+    }
+
+    impl ToSocketAddrs for (&str, u16) {
+        type Iter = alloc_crate::vec::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            if let Ok(ip) = self.0.parse::<IpAddr>() {
+                return Ok(alloc_crate::vec![SocketAddr::new(ip, self.1)].into_iter());
+            }
+            if self.0 == "localhost" {
+                return Ok(alloc_crate::vec![
+                    SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, self.1)),
+                    SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::LOCALHOST, self.1, 0, 0)),
+                ]
+                .into_iter());
+            }
+            Err(crate::io::Error::new(
+                crate::io::ErrorKind::Unsupported,
+                "DNS hostname resolution requires nagoya::reactor::resolve",
+            ))
+        }
+    }
+
+    impl ToSocketAddrs for (alloc_crate::string::String, u16) {
+        type Iter = alloc_crate::vec::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            (self.0.as_str(), self.1).to_socket_addrs()
+        }
+    }
+
+    impl ToSocketAddrs for str {
+        type Iter = alloc_crate::vec::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            if let Ok(sa) = self.parse::<SocketAddr>() {
+                return Ok(alloc_crate::vec![sa].into_iter());
+            }
+            if let Some((host, port_s)) = self.rsplit_once(':') {
+                if let Ok(port) = port_s.parse::<u16>() {
+                    let host = host
+                        .strip_prefix('[')
+                        .and_then(|h| h.strip_suffix(']'))
+                        .unwrap_or(host);
+                    return (host, port).to_socket_addrs();
+                }
+            }
+            Err(crate::io::Error::new(
+                crate::io::ErrorKind::InvalidInput,
+                "invalid socket address",
+            ))
+        }
+    }
+
+    impl ToSocketAddrs for alloc_crate::string::String {
+        type Iter = alloc_crate::vec::IntoIter<SocketAddr>;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            self.as_str().to_socket_addrs()
+        }
+    }
+
+    impl<T: ToSocketAddrs + ?Sized> ToSocketAddrs for &T {
+        type Iter = T::Iter;
+        fn to_socket_addrs(&self) -> crate::io::Result<Self::Iter> {
+            (**self).to_socket_addrs()
+        }
+    }
+}
 pub use core::num;
 pub use core::ops;
 pub use core::option;
@@ -95,6 +269,76 @@ pub mod __eko_print {
     #[inline]
     pub fn write_fd(fd: i32, bytes: &[u8]) {
         eko::print::write_fd(fd, bytes);
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_os = "none"))]
+#[doc(hidden)]
+pub mod __eko_none_rt {
+    #[allow(unsafe_code)]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __eko_std_none_init(sp: *const u64) {
+        unsafe {
+            ::libc_rs::startup::init_from_stack(sp);
+            ::libc_rs::thread::init_main_thread_tls();
+            let ignore = ::libc_rs::process::KernelSigAction {
+                sa_handler: ::libc_rs::process::SIG_IGN,
+                sa_flags: 0,
+                sa_restorer: 0,
+                sa_mask: ::libc_rs::process::KernelSigSet { bits: [0] },
+            };
+            let _ = ::libc_rs::process::rt_sigaction_raw(
+                ::libc_rs::process::SIGPIPE,
+                core::ptr::from_ref(&ignore).cast::<u8>(),
+                core::ptr::null_mut(),
+                ::libc_rs::process::KERNEL_SIGSET_BYTES,
+            );
+        }
+    }
+
+    #[allow(unsafe_code)]
+    #[unsafe(no_mangle)]
+    pub extern "C" fn __eko_std_none_exit(code: i32) -> ! {
+        ::libc_rs::process::exit_group(code)
+    }
+
+    #[allow(unsafe_code)]
+    #[unsafe(no_mangle)]
+    pub extern "C" fn __eko_std_none_abort() -> ! {
+        ::libc_rs::process::abort()
+    }
+
+    #[allow(unsafe_code)]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __eko_std_none_alloc(size: usize, align: usize) -> *mut u8 {
+        let layout = unsafe { core::alloc::Layout::from_size_align_unchecked(size, align) };
+        unsafe { core::alloc::GlobalAlloc::alloc(&::eko::heap::Malloc, layout) }
+    }
+
+    #[allow(unsafe_code)]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __eko_std_none_dealloc(ptr: *mut u8, size: usize, align: usize) {
+        let layout = unsafe { core::alloc::Layout::from_size_align_unchecked(size, align) };
+        unsafe { core::alloc::GlobalAlloc::dealloc(&::eko::heap::Malloc, ptr, layout) }
+    }
+
+    #[allow(unsafe_code)]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __eko_std_none_realloc(
+        ptr: *mut u8,
+        old_size: usize,
+        align: usize,
+        new_size: usize,
+    ) -> *mut u8 {
+        let layout = unsafe { core::alloc::Layout::from_size_align_unchecked(old_size, align) };
+        unsafe { core::alloc::GlobalAlloc::realloc(&::eko::heap::Malloc, ptr, layout, new_size) }
+    }
+
+    #[allow(unsafe_code)]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __eko_std_none_alloc_zeroed(size: usize, align: usize) -> *mut u8 {
+        let layout = unsafe { core::alloc::Layout::from_size_align_unchecked(size, align) };
+        unsafe { core::alloc::GlobalAlloc::alloc_zeroed(&::eko::heap::Malloc, layout) }
     }
 }
 

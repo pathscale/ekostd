@@ -64,6 +64,64 @@ impl File {
             Ok(())
         }
     }
+
+    pub fn lock(&self) -> io::Result<()> {
+        eko::file::flock_exclusive(self.inner.as_raw_fd(), false).map_err(Error::from_errno)
+    }
+
+    pub fn lock_shared(&self) -> io::Result<()> {
+        eko::file::flock_shared(self.inner.as_raw_fd(), false).map_err(Error::from_errno)
+    }
+
+    pub fn try_lock(&self) -> Result<(), TryLockError> {
+        match eko::file::flock_exclusive(self.inner.as_raw_fd(), true) {
+            Ok(()) => Ok(()),
+            Err(e) if e.0 == libc::EWOULDBLOCK || e.0 == libc::EAGAIN => {
+                Err(TryLockError::WouldBlock)
+            }
+            Err(e) => Err(TryLockError::Error(Error::from_errno(e))),
+        }
+    }
+
+    pub fn try_lock_shared(&self) -> Result<(), TryLockError> {
+        match eko::file::flock_shared(self.inner.as_raw_fd(), true) {
+            Ok(()) => Ok(()),
+            Err(e) if e.0 == libc::EWOULDBLOCK || e.0 == libc::EAGAIN => {
+                Err(TryLockError::WouldBlock)
+            }
+            Err(e) => Err(TryLockError::Error(Error::from_errno(e))),
+        }
+    }
+
+    pub fn unlock(&self) -> io::Result<()> {
+        eko::file::flock_unlock(self.inner.as_raw_fd()).map_err(Error::from_errno)
+    }
+}
+
+#[derive(Debug)]
+pub enum TryLockError {
+    WouldBlock,
+    Error(io::Error),
+}
+
+impl fmt::Display for TryLockError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            TryLockError::WouldBlock => f.write_str("file lock would block"),
+            TryLockError::Error(err) => fmt::Display::fmt(err, f),
+        }
+    }
+}
+
+impl core::error::Error for TryLockError {}
+
+impl From<TryLockError> for io::Error {
+    fn from(err: TryLockError) -> io::Error {
+        match err {
+            TryLockError::WouldBlock => io::Error::from(io::ErrorKind::WouldBlock),
+            TryLockError::Error(err) => err,
+        }
+    }
 }
 
 impl fmt::Debug for File {
@@ -228,7 +286,7 @@ impl Default for OpenOptions {
 }
 
 pub struct Metadata {
-    inner: eko::file::Metadata,
+    pub(crate) inner: eko::file::Metadata,
 }
 
 impl Metadata {
@@ -498,5 +556,25 @@ impl crate::os::fd::IntoRawFd for File {
 impl crate::os::fd::FromRawFd for File {
     unsafe fn from_raw_fd(fd: crate::os::fd::RawFd) -> Self {
         Self { inner: unsafe { eko::file::File::from_raw_fd(fd) } }
+    }
+}
+
+impl crate::os::fd::AsFd for File {
+    fn as_fd(&self) -> crate::os::fd::BorrowedFd<'_> {
+        unsafe { crate::os::fd::BorrowedFd::borrow_raw(self.inner.as_raw_fd()) }
+    }
+}
+
+impl From<File> for crate::os::fd::OwnedFd {
+    fn from(file: File) -> crate::os::fd::OwnedFd {
+        use crate::os::fd::{FromRawFd, IntoRawFd};
+        unsafe { crate::os::fd::OwnedFd::from_raw_fd(file.into_raw_fd()) }
+    }
+}
+
+impl From<crate::os::fd::OwnedFd> for File {
+    fn from(fd: crate::os::fd::OwnedFd) -> File {
+        use crate::os::fd::{FromRawFd, IntoRawFd};
+        unsafe { File::from_raw_fd(fd.into_raw_fd()) }
     }
 }

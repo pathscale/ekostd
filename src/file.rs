@@ -590,6 +590,62 @@ impl Metadata {
         // type error here rather than a silent narrowing, which is the right way to find out.
         self.st.st_mtime
     }
+
+    /// Raw Unix `stat(2)` fields exposed for `std::os::unix::fs::MetadataExt`.
+    #[allow(clippy::unnecessary_cast)]
+    pub fn dev(&self) -> u64 {
+        self.st.st_dev as u64
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn ino(&self) -> u64 {
+        self.st.st_ino as u64
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn nlink(&self) -> u64 {
+        self.st.st_nlink as u64
+    }
+    pub fn uid(&self) -> u32 {
+        self.st.st_uid
+    }
+    pub fn gid(&self) -> u32 {
+        self.st.st_gid
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn rdev(&self) -> u64 {
+        self.st.st_rdev as u64
+    }
+    pub fn size(&self) -> u64 {
+        self.st.st_size as u64
+    }
+    pub fn atime(&self) -> i64 {
+        self.st.st_atime
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn atime_nsec(&self) -> i64 {
+        self.st.st_atime_nsec as i64
+    }
+    pub fn mtime(&self) -> i64 {
+        self.st.st_mtime
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn mtime_nsec(&self) -> i64 {
+        self.st.st_mtime_nsec as i64
+    }
+    pub fn ctime(&self) -> i64 {
+        self.st.st_ctime
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn ctime_nsec(&self) -> i64 {
+        self.st.st_ctime_nsec as i64
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn blksize(&self) -> u64 {
+        self.st.st_blksize as u64
+    }
+    #[allow(clippy::unnecessary_cast)]
+    pub fn blocks(&self) -> u64 {
+        self.st.st_blocks as u64
+    }
 }
 
 /// `stat(2)`.

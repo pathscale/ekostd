@@ -1,6 +1,17 @@
 //! Unix host extensions.
 
+pub mod raw {
+    pub use core::ffi::{
+        c_char, c_double, c_float, c_int, c_long, c_longlong, c_schar, c_short, c_uchar, c_uint,
+        c_ulong, c_ulonglong, c_ushort, c_void,
+    };
+}
+
 pub mod fd {
+    use core::fmt;
+    use core::marker::PhantomData;
+    use eko::libc_lite as libc;
+
     pub type RawFd = i32;
 
     pub trait AsRawFd {
@@ -14,6 +25,162 @@ pub mod fd {
     pub trait FromRawFd {
         /// The caller must transfer ownership of a valid, open descriptor.
         unsafe fn from_raw_fd(fd: RawFd) -> Self;
+    }
+
+    #[derive(Copy, Clone)]
+    #[repr(transparent)]
+    pub struct BorrowedFd<'fd> {
+        fd: RawFd,
+        _phantom: PhantomData<&'fd OwnedFd>,
+    }
+
+    #[repr(transparent)]
+    pub struct OwnedFd {
+        fd: RawFd,
+    }
+
+    impl BorrowedFd<'_> {
+        #[inline]
+        pub unsafe fn borrow_raw(fd: RawFd) -> Self {
+            Self { fd, _phantom: PhantomData }
+        }
+
+        pub fn try_clone_to_owned(&self) -> crate::io::Result<OwnedFd> {
+            eko::file::dup_cloexec(self.fd, 0)
+                .map(|fd| OwnedFd { fd })
+                .map_err(crate::io::Error::from_errno)
+        }
+    }
+
+    impl OwnedFd {
+        pub fn try_clone(&self) -> crate::io::Result<Self> {
+            self.as_fd().try_clone_to_owned()
+        }
+    }
+
+    impl Drop for OwnedFd {
+        #[inline]
+        fn drop(&mut self) {
+            unsafe {
+                let _ = libc::close(self.fd);
+            }
+        }
+    }
+
+    impl AsRawFd for BorrowedFd<'_> {
+        #[inline]
+        fn as_raw_fd(&self) -> RawFd {
+            self.fd
+        }
+    }
+
+    impl AsRawFd for OwnedFd {
+        #[inline]
+        fn as_raw_fd(&self) -> RawFd {
+            self.fd
+        }
+    }
+
+    impl IntoRawFd for OwnedFd {
+        #[inline]
+        fn into_raw_fd(self) -> RawFd {
+            let fd = self.fd;
+            core::mem::forget(self);
+            fd
+        }
+    }
+
+    impl FromRawFd for OwnedFd {
+        #[inline]
+        unsafe fn from_raw_fd(fd: RawFd) -> Self {
+            Self { fd }
+        }
+    }
+
+    impl AsRawFd for RawFd {
+        #[inline]
+        fn as_raw_fd(&self) -> RawFd {
+            *self
+        }
+    }
+
+    impl IntoRawFd for RawFd {
+        #[inline]
+        fn into_raw_fd(self) -> RawFd {
+            self
+        }
+    }
+
+    impl FromRawFd for RawFd {
+        #[inline]
+        unsafe fn from_raw_fd(fd: RawFd) -> RawFd {
+            fd
+        }
+    }
+
+    pub trait AsFd {
+        fn as_fd(&self) -> BorrowedFd<'_>;
+    }
+
+    impl<T: AsFd + ?Sized> AsFd for &T {
+        #[inline]
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            (**self).as_fd()
+        }
+    }
+
+    impl<T: AsFd + ?Sized> AsFd for &mut T {
+        #[inline]
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            (**self).as_fd()
+        }
+    }
+
+    impl<T: AsFd + ?Sized> AsFd for alloc_crate::boxed::Box<T> {
+        #[inline]
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            (**self).as_fd()
+        }
+    }
+
+    impl<T: AsFd + ?Sized> AsFd for alloc_crate::rc::Rc<T> {
+        #[inline]
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            (**self).as_fd()
+        }
+    }
+
+    impl<T: AsFd + ?Sized> AsFd for alloc_crate::sync::Arc<T> {
+        #[inline]
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            (**self).as_fd()
+        }
+    }
+
+    impl AsFd for BorrowedFd<'_> {
+        #[inline]
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            *self
+        }
+    }
+
+    impl AsFd for OwnedFd {
+        #[inline]
+        fn as_fd(&self) -> BorrowedFd<'_> {
+            unsafe { BorrowedFd::borrow_raw(self.fd) }
+        }
+    }
+
+    impl fmt::Debug for BorrowedFd<'_> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_struct("BorrowedFd").field("fd", &self.fd).finish()
+        }
+    }
+
+    impl fmt::Debug for OwnedFd {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_struct("OwnedFd").field("fd", &self.fd).finish()
+        }
     }
 }
 
@@ -54,7 +221,45 @@ pub mod unix {
     }
 
     pub mod fs {
-        use crate::fs::{OpenOptions, Permissions};
+        use crate::fs::{Metadata, OpenOptions, Permissions};
+
+        pub trait MetadataExt {
+            fn dev(&self) -> u64;
+            fn ino(&self) -> u64;
+            fn mode(&self) -> u32;
+            fn nlink(&self) -> u64;
+            fn uid(&self) -> u32;
+            fn gid(&self) -> u32;
+            fn rdev(&self) -> u64;
+            fn size(&self) -> u64;
+            fn atime(&self) -> i64;
+            fn atime_nsec(&self) -> i64;
+            fn mtime(&self) -> i64;
+            fn mtime_nsec(&self) -> i64;
+            fn ctime(&self) -> i64;
+            fn ctime_nsec(&self) -> i64;
+            fn blksize(&self) -> u64;
+            fn blocks(&self) -> u64;
+        }
+
+        impl MetadataExt for Metadata {
+            fn dev(&self) -> u64 { self.inner.dev() }
+            fn ino(&self) -> u64 { self.inner.ino() }
+            fn mode(&self) -> u32 { self.inner.mode() }
+            fn nlink(&self) -> u64 { self.inner.nlink() }
+            fn uid(&self) -> u32 { self.inner.uid() }
+            fn gid(&self) -> u32 { self.inner.gid() }
+            fn rdev(&self) -> u64 { self.inner.rdev() }
+            fn size(&self) -> u64 { self.inner.size() }
+            fn atime(&self) -> i64 { self.inner.atime() }
+            fn atime_nsec(&self) -> i64 { self.inner.atime_nsec() }
+            fn mtime(&self) -> i64 { self.inner.mtime() }
+            fn mtime_nsec(&self) -> i64 { self.inner.mtime_nsec() }
+            fn ctime(&self) -> i64 { self.inner.ctime() }
+            fn ctime_nsec(&self) -> i64 { self.inner.ctime_nsec() }
+            fn blksize(&self) -> u64 { self.inner.blksize() }
+            fn blocks(&self) -> u64 { self.inner.blocks() }
+        }
 
         pub trait OpenOptionsExt {
             fn mode(&mut self, mode: u32) -> &mut Self;
@@ -90,6 +295,12 @@ pub mod unix {
 
     pub mod io {
         pub use crate::os::fd::*;
+    }
+
+    pub mod prelude {
+        pub use super::ffi::{OsStrExt, OsStringExt};
+        pub use super::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        pub use super::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
     }
 
     // No process extension traits are required by the default cc build.
