@@ -520,6 +520,26 @@ impl<T> Arc<T> {
     }
 }
 
+impl<T: core::error::Error + ?Sized> core::error::Error for Arc<T> {
+    #[allow(deprecated)]
+    fn description(&self) -> &str {
+        core::error::Error::description(&**self)
+    }
+
+    #[allow(deprecated)]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        core::error::Error::cause(&**self)
+    }
+
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        core::error::Error::source(&**self)
+    }
+
+    fn provide<'a>(&'a self, request: &mut core::error::Request<'a>) {
+        core::error::Error::provide(&**self, request)
+    }
+}
+
 impl<T: ?Sized> core::marker::Unpin for Arc<T> {}
 impl<T: ?Sized> core::marker::Unpin for Weak<T> {}
 

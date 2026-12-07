@@ -33,6 +33,7 @@ impl core::fmt::Display for NulError {
         write!(f, "nul byte found in provided data at position: {}", self.0)
     }
 }
+impl core::error::Error for NulError {}
 
 impl CString {
     pub fn new<T: Into<Vec<u8>>>(t: T) -> Result<CString, NulError> {
@@ -63,6 +64,37 @@ impl CString {
 impl core::ops::Deref for CString {
     type Target = CStr;
     fn deref(&self) -> &CStr { self.as_c_str() }
+}
+
+impl core::borrow::Borrow<CStr> for CString {
+    fn borrow(&self) -> &CStr { self.as_c_str() }
+}
+
+impl crate::borrow::ToOwned for CStr {
+    type Owned = CString;
+    fn to_owned(&self) -> CString {
+        unsafe { CString::from_vec_unchecked(self.to_bytes().to_vec()) }
+    }
+}
+
+impl<'a> From<&'a CStr> for crate::borrow::Cow<'a, CStr> {
+    fn from(s: &'a CStr) -> Self { crate::borrow::Cow::Borrowed(s) }
+}
+
+impl<'a> From<CString> for crate::borrow::Cow<'a, CStr> {
+    fn from(s: CString) -> Self { crate::borrow::Cow::Owned(s) }
+}
+
+impl<'a> From<&'a CString> for crate::borrow::Cow<'a, CStr> {
+    fn from(s: &'a CString) -> Self { crate::borrow::Cow::Borrowed(s.as_c_str()) }
+}
+
+impl From<&CStr> for CString {
+    fn from(s: &CStr) -> CString { crate::borrow::ToOwned::to_owned(s) }
+}
+
+impl<'a> From<crate::borrow::Cow<'a, CStr>> for CString {
+    fn from(s: crate::borrow::Cow<'a, CStr>) -> CString { s.into_owned() }
 }
 
 impl core::fmt::Debug for CString {

@@ -435,6 +435,7 @@ impl core::fmt::Display for FromUtf16Error {
         f.write_str("invalid utf-16: lone surrogate found")
     }
 }
+impl core::error::Error for FromUtf16Error {}
 
 impl core::fmt::Debug for FromUtf8Error {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -444,6 +445,11 @@ impl core::fmt::Debug for FromUtf8Error {
 impl core::fmt::Display for FromUtf8Error {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         core::fmt::Display::fmt(&self.error, f)
+    }
+}
+impl core::error::Error for FromUtf8Error {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        Some(&self.error)
     }
 }
 impl Clone for FromUtf8Error {

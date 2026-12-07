@@ -385,19 +385,19 @@ impl Box<dyn core::error::Error + Send + Sync> {
     }
 }
 
-impl<E: core::error::Error + 'static> From<E> for Box<dyn core::error::Error> {
+impl<'a, E: core::error::Error + 'a> From<E> for Box<dyn core::error::Error + 'a> {
     fn from(err: E) -> Self {
         Box::new(err)
     }
 }
 
-impl<E: core::error::Error + Send + Sync + 'static> From<E> for Box<dyn core::error::Error + Send + Sync> {
+impl<'a, E: core::error::Error + Send + Sync + 'a> From<E> for Box<dyn core::error::Error + Send + Sync + 'a> {
     fn from(err: E) -> Self {
         Box::new(err)
     }
 }
 
-impl From<crate::string::String> for Box<dyn core::error::Error> {
+impl<'a> From<crate::string::String> for Box<dyn core::error::Error + 'a> {
     fn from(err: crate::string::String) -> Self {
         struct StringError(crate::string::String);
         impl core::fmt::Display for StringError {
@@ -415,7 +415,7 @@ impl From<crate::string::String> for Box<dyn core::error::Error> {
     }
 }
 
-impl From<crate::string::String> for Box<dyn core::error::Error + Send + Sync> {
+impl<'a> From<crate::string::String> for Box<dyn core::error::Error + Send + Sync + 'a> {
     fn from(err: crate::string::String) -> Self {
         struct StringError(crate::string::String);
         impl core::fmt::Display for StringError {
@@ -430,5 +430,49 @@ impl From<crate::string::String> for Box<dyn core::error::Error + Send + Sync> {
         }
         impl core::error::Error for StringError {}
         Box::new(StringError(err))
+    }
+}
+
+impl<'a> From<&str> for Box<dyn core::error::Error + 'a> {
+    fn from(err: &str) -> Self {
+        From::from(crate::string::String::from(err))
+    }
+}
+
+impl<'a> From<&str> for Box<dyn core::error::Error + Send + Sync + 'a> {
+    fn from(err: &str) -> Self {
+        From::from(crate::string::String::from(err))
+    }
+}
+
+impl<'a, 'b> From<crate::borrow::Cow<'b, str>> for Box<dyn core::error::Error + 'a> {
+    fn from(err: crate::borrow::Cow<'b, str>) -> Self {
+        From::from(crate::string::String::from(err))
+    }
+}
+
+impl<'a, 'b> From<crate::borrow::Cow<'b, str>> for Box<dyn core::error::Error + Send + Sync + 'a> {
+    fn from(err: crate::borrow::Cow<'b, str>) -> Self {
+        From::from(crate::string::String::from(err))
+    }
+}
+
+impl<E: core::error::Error> core::error::Error for Box<E> {
+    #[allow(deprecated)]
+    fn description(&self) -> &str {
+        core::error::Error::description(&**self)
+    }
+
+    #[allow(deprecated)]
+    fn cause(&self) -> Option<&dyn core::error::Error> {
+        core::error::Error::cause(&**self)
+    }
+
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        core::error::Error::source(&**self)
+    }
+
+    fn provide<'a>(&'a self, request: &mut core::error::Request<'a>) {
+        core::error::Error::provide(&**self, request)
     }
 }

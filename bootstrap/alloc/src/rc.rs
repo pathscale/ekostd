@@ -20,6 +20,10 @@ pub struct Rc<T: ?Sized> { ptr: NonNull<RcInner<T>> }
 pub struct Weak<T: ?Sized> { ptr: NonNull<RcInner<T>> }
 
 impl<T: ?Sized> core::ops::LegacyReceiver for Rc<T> {}
+impl<T: core::panic::RefUnwindSafe + ?Sized> core::panic::UnwindSafe for Rc<T> {}
+impl<T: core::panic::RefUnwindSafe + ?Sized> core::panic::RefUnwindSafe for Rc<T> {}
+impl<T: core::panic::RefUnwindSafe + ?Sized> core::panic::UnwindSafe for Weak<T> {}
+impl<T: core::panic::RefUnwindSafe + ?Sized> core::panic::RefUnwindSafe for Weak<T> {}
 
 #[inline]
 fn header_layout() -> Layout {
