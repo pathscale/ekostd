@@ -459,8 +459,11 @@ macro_rules! thread_local {
 
 #[macro_export]
 macro_rules! panic {
-    ($($arg:tt)*) => {
-        $crate::__core::panic!($($arg)*)
+    () => {
+        $crate::__core::panic::panic_fmt($crate::__core::format_args!("explicit panic"))
+    };
+    ($($arg:tt)+) => {
+        $crate::__core::panic::panic_fmt($crate::__core::format_args!($($arg)+))
     };
 }
 
