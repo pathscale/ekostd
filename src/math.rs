@@ -155,6 +155,7 @@ pub fn trunc(x: f64) -> f64 {
 
 #[cfg(any(
     not(any(target_arch = "aarch64", target_arch = "x86_64")),
+    all(target_arch = "aarch64", not(target_feature = "neon")),
     all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
 ))]
 fn isqrt_u128(mut n: u128) -> u128 {
@@ -178,7 +179,7 @@ fn isqrt_u128(mut n: u128) -> u128 {
 /// The non-negative square root of `x`, rounded to nearest-even under IEEE-754.
 #[inline]
 pub fn sqrt(x: f64) -> f64 {
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     {
         let out: f64;
         // SAFETY: `fsqrt` is a pure scalar IEEE-754 square root instruction on aarch64.
@@ -220,6 +221,7 @@ pub fn sqrt(x: f64) -> f64 {
     }
     #[cfg(any(
         not(any(target_arch = "aarch64", target_arch = "x86_64")),
+        all(target_arch = "aarch64", not(target_feature = "neon")),
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
     ))]
     {
@@ -267,7 +269,7 @@ pub fn sqrt(x: f64) -> f64 {
 /// The non-negative square root of `x` (`f32`), rounded to nearest-even under IEEE-754.
 #[inline]
 pub fn sqrt_f32(x: f32) -> f32 {
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     {
         let out: f32;
         // SAFETY: `fsqrt` is a pure scalar IEEE-754 square root instruction on aarch64.
@@ -309,6 +311,7 @@ pub fn sqrt_f32(x: f32) -> f32 {
     }
     #[cfg(any(
         not(any(target_arch = "aarch64", target_arch = "x86_64")),
+        all(target_arch = "aarch64", not(target_feature = "neon")),
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
     ))]
     {
