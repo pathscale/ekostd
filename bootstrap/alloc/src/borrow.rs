@@ -67,6 +67,12 @@ impl<B: ?Sized + ToOwned + PartialEq> PartialEq for Cow<'_, B> {
     fn eq(&self, other: &Self) -> bool { self.as_ref() == other.as_ref() }
 }
 impl<B: ?Sized + ToOwned + Eq> Eq for Cow<'_, B> {}
+impl<B: ?Sized + ToOwned + PartialOrd> PartialOrd for Cow<'_, B> {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> { PartialOrd::partial_cmp(&**self, &**other) }
+}
+impl<B: ?Sized + ToOwned + Ord> Ord for Cow<'_, B> {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering { Ord::cmp(&**self, &**other) }
+}
 impl<B: ?Sized + ToOwned + core::fmt::Debug> core::fmt::Debug for Cow<'_, B> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result { core::fmt::Debug::fmt(self.as_ref(), f) }
 }
