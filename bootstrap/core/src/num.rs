@@ -392,15 +392,21 @@ const impl ZeroablePrimitive for char { fn is_zero(self) -> bool { self as u32 =
 #[repr(transparent)]
 pub struct NonZero<T: ZeroablePrimitive>(T);
 impl<T: ZeroablePrimitive> NonZero<T> {
+    #[inline(always)]
     pub const fn new(n: T) -> Option<Self> {
-        // A zero primitive is all zero bytes; reading them needs no trait, so this stays callable in a constant.
-        let bytes = &n as *const T as *const u8;
-        let mut i = 0;
-        let mut zero = true;
-        while i < crate::mem::size_of::<T>() {
-            if unsafe { *bytes.add(i) } != 0 { zero = false; }
-            i += 1;
-        }
+        // A zero primitive is all zero bytes. Every such primitive has the size and alignment of
+        // an unsigned integer, so the bytes are read as one value of that integer; reading them
+        // needs no trait, so this stays callable in a constant.
+        let value = &n as *const T;
+        let zero = unsafe {
+            match crate::mem::size_of::<T>() {
+                1 => *(value as *const u8) == 0,
+                2 => *(value as *const u16) == 0,
+                4 => *(value as *const u32) == 0,
+                8 => *(value as *const u64) == 0,
+                _ => *(value as *const u128) == 0,
+            }
+        };
         if zero { None } else { Some(Self(n)) }
     }
     pub const unsafe fn new_unchecked(n: T) -> Self { Self(n) }
