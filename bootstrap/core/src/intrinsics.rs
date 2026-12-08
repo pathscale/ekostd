@@ -188,3 +188,9 @@ pub fn sqrtf32(x: f32) -> f32;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub fn sqrtf64(x: f64) -> f64;
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub fn logf32(x: f32) -> f32;
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub fn expf32(x: f32) -> f32;
