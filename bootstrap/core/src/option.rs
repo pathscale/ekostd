@@ -3,6 +3,7 @@ use crate::convert::Infallible;
 use crate::default::Default;
 use crate::marker::{Copy, Destruct};
 use crate::ops::{ControlFlow, FnOnce, FromResidual, Try};
+use crate::pin::Pin;
 use crate::result::Result::{self, Err, Ok};
 
 #[lang = "Option"]
@@ -50,10 +51,34 @@ impl<T> Option<T> {
         crate::mem::replace(self, None)
     }
 
+    pub fn take_if<P: FnOnce(&mut T) -> bool>(&mut self, predicate: P) -> Option<T> {
+        if self.as_mut().map_or(false, predicate) {
+            self.take()
+        } else {
+            None
+        }
+    }
+
     pub const fn as_mut(&mut self) -> Option<&mut T> {
         match self {
             Some(value) => Some(value),
             None => None,
+        }
+    }
+
+    pub fn as_pin_ref(self: Pin<&Self>) -> Option<Pin<&T>> {
+        match self.pointer.as_ref() {
+            Some(x) => unsafe { Some(Pin::new_unchecked(x)) },
+            None => None,
+        }
+    }
+
+    pub fn as_pin_mut(self: Pin<&mut Self>) -> Option<Pin<&mut T>> {
+        unsafe {
+            match Pin::get_unchecked_mut(self).as_mut() {
+                Some(x) => Some(Pin::new_unchecked(x)),
+                None => None,
+            }
         }
     }
 
@@ -106,6 +131,13 @@ impl<T> Option<T> {
         match self {
             Some(value) => f(value),
             None => default,
+        }
+    }
+
+    pub fn and<U>(self, optb: Option<U>) -> Option<U> {
+        match self {
+            Some(_) => optb,
+            None => None,
         }
     }
 

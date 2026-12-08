@@ -118,6 +118,13 @@ impl<T, E> Result<T, E> {
     {
         match self { Ok(value) => Ok(value), Err(err) => Err(op(err)) }
     }
+    pub fn iter(&self) -> crate::iter::Once<&T> {
+        crate::iter::IntoIterator::into_iter(self.as_ref().ok())
+    }
+
+    pub fn iter_mut(&mut self) -> crate::iter::Once<&mut T> {
+        crate::iter::IntoIterator::into_iter(self.as_mut().ok())
+    }
 }
 
 impl<T: Clone, E: Clone> Clone for Result<T, E> {
@@ -194,6 +201,12 @@ impl<T, E> Result<Result<T, E>, E> {
 impl<T: crate::ops::Deref, E> Result<T, E> {
     pub fn as_deref(&self) -> Result<&T::Target, &E> {
         match self { Ok(t) => Ok(t.deref()), Err(e) => Err(e) }
+    }
+}
+
+impl<T: crate::ops::DerefMut, E> Result<T, E> {
+    pub fn as_deref_mut(&mut self) -> Result<&mut T::Target, &mut E> {
+        match self { Ok(t) => Ok(t.deref_mut()), Err(e) => Err(e) }
     }
 }
 

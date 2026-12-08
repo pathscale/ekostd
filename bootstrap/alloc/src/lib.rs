@@ -23,9 +23,7 @@ pub mod vec;
 macro_rules! vec {
     () => { alloc::vec::Vec::new() };
     ($elem:expr; $n:expr) => { alloc::vec::Vec::from_elem($elem, $n) };
-    ($($item:expr),+ $(,)?) => {{
-        let mut result = alloc::vec::Vec::new();
-        $(result.push($item);)+
-        result
-    }};
+    ($($item:expr),+ $(,)?) => {
+        <[_]>::into_vec($crate::boxed::Box::new([$($item),+]))
+    };
 }

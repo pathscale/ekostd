@@ -32,3 +32,6 @@ libc-rs = { version = "^0.2.7" }
 [dev-dependencies]
 libc = { version = "^0.2.189", default-features = false }
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(eko)'] }
+

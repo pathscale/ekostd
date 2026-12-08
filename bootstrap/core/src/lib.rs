@@ -228,6 +228,18 @@ pub mod task {
             f.write_str("Context")
         }
     }
+
+    #[macro_export]
+    macro_rules! ready {
+        ($e:expr $(,)?) => {
+            match $e {
+                $crate::task::Poll::Ready(t) => t,
+                $crate::task::Poll::Pending => { return $crate::task::Poll::Pending; }
+            }
+        };
+    }
+
+    pub use ready;
 }
 
 pub mod future {

@@ -2064,6 +2064,15 @@ impl<T> [T] {
         // SAFETY: `first` has exactly `N` elements.
         Some((unsafe { &*(first.as_ptr() as *const [T; N]) }, tail))
     }
+
+    pub const fn split_first_chunk_mut<const N: usize>(&mut self) -> Option<(&mut [T; N], &mut [T])> {
+        if self.len() < N {
+            return None;
+        }
+        let (first, tail) = self.split_at_mut(N);
+        // SAFETY: `first` has exactly `N` elements.
+        Some((unsafe { &mut *(first.as_mut_ptr() as *mut [T; N]) }, tail))
+    }
 }
 
 impl<T> [T] {
