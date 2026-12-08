@@ -335,6 +335,7 @@ impl<T> Vec<T> {
         }
     }
 
+    #[inline]
     pub fn reserve(&mut self, additional: usize) {
         self.reserve_inner(additional, false);
     }
@@ -354,11 +355,16 @@ impl<T> Vec<T> {
         Ok(())
     }
 
+    #[inline]
     pub fn reserve_exact(&mut self, additional: usize) {
         self.reserve_inner(additional, true);
     }
 
+    #[inline]
     fn reserve_inner(&mut self, additional: usize, exact: bool) {
+        if additional <= self.capacity - self.length {
+            return;
+        }
         let mut pointer = self.pointer.cast();
         unsafe {
             reserve_inner_raw(
