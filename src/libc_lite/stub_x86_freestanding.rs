@@ -1027,6 +1027,7 @@ pub unsafe fn waitpid(_pid: pid_t, _status: *mut c_int, _options: c_int) -> pid_
     fail_enosys()
 }
 
+#[cfg(not(target_os = "solana"))]
 #[inline(never)]
 fn spin_halt() -> ! {
     loop {
@@ -1038,15 +1039,79 @@ fn spin_halt() -> ! {
 }
 
 pub unsafe fn exit(_status: c_int) -> ! {
-    spin_halt()
+    #[cfg(target_os = "solana")]
+    {
+        crate::solana::abort()
+    }
+    #[cfg(not(target_os = "solana"))]
+    {
+        spin_halt()
+    }
 }
 
 pub unsafe fn _exit(_status: c_int) -> ! {
-    spin_halt()
+    #[cfg(target_os = "solana")]
+    {
+        crate::solana::abort()
+    }
+    #[cfg(not(target_os = "solana"))]
+    {
+        spin_halt()
+    }
 }
 
 pub unsafe fn abort() -> ! {
-    spin_halt()
+    #[cfg(target_os = "solana")]
+    {
+        crate::solana::abort()
+    }
+    #[cfg(not(target_os = "solana"))]
+    {
+        spin_halt()
+    }
+}
+
+#[cfg(target_os = "solana")]
+pub unsafe fn memcpy(dst: *mut c_void, src: *const c_void, n: size_t) -> *mut c_void {
+    unsafe {
+        crate::solana::syscalls::sol_memcpy_(dst.cast::<u8>(), src.cast::<u8>(), n as u64);
+    }
+    dst
+}
+
+#[cfg(target_os = "solana")]
+pub unsafe fn memmove(dst: *mut c_void, src: *const c_void, n: size_t) -> *mut c_void {
+    unsafe {
+        crate::solana::syscalls::sol_memmove_(dst.cast::<u8>(), src.cast::<u8>(), n as u64);
+    }
+    dst
+}
+
+#[cfg(target_os = "solana")]
+pub unsafe fn memset(s: *mut c_void, c: c_int, n: size_t) -> *mut c_void {
+    unsafe {
+        crate::solana::syscalls::sol_memset_(s.cast::<u8>(), c as u8, n as u64);
+    }
+    s
+}
+
+#[cfg(target_os = "solana")]
+pub unsafe fn memcmp(s1: *const c_void, s2: *const c_void, n: size_t) -> c_int {
+    let mut result: i32 = 0;
+    unsafe {
+        crate::solana::syscalls::sol_memcmp_(
+            s1.cast::<u8>(),
+            s2.cast::<u8>(),
+            n as u64,
+            &mut result,
+        );
+    }
+    result
+}
+
+#[cfg(target_os = "solana")]
+pub unsafe fn bcmp(s1: *const c_void, s2: *const c_void, n: size_t) -> c_int {
+    unsafe { memcmp(s1, s2, n) }
 }
 
 pub unsafe fn sysconf(name: c_int) -> c_long {

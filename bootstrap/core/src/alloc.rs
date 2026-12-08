@@ -120,6 +120,11 @@ unsafe extern "C" {
     fn write(fd: i32, buf: *const u8, count: usize) -> isize;
 }
 
+#[cfg(target_os = "solana")]
+unsafe extern "C" {
+    fn sol_log_(message: *const u8, len: u64);
+}
+
 pub(crate) struct RawTrapBuf {
     buf: [u8; 192],
     len: usize,
@@ -162,6 +167,10 @@ impl RawTrapBuf {
         #[cfg(unix)]
         unsafe {
             let _ = write(2, self.buf.as_ptr(), self.len);
+        }
+        #[cfg(target_os = "solana")]
+        unsafe {
+            sol_log_(self.buf.as_ptr(), self.len as u64);
         }
     }
 }

@@ -28,17 +28,26 @@
 //! has nothing useful to say; the daemon dying is the ruling for this tree anyway.
 
 use core::alloc::{GlobalAlloc, Layout};
-#[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+#[cfg(not(any(
+    target_os = "solana",
+    all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))
+)))]
 use core::ptr;
 
-#[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+#[cfg(not(any(
+    target_os = "solana",
+    all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))
+)))]
 use crate::libc_lite as libc;
 
 /// The alignment `malloc` guarantees on this platform.
 ///
 /// 16 on 64-bit, which covers every type the compiler allocates except the deliberately
 /// over-aligned ones, so the `posix_memalign` path is rare.
-#[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+#[cfg(not(any(
+    target_os = "solana",
+    all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))
+)))]
 const MIN_ALIGN: usize =
     if cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) { 16 } else { 8 };
 
@@ -68,10 +77,36 @@ unsafe impl GlobalAlloc for Malloc {
     }
 }
 
+#[cfg(target_os = "solana")]
+unsafe impl GlobalAlloc for Malloc {
+    #[inline]
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        unsafe { crate::solana::Bump.alloc(layout) }
+    }
+
+    #[inline]
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        unsafe { crate::solana::Bump.alloc_zeroed(layout) }
+    }
+
+    #[inline]
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        unsafe { crate::solana::Bump.dealloc(ptr, layout) }
+    }
+
+    #[inline]
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        unsafe { crate::solana::Bump.realloc(ptr, layout, new_size) }
+    }
+}
+
 // Safe: every method forwards to the C allocator, which satisfies `GlobalAlloc`'s contract for
 // the layouts it is given - alignment is handled explicitly below, and a null return is the
 // documented failure signal rather than a panic.
-#[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+#[cfg(not(any(
+    target_os = "solana",
+    all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))
+)))]
 unsafe impl GlobalAlloc for Malloc {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
@@ -120,7 +155,10 @@ unsafe impl GlobalAlloc for Malloc {
     }
 }
 
-#[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+#[cfg(not(any(
+    target_os = "solana",
+    all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))
+)))]
 #[inline]
 unsafe fn aligned_malloc(layout: &Layout) -> *mut u8 {
     // See the module comment: Apple's `posix_memalign` mis-answers very large alignments.

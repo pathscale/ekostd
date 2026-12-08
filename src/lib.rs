@@ -85,6 +85,8 @@ pub mod proc;
 pub mod rt;
 pub mod signal;
 pub mod socket;
+#[cfg(target_os = "solana")]
+pub mod solana;
 pub mod surface_preludes;
 pub mod thread;
 pub mod time;
@@ -97,6 +99,16 @@ pub mod time;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Errno(pub i32);
 
+#[cfg(target_os = "solana")]
+struct SolanaErrno(core::cell::UnsafeCell<i32>);
+
+#[cfg(target_os = "solana")]
+// SAFETY: Solana sBPF executes on a single thread.
+unsafe impl Sync for SolanaErrno {}
+
+#[cfg(target_os = "solana")]
+static SOLANA_ERRNO: SolanaErrno = SolanaErrno(core::cell::UnsafeCell::new(0));
+
 impl Errno {
     /// This thread's `errno`.
     ///
@@ -107,6 +119,8 @@ impl Errno {
         let p = unsafe { libc::__error() };
         #[cfg(any(target_os = "none", target_os = "uefi", all(unix, not(target_vendor = "apple"))))]
         let p = unsafe { libc::__errno_location() };
+        #[cfg(target_os = "solana")]
+        let p = SOLANA_ERRNO.0.get();
         Errno(unsafe { *p })
     }
 
@@ -120,6 +134,8 @@ impl Errno {
         let p = unsafe { libc::__error() };
         #[cfg(any(target_os = "none", target_os = "uefi", all(unix, not(target_vendor = "apple"))))]
         let p = unsafe { libc::__errno_location() };
+        #[cfg(target_os = "solana")]
+        let p = SOLANA_ERRNO.0.get();
         unsafe { *p = 0 };
     }
 

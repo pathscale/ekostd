@@ -6,6 +6,7 @@
 
 use core::time::Duration;
 
+#[cfg(not(target_os = "solana"))]
 use crate::libc_lite as libc;
 
 /// A point on the monotonic clock.
@@ -20,9 +21,16 @@ pub struct Instant {
 impl Instant {
     /// Read the clock.
     pub fn now() -> Instant {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
-        Instant { nanos: (ts.tv_sec as u128) * 1_000_000_000 + (ts.tv_nsec as u128) }
+        #[cfg(target_os = "solana")]
+        {
+            Instant { nanos: 0 }
+        }
+        #[cfg(not(target_os = "solana"))]
+        {
+            let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+            Instant { nanos: (ts.tv_sec as u128) * 1_000_000_000 + (ts.tv_nsec as u128) }
+        }
     }
 
     /// Time since an earlier reading.
@@ -106,21 +114,28 @@ pub struct ThreadCpuInstant {
 impl ThreadCpuInstant {
     /// Read the calling thread's processor clock.
     pub fn now() -> ThreadCpuInstant {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // CLOCK_THREAD_CPUTIME_ID: 16 on Darwin, 3 on Linux.
-        #[cfg(target_os = "macos")]
-        unsafe {
-            libc::clock_gettime(16 as _, &mut ts)
-        };
-        #[cfg(target_os = "linux")]
-        unsafe {
-            libc::clock_gettime(3 as _, &mut ts)
-        };
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        unsafe {
-            libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts)
-        };
-        ThreadCpuInstant { nanos: (ts.tv_sec as i128) * 1_000_000_000 + (ts.tv_nsec as i128) }
+        #[cfg(target_os = "solana")]
+        {
+            ThreadCpuInstant { nanos: 0 }
+        }
+        #[cfg(not(target_os = "solana"))]
+        {
+            let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // CLOCK_THREAD_CPUTIME_ID: 16 on Darwin, 3 on Linux.
+            #[cfg(target_os = "macos")]
+            unsafe {
+                libc::clock_gettime(16 as _, &mut ts)
+            };
+            #[cfg(target_os = "linux")]
+            unsafe {
+                libc::clock_gettime(3 as _, &mut ts)
+            };
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            unsafe {
+                libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts)
+            };
+            ThreadCpuInstant { nanos: (ts.tv_sec as i128) * 1_000_000_000 + (ts.tv_nsec as i128) }
+        }
     }
 
     /// Processor time the calling thread has consumed since this reading. Saturates at zero.
@@ -143,9 +158,16 @@ impl ThreadCpuInstant {
 /// two must not be confused. Whole seconds because both callers - a timestamp stamped into a file
 /// and a file-modification comparison - are working at that resolution already.
 pub fn epoch_secs() -> i64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    unsafe { libc::clock_gettime(libc::CLOCK_REALTIME, &mut ts) };
-    // As in `file::Metadata::modified_secs`: `time_t` is `i64` here, and a target where it is
-    // not gets a type error rather than a cast that quietly loses the top half.
-    ts.tv_sec
+    #[cfg(target_os = "solana")]
+    {
+        0
+    }
+    #[cfg(not(target_os = "solana"))]
+    {
+        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        unsafe { libc::clock_gettime(libc::CLOCK_REALTIME, &mut ts) };
+        // As in `file::Metadata::modified_secs`: `time_t` is `i64` here, and a target where it is
+        // not gets a type error rather than a cast that quietly loses the top half.
+        ts.tv_sec
+    }
 }

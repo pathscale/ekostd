@@ -14,13 +14,19 @@ mod stub_libc_rs;
 #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
 pub use self::stub_libc_rs::*;
 
-#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+#[cfg(any(
+    all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+    target_os = "solana"
+))]
 mod stub_x86_freestanding;
-#[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+#[cfg(any(
+    all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+    target_os = "solana"
+))]
 pub use self::stub_x86_freestanding::*;
 
 #[cfg(all(
-    not(any(target_os = "none", target_os = "uefi")),
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
     any(
         target_os = "macos",
         all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64"))
@@ -28,7 +34,7 @@ pub use self::stub_x86_freestanding::*;
 ))]
 mod file;
 #[cfg(all(
-    not(any(target_os = "none", target_os = "uefi")),
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
     any(
         target_os = "macos",
         all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64"))
@@ -36,7 +42,7 @@ mod file;
 ))]
 mod memnet;
 #[cfg(all(
-    not(any(target_os = "none", target_os = "uefi")),
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
     any(
         target_os = "macos",
         all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64"))
@@ -44,7 +50,7 @@ mod memnet;
 ))]
 mod process;
 #[cfg(all(
-    not(any(target_os = "none", target_os = "uefi")),
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
     any(
         target_os = "macos",
         all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64"))
@@ -53,7 +59,7 @@ mod process;
 mod thread;
 
 #[cfg(all(
-    not(any(target_os = "none", target_os = "uefi")),
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
     any(
         target_os = "macos",
         all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64"))
@@ -61,37 +67,37 @@ mod thread;
 ))]
 pub use self::{file::*, memnet::*, process::*, thread::*};
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
 #[inline]
 pub unsafe fn open2(path: *const c_char, oflag: c_int) -> c_int {
     unsafe { open(path, oflag) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
 #[inline]
 pub unsafe fn open3(path: *const c_char, oflag: c_int, mode: mode_t) -> c_int {
     unsafe { open(path, oflag, mode as c_int) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
 #[inline]
 pub unsafe fn fcntl2(fd: c_int, cmd: c_int) -> c_int {
     unsafe { fcntl(fd, cmd) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
 #[inline]
 pub unsafe fn fcntl3(fd: c_int, cmd: c_int, arg: c_int) -> c_int {
     unsafe { fcntl(fd, cmd, arg) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
 #[inline]
 pub unsafe fn fcntl_flock(fd: c_int, cmd: c_int, lock: *const flock) -> c_int {
     unsafe { fcntl(fd, cmd, lock) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
 #[inline]
 pub unsafe fn ioctl_ptr(fd: c_int, request: u64, arg: usize) -> c_int {
     #[cfg(not(target_env = "musl"))]

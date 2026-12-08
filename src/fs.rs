@@ -69,9 +69,17 @@ pub fn mount(
         })
         .map(|_| ())
     }
+    #[cfg(target_os = "solana")]
+    {
+        let _ = (source, target, fstype, flags, data);
+        Err(Errno(libc::ENOSYS))
+    }
     #[cfg(any(
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-        all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "linux"))
+        all(
+            not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+            not(target_os = "linux")
+        )
     ))]
     {
         let _ = (source, target, fstype, flags, data);
@@ -90,9 +98,17 @@ pub fn umount2(target: &str, flags: i32) -> Result<(), Errno> {
         checked(with_c_path_ptr(target.as_bytes(), |p| unsafe { libc::umount2(p, flags) }))
             .map(|_| ())
     }
+    #[cfg(target_os = "solana")]
+    {
+        let _ = (target, flags);
+        Err(Errno(libc::ENOSYS))
+    }
     #[cfg(any(
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-        all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "linux"))
+        all(
+            not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+            not(target_os = "linux")
+        )
     ))]
     {
         let _ = (target, flags);
@@ -162,12 +178,15 @@ pub fn read_dir_names(path: &str) -> Result<Vec<String>, Errno> {
         let _ = ::libc_rs::io::close(fd);
         Ok(out)
     }
-    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    #[cfg(any(
+        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+        target_os = "solana"
+    ))]
     {
         let _ = path;
         Err(Errno(libc::ENOSYS))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
     {
         let c = Path::new(path).as_c();
         let dir = unsafe { libc::opendir(c.as_ptr().cast()) };
@@ -305,12 +324,15 @@ pub fn read_dir(path: impl AsRef<Path>) -> crate::file::Result<Vec<PathBuf>> {
         let _ = ::libc_rs::io::close(fd);
         Ok(out)
     }
-    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    #[cfg(any(
+        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
+        target_os = "solana"
+    ))]
     {
         let _ = path;
         Err(crate::file::Error::from_errno(Errno(libc::ENOSYS), "opendir"))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
     {
         let c = path.as_ref().as_c();
         let dir = unsafe { libc::opendir(c.as_ptr().cast()) };

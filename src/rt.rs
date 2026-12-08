@@ -56,7 +56,11 @@ macro_rules! process_entry {
             ::libc_rs::process_entry!($main_fn);
         }
 
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        // On Solana sBPF, programs define their own `#[no_mangle] extern "C" fn entrypoint(*mut u8) -> u64`.
+        #[cfg(not(any(
+            target_os = "solana",
+            all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))
+        )))]
         #[cfg(not(test))]
         #[allow(unsafe_code)]
         fn main() {
