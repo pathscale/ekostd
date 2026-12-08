@@ -177,9 +177,14 @@ fn isqrt_u128(mut n: u128) -> u128 {
 }
 
 /// The non-negative square root of `x`, rounded to nearest-even under IEEE-754.
+// Under our compiler this is the sqrt intrinsic; the blocks below are the rustc fallbacks.
 #[inline]
 pub fn sqrt(x: f64) -> f64 {
-    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[cfg(eko)]
+    {
+        core::intrinsics::sqrtf64(x)
+    }
+    #[cfg(all(not(eko), target_arch = "aarch64", target_feature = "neon"))]
     {
         let out: f64;
         // SAFETY: `fsqrt` is a pure scalar IEEE-754 square root instruction on aarch64.
@@ -193,16 +198,17 @@ pub fn sqrt(x: f64) -> f64 {
         }
         out
     }
-    #[cfg(all(target_arch = "x86_64", target_os = "linux", feature = "native-sqrt"))]
+    #[cfg(all(not(eko), target_arch = "x86_64", target_os = "linux", feature = "native-sqrt"))]
     {
         core::intrinsics::sqrtf64(x)
     }
-    #[cfg(all(target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
+    #[cfg(all(not(eko), target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
     {
         // SAFETY: the platform libm accepts and returns a scalar of this type.
         unsafe { c_sqrt(x) }
     }
     #[cfg(all(
+        not(eko),
         target_arch = "x86_64",
         not(any(target_os = "linux", target_os = "none", target_os = "uefi"))
     ))]
@@ -219,10 +225,13 @@ pub fn sqrt(x: f64) -> f64 {
         }
         out
     }
-    #[cfg(any(
-        not(any(target_arch = "aarch64", target_arch = "x86_64")),
-        all(target_arch = "aarch64", not(target_feature = "neon")),
-        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
+    #[cfg(all(
+        not(eko),
+        any(
+            not(any(target_arch = "aarch64", target_arch = "x86_64")),
+            all(target_arch = "aarch64", not(target_feature = "neon")),
+            all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
+        )
     ))]
     {
         let bits = x.to_bits();
@@ -267,9 +276,14 @@ pub fn sqrt(x: f64) -> f64 {
 }
 
 /// The non-negative square root of `x` (`f32`), rounded to nearest-even under IEEE-754.
+// Under our compiler this is the sqrt intrinsic; the blocks below are the rustc fallbacks.
 #[inline]
 pub fn sqrt_f32(x: f32) -> f32 {
-    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    #[cfg(eko)]
+    {
+        core::intrinsics::sqrtf32(x)
+    }
+    #[cfg(all(not(eko), target_arch = "aarch64", target_feature = "neon"))]
     {
         let out: f32;
         // SAFETY: `fsqrt` is a pure scalar IEEE-754 square root instruction on aarch64.
@@ -283,16 +297,17 @@ pub fn sqrt_f32(x: f32) -> f32 {
         }
         out
     }
-    #[cfg(all(target_arch = "x86_64", target_os = "linux", feature = "native-sqrt"))]
+    #[cfg(all(not(eko), target_arch = "x86_64", target_os = "linux", feature = "native-sqrt"))]
     {
         core::intrinsics::sqrtf32(x)
     }
-    #[cfg(all(target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
+    #[cfg(all(not(eko), target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
     {
         // SAFETY: the platform libm accepts and returns a scalar of this type.
         unsafe { c_sqrtf(x) }
     }
     #[cfg(all(
+        not(eko),
         target_arch = "x86_64",
         not(any(target_os = "linux", target_os = "none", target_os = "uefi"))
     ))]
@@ -309,10 +324,13 @@ pub fn sqrt_f32(x: f32) -> f32 {
         }
         out
     }
-    #[cfg(any(
-        not(any(target_arch = "aarch64", target_arch = "x86_64")),
-        all(target_arch = "aarch64", not(target_feature = "neon")),
-        all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
+    #[cfg(all(
+        not(eko),
+        any(
+            not(any(target_arch = "aarch64", target_arch = "x86_64")),
+            all(target_arch = "aarch64", not(target_feature = "neon")),
+            all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi"))
+        )
     ))]
     {
         sqrt(x as f64) as f32

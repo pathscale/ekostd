@@ -181,3 +181,10 @@ pub const unsafe fn align_of_val<T: ?Sized>(value: *const T) -> usize;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const fn type_id<T: ?Sized + 'static>() -> crate::any::TypeId;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub fn sqrtf32(x: f32) -> f32;
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub fn sqrtf64(x: f64) -> f64;
