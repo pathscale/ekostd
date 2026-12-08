@@ -298,6 +298,13 @@ integer!(i64, 64, true); integer!(i128, 128, true); integer!(isize, crate::mem::
 macro_rules! bytes {
     ($t:ty, $u:ty, $n:expr) => {
         impl $t {
+            /// Little-endian hosts: the value is already its byte image, so this is one move.
+            #[cfg(target_endian = "little")]
+            #[inline(always)]
+            pub const fn to_le_bytes(self) -> [u8; $n] {
+                unsafe { crate::intrinsics::transmute(self) }
+            }
+            #[cfg(target_endian = "big")]
             pub const fn to_le_bytes(self) -> [u8; $n] {
                 let mut out = [0; $n];
                 let v = self as $u;
@@ -308,6 +315,12 @@ macro_rules! bytes {
             pub const fn to_ne_bytes(self) -> [u8; $n] {
                 self.to_le_bytes()
             }
+            #[cfg(target_endian = "little")]
+            #[inline(always)]
+            pub const fn from_le_bytes(bytes: [u8; $n]) -> Self {
+                unsafe { crate::intrinsics::transmute(bytes) }
+            }
+            #[cfg(target_endian = "big")]
             pub const fn from_le_bytes(bytes: [u8; $n]) -> Self {
                 let mut value: $u = 0;
                 let mut i = 0;
