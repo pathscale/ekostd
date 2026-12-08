@@ -452,8 +452,16 @@ pub fn log2_f32(x: f32) -> f32 {
 }
 
 /// The natural logarithm of `x` (`f32`).
+#[inline]
 pub fn ln_f32(x: f32) -> f32 {
-    ln_pure(x as f64) as f32
+    #[cfg(eko)]
+    {
+        core::intrinsics::logf32(x)
+    }
+    #[cfg(not(eko))]
+    {
+        ln_pure(x as f64) as f32
+    }
 }
 
 fn scale_pow2(y: f64, k: i32) -> f64 {
@@ -506,17 +514,25 @@ pub fn exp(x: f64) -> f64 {
 }
 
 /// The exponential `e^x` (`f32`).
+#[inline]
 pub fn exp_f32(x: f32) -> f32 {
-    if x.is_nan() {
-        return x;
+    #[cfg(eko)]
+    {
+        core::intrinsics::expf32(x)
     }
-    if x > 89.0 {
-        return f32::INFINITY;
+    #[cfg(not(eko))]
+    {
+        if x.is_nan() {
+            return x;
+        }
+        if x > 89.0 {
+            return f32::INFINITY;
+        }
+        if x < -105.0 {
+            return 0.0;
+        }
+        exp(x as f64) as f32
     }
-    if x < -105.0 {
-        return 0.0;
-    }
-    exp(x as f64) as f32
 }
 
 /// `x` raised to an integer power `n`.
@@ -629,4 +645,70 @@ fn powf_pure(x: f64, y: f64) -> f64 {
 /// `x` raised to `y` (`f32`).
 pub fn powf_f32(x: f32, y: f32) -> f32 {
     powf_pure(x as f64, y as f64) as f32
+}
+
+/// The logistic sigmoid `1 / (1 + e^-x)` (`f32`).
+#[cfg_attr(eko, inline(never))]
+#[cfg_attr(not(eko), inline)]
+pub fn sigmoid_f32(x: f32) -> f32 {
+    1.0 / (1.0 + exp_f32(-x))
+}
+
+/// The SiLU (Swish) activation `x * sigmoid(x)` (`f32`).
+#[cfg_attr(eko, inline(never))]
+#[cfg_attr(not(eko), inline)]
+pub fn silu_f32(x: f32) -> f32 {
+    x * sigmoid_f32(x)
+}
+
+/// The reciprocal square root `1 / sqrt(x)` (`f32`).
+#[cfg_attr(eko, inline(never))]
+#[cfg_attr(not(eko), inline)]
+pub fn rsqrt_f32(x: f32) -> f32 {
+    1.0 / sqrt_f32(x)
+}
+
+/// The reciprocal `1 / x` (`f32`).
+#[cfg_attr(eko, inline(never))]
+#[cfg_attr(not(eko), inline)]
+pub fn recip_f32(x: f32) -> f32 {
+    1.0 / x
+}
+
+/// The hyperbolic tangent `tanh(x)` (`f32`).
+#[cfg_attr(eko, inline(never))]
+#[cfg_attr(not(eko), inline)]
+pub fn tanh_f32(x: f32) -> f32 {
+    if x.is_nan() {
+        return x;
+    }
+    if x > 20.0 {
+        return 1.0;
+    }
+    if x < -20.0 {
+        return -1.0;
+    }
+    let e2x = exp_f32(2.0 * x);
+    (e2x - 1.0) / (e2x + 1.0)
+}
+
+/// The Gauss error function `erf(x)` (`f32`).
+#[cfg_attr(eko, inline(never))]
+#[cfg_attr(not(eko), inline)]
+pub fn erf_f32(x: f32) -> f32 {
+    if x.is_nan() {
+        return x;
+    }
+    let sign = if x < 0.0 { -1.0_f32 } else { 1.0_f32 };
+    let ax = if x < 0.0 { -x } else { x };
+    if ax > 4.0 {
+        return sign;
+    }
+    let t = 1.0 / (1.0 + 0.3275911 * ax);
+    let y = 1.0
+        - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t
+            + 0.254829592)
+            * t
+            * exp_f32(-ax * ax);
+    sign * y
 }
