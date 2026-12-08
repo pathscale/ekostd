@@ -985,6 +985,11 @@ impl TcpListener {
         self.accept_inner(true)
     }
 
+    /// Returns an iterator over the connections being received on this listener.
+    pub fn incoming(&self) -> Incoming<'_> {
+        Incoming { listener: self }
+    }
+
     fn accept_inner(&self, nonblocking: bool) -> Result<(TcpStream, SocketAddr), Errno> {
         #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         {
@@ -1063,6 +1068,20 @@ impl TcpListener {
 impl Drop for TcpListener {
     fn drop(&mut self) {
         close_fd(self.fd);
+    }
+}
+
+/// An iterator that infinitely `accept`s connections on a [`TcpListener`].
+#[derive(Debug)]
+pub struct Incoming<'a> {
+    listener: &'a TcpListener,
+}
+
+impl<'a> Iterator for Incoming<'a> {
+    type Item = Result<TcpStream, Errno>;
+
+    fn next(&mut self) -> Option<Result<TcpStream, Errno>> {
+        Some(self.listener.accept().map(|p| p.0))
     }
 }
 

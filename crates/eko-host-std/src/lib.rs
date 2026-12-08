@@ -99,7 +99,7 @@ pub use core::marker;
 pub use core::mem;
 pub mod net {
     pub use core::net::*;
-    pub use eko::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
+    pub use eko::net::{Incoming, Shutdown, TcpListener, TcpStream, UdpSocket};
 
     pub trait ToSocketAddrs {
         type Iter: core::iter::Iterator<Item = SocketAddr>;
