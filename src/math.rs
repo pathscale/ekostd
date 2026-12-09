@@ -454,11 +454,11 @@ pub fn log2_f32(x: f32) -> f32 {
 /// The natural logarithm of `x` (`f32`).
 #[inline]
 pub fn ln_f32(x: f32) -> f32 {
-    #[cfg(eko)]
+    #[cfg(all(eko, not(any(target_os = "uefi", target_os = "none"))))]
     {
         core::intrinsics::logf32(x)
     }
-    #[cfg(not(eko))]
+    #[cfg(not(all(eko, not(any(target_os = "uefi", target_os = "none")))))]
     {
         ln_pure(x as f64) as f32
     }
@@ -516,11 +516,11 @@ pub fn exp(x: f64) -> f64 {
 /// The exponential `e^x` (`f32`).
 #[inline]
 pub fn exp_f32(x: f32) -> f32 {
-    #[cfg(eko)]
+    #[cfg(all(eko, not(any(target_os = "uefi", target_os = "none"))))]
     {
         core::intrinsics::expf32(x)
     }
-    #[cfg(not(eko))]
+    #[cfg(not(all(eko, not(any(target_os = "uefi", target_os = "none")))))]
     {
         if x.is_nan() {
             return x;
