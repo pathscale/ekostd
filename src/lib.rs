@@ -58,6 +58,8 @@
 // and `libc_wrapper` instead, which is why those imports appear at the top of every file here.
 // ---------------------------------------------------------------------------------------------
 extern crate alloc;
+// Links the __eko_libm_* exports that float intrinsics lower to.
+extern crate libm_shim as _;
 
 pub use crate::libc_lite as libc;
 

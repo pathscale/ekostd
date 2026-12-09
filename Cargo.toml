@@ -25,6 +25,14 @@ libc-rs = []
 # Opt in to direct scalar sqrt intrinsics on Linux x86-64 with a nightly compiler.
 native-sqrt = []
 
+[dependencies]
+libm = { path = "bootstrap/libm", default-features = false }
+libm_shim = { package = "eko-libm-shim", path = "bootstrap/libm_shim" }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux", all(target_arch = "aarch64", target_os = "none")))'.dependencies]
+libm = { path = "bootstrap/libm", default-features = false, features = ["arch"] }
+libm_shim = { package = "eko-libm-shim", path = "bootstrap/libm_shim", features = ["arch"] }
+
 [target.'cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))'.dependencies]
 libc-rs = { version = "^0.2.7" }
 
