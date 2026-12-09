@@ -1765,7 +1765,7 @@ impl<'a, T> Iterator for Chunks<'a, T> {
             return None;
         }
         let at = if self.size < self.rest.len() { self.size } else { self.rest.len() };
-        let (piece, rest) = self.rest.split_at(at);
+        let (piece, rest) = unsafe { self.rest.split_at_unchecked(at) };
         self.rest = rest;
         Some(piece)
     }
@@ -1791,10 +1791,12 @@ impl<'a, T> ChunksExact<'a, T> {
 impl<'a, T> Iterator for ChunksExact<'a, T> {
     type Item = &'a [T];
     fn next(&mut self) -> Option<&'a [T]> {
-        if self.rest.is_empty() {
+        // `rest` holds whole chunks only (`chunks_exact` split the remainder off), so this
+        // length test is the whole proof: no checked split and no panic path in the hot loop.
+        if self.rest.len() < self.size {
             return None;
         }
-        let (piece, rest) = self.rest.split_at(self.size);
+        let (piece, rest) = unsafe { self.rest.split_at_unchecked(self.size) };
         self.rest = rest;
         Some(piece)
     }
@@ -1871,7 +1873,7 @@ impl<'a, T> Iterator for RChunks<'a, T> {
             return None;
         }
         let at = self.rest.len().saturating_sub(self.size);
-        let (rest, piece) = self.rest.split_at(at);
+        let (rest, piece) = unsafe { self.rest.split_at_unchecked(at) };
         self.rest = rest;
         Some(piece)
     }
@@ -1935,11 +1937,11 @@ impl<'a, T> RChunksExact<'a, T> {
 impl<'a, T> Iterator for RChunksExact<'a, T> {
     type Item = &'a [T];
     fn next(&mut self) -> Option<&'a [T]> {
-        if self.rest.is_empty() {
+        if self.rest.len() < self.size {
             return None;
         }
         let at = self.rest.len() - self.size;
-        let (rest, piece) = self.rest.split_at(at);
+        let (rest, piece) = unsafe { self.rest.split_at_unchecked(at) };
         self.rest = rest;
         Some(piece)
     }
