@@ -1,0 +1,20 @@
+[package]
+name = "eko-libm-shim"
+version = "0.0.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/pathscale/ekostd"
+description = "Thin C-ABI export shim over vendored libm for the EKO compiler family."
+keywords = ["no_std", "bootstrap", "math"]
+categories = ["no-std"]
+
+[lib]
+name = "libm_shim"
+path = "src/lib.rs"
+
+[features]
+default = []
+arch = ["libm/arch"]
+
+[dependencies]
+libm = { path = "../libm", default-features = false }
