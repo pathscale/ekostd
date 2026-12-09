@@ -40,6 +40,9 @@
     all(feature = "native-sqrt", target_os = "linux", target_arch = "x86_64"),
     feature(core_intrinsics)
 )]
+// Incoherent inherent impls on `f32`/`f64` (see `float`), as upstream `std` and `bootstrap/alloc` do.
+#![cfg_attr(eko, feature(rustc_attrs))]
+#![cfg_attr(eko, allow(internal_features))]
 
 // ---------------------------------------------------------------------------------------------
 // STD IS BANNED IN THIS CRATE.
@@ -71,6 +74,8 @@ pub mod daemonize;
 pub mod env;
 pub mod epoll;
 pub mod file;
+#[cfg(eko)]
+mod float;
 pub mod fs;
 // `heap`, not `alloc`: this crate says `extern crate alloc;` and the two names collide.
 pub mod heap;

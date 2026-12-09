@@ -614,6 +614,16 @@ pub mod f32 {
         pub const SQRT_2: f32 = 1.41421356237309504880_f32;
         pub const FRAC_1_SQRT_2: f32 = 0.70710678118654752440_f32;
     }
+    pub mod math {
+        #[inline]
+        pub fn sqrt(x: f32) -> f32 { crate::intrinsics::sqrtf32(x) }
+        #[inline]
+        pub fn exp(x: f32) -> f32 { crate::intrinsics::expf32(x) }
+        #[inline]
+        pub fn ln(x: f32) -> f32 { crate::intrinsics::logf32(x) }
+        #[inline]
+        pub const fn abs(x: f32) -> f32 { x.abs() }
+    }
 }
 
 pub mod f64 {
@@ -651,6 +661,12 @@ pub mod f64 {
         pub const LN_10: f64 = 2.30258509299404568401_f64;
         pub const SQRT_2: f64 = 1.41421356237309504880_f64;
         pub const FRAC_1_SQRT_2: f64 = 0.70710678118654752440_f64;
+    }
+    pub mod math {
+        #[inline]
+        pub fn sqrt(x: f64) -> f64 { crate::intrinsics::sqrtf64(x) }
+        #[inline]
+        pub const fn abs(x: f64) -> f64 { x.abs() }
     }
 }
 
