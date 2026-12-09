@@ -462,7 +462,21 @@ pub struct Zip<A, B> { a: A, b: B }
 impl<A: Clone, B: Clone> Clone for Zip<A, B> { fn clone(&self) -> Self { Self { a: self.a.clone(), b: self.b.clone() } } }
 impl<A: Iterator, B: Iterator> Iterator for Zip<A, B> {
     type Item = (A::Item, B::Item);
-    fn next(&mut self) -> Option<(A::Item, B::Item)> { Some((self.a.next()?, self.b.next()?)) }
+    // Nested matches rather than `?`. On b100 the `?` form imported with a state-dispatch
+    // `Loop` (back-half trace: "OpId(104) is the state dispatch of its loop"), and the O3
+    // stream inliner refuses every callee whose raw body holds a loop
+    // (`inline_unit::raw_inline_refusal`, "the raw callee contains a loop"), so each
+    // `for (x, w) in xs.zip(ws)` kept a call to this function per iteration. Same calls in
+    // the same order: `b.next()` runs only when `a` yielded an item.
+    fn next(&mut self) -> Option<(A::Item, B::Item)> {
+        match self.a.next() {
+            Some(a) => match self.b.next() {
+                Some(b) => Some((a, b)),
+                None => None,
+            },
+            None => None,
+        }
+    }
     fn size_hint(&self) -> (usize, Option<usize>) {
         let (a_lower, a_upper) = self.a.size_hint();
         let (b_lower, b_upper) = self.b.size_hint();
