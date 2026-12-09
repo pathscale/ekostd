@@ -130,227 +130,63 @@ pub unsafe extern "C" fn bcmp(a: *const u8, b: *const u8, n: usize) -> i32 {
     unsafe { memcmp(a, b, n) }
 }
 
-/// Bare-metal math runtime entry points the compiler calls for float remainder and rounding.
+/// Bare-metal math runtime entry points delegating to the vendored libm shim.
+#[cfg(target_os = "none")]
+unsafe extern "C" {
+    fn __eko_libm_fmod(x: f64, y: f64) -> f64;
+    fn __eko_libm_fmodf(x: f32, y: f32) -> f32;
+    fn __eko_libm_trunc(x: f64) -> f64;
+    fn __eko_libm_truncf(x: f32) -> f32;
+    fn __eko_libm_floor(x: f64) -> f64;
+    fn __eko_libm_floorf(x: f32) -> f32;
+    fn __eko_libm_ceil(x: f64) -> f64;
+    fn __eko_libm_ceilf(x: f32) -> f32;
+}
+
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn fmod(x: f64, y: f64) -> f64 {
-    let mut uxi = x.to_bits();
-    let mut uyi = y.to_bits();
-    let mut ex = ((uxi >> 52) & 0x7ff) as i32;
-    let mut ey = ((uyi >> 52) & 0x7ff) as i32;
-    let sx = uxi & (1u64 << 63);
-
-    if (uyi << 1) == 0 || (uyi << 1) > (0x7ffu64 << 53) || ex == 0x7ff {
-        return (x * y) / (x * y);
-    }
-    if (uxi << 1) <= (uyi << 1) {
-        if (uxi << 1) == (uyi << 1) {
-            return 0.0 * x;
-        }
-        return x;
-    }
-
-    if ex == 0 {
-        let mut i = uxi << 12;
-        while (i >> 63) == 0 {
-            ex = wrapping_sub(ex, 1);
-            i <<= 1;
-        }
-        uxi <<= wrapping_sub(1, ex) as u32;
-    } else {
-        uxi &= !0u64 >> 12;
-        uxi |= 1u64 << 52;
-    }
-    if ey == 0 {
-        let mut i = uyi << 12;
-        while (i >> 63) == 0 {
-            ey = wrapping_sub(ey, 1);
-            i <<= 1;
-        }
-        uyi <<= wrapping_sub(1, ey) as u32;
-    } else {
-        uyi &= !0u64 >> 12;
-        uyi |= 1u64 << 52;
-    }
-
-    while ex > ey {
-        let i = wrapping_sub(uxi, uyi);
-        if (i >> 63) == 0 {
-            if i == 0 {
-                return 0.0 * x;
-            }
-            uxi = i;
-        }
-        uxi <<= 1;
-        ex = wrapping_sub(ex, 1);
-    }
-    let i = wrapping_sub(uxi, uyi);
-    if (i >> 63) == 0 {
-        if i == 0 {
-            return 0.0 * x;
-        }
-        uxi = i;
-    }
-
-    while (uxi >> 52) == 0 {
-        uxi <<= 1;
-        ex = wrapping_sub(ex, 1);
-    }
-    if ex > 0 {
-        uxi = wrapping_sub(uxi, 1u64 << 52);
-        uxi |= (ex as u64) << 52;
-    } else {
-        uxi >>= wrapping_sub(1, ex) as u32;
-    }
-    uxi |= sx;
-    f64::from_bits(uxi)
+    unsafe { __eko_libm_fmod(x, y) }
 }
 
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn fmodf(x: f32, y: f32) -> f32 {
-    let mut uxi = x.to_bits();
-    let mut uyi = y.to_bits();
-    let mut ex = ((uxi >> 23) & 0xff) as i32;
-    let mut ey = ((uyi >> 23) & 0xff) as i32;
-    let sx = uxi & (1u32 << 31);
-
-    if (uyi << 1) == 0 || (uyi << 1) > (0xffu32 << 24) || ex == 0xff {
-        return (x * y) / (x * y);
-    }
-    if (uxi << 1) <= (uyi << 1) {
-        if (uxi << 1) == (uyi << 1) {
-            return 0.0 * x;
-        }
-        return x;
-    }
-
-    if ex == 0 {
-        let mut i = uxi << 9;
-        while (i >> 31) == 0 {
-            ex = wrapping_sub(ex, 1);
-            i <<= 1;
-        }
-        uxi <<= wrapping_sub(1, ex) as u32;
-    } else {
-        uxi &= !0u32 >> 9;
-        uxi |= 1u32 << 23;
-    }
-    if ey == 0 {
-        let mut i = uyi << 9;
-        while (i >> 31) == 0 {
-            ey = wrapping_sub(ey, 1);
-            i <<= 1;
-        }
-        uyi <<= wrapping_sub(1, ey) as u32;
-    } else {
-        uyi &= !0u32 >> 9;
-        uyi |= 1u32 << 23;
-    }
-
-    while ex > ey {
-        let i = wrapping_sub(uxi, uyi);
-        if (i >> 31) == 0 {
-            if i == 0 {
-                return 0.0 * x;
-            }
-            uxi = i;
-        }
-        uxi <<= 1;
-        ex = wrapping_sub(ex, 1);
-    }
-    let i = wrapping_sub(uxi, uyi);
-    if (i >> 31) == 0 {
-        if i == 0 {
-            return 0.0 * x;
-        }
-        uxi = i;
-    }
-
-    while (uxi >> 23) == 0 {
-        uxi <<= 1;
-        ex = wrapping_sub(ex, 1);
-    }
-    if ex > 0 {
-        uxi = wrapping_sub(uxi, 1u32 << 23);
-        uxi |= (ex as u32) << 23;
-    } else {
-        uxi >>= wrapping_sub(1, ex) as u32;
-    }
-    uxi |= sx;
-    f32::from_bits(uxi)
+    unsafe { __eko_libm_fmodf(x, y) }
 }
 
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn trunc(x: f64) -> f64 {
-    let bits = x.to_bits();
-    let e = wrapping_sub(((bits >> 52) & 0x7ff) as i32, 1023);
-    if e >= 52 {
-        return x;
-    }
-    if e < 0 {
-        return f64::from_bits(bits & (1u64 << 63));
-    }
-    let mask = !0u64 >> wrapping_add(e, 12) as u32;
-    f64::from_bits(bits & !mask)
+    unsafe { __eko_libm_trunc(x) }
 }
 
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn truncf(x: f32) -> f32 {
-    let bits = x.to_bits();
-    let e = wrapping_sub(((bits >> 23) & 0xff) as i32, 127);
-    if e >= 23 {
-        return x;
-    }
-    if e < 0 {
-        return f32::from_bits(bits & (1u32 << 31));
-    }
-    let mask = !0u32 >> wrapping_add(e, 9) as u32;
-    f32::from_bits(bits & !mask)
+    unsafe { __eko_libm_truncf(x) }
 }
 
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn floor(x: f64) -> f64 {
-    let t = trunc(x);
-    if x < 0.0 && t != x {
-        t - 1.0
-    } else {
-        t
-    }
+    unsafe { __eko_libm_floor(x) }
 }
 
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn floorf(x: f32) -> f32 {
-    let t = truncf(x);
-    if x < 0.0 && t != x {
-        t - 1.0
-    } else {
-        t
-    }
+    unsafe { __eko_libm_floorf(x) }
 }
 
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn ceil(x: f64) -> f64 {
-    let t = trunc(x);
-    if x > 0.0 && t != x {
-        t + 1.0
-    } else {
-        t
-    }
+    unsafe { __eko_libm_ceil(x) }
 }
 
 #[cfg(target_os = "none")]
 #[unsafe(no_mangle)]
 pub extern "C" fn ceilf(x: f32) -> f32 {
-    let t = truncf(x);
-    if x > 0.0 && t != x {
-        t + 1.0
-    } else {
-        t
-    }
+    unsafe { __eko_libm_ceilf(x) }
 }
