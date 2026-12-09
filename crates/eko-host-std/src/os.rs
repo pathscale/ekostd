@@ -221,7 +221,7 @@ pub mod unix {
     }
 
     pub mod fs {
-        use crate::fs::{Metadata, OpenOptions, Permissions};
+        use crate::fs::{DirBuilder, Metadata, OpenOptions, Permissions};
 
         pub trait MetadataExt {
             fn dev(&self) -> u64;
@@ -272,6 +272,17 @@ pub mod unix {
             }
         }
 
+        pub trait DirBuilderExt {
+            fn mode(&mut self, mode: u32) -> &mut Self;
+        }
+
+        impl DirBuilderExt for DirBuilder {
+            fn mode(&mut self, mode: u32) -> &mut Self {
+                self.mode = mode;
+                self
+            }
+        }
+
         pub trait PermissionsExt {
             fn mode(&self) -> u32;
             fn set_mode(&mut self, mode: u32);
@@ -299,7 +310,7 @@ pub mod unix {
 
     pub mod prelude {
         pub use super::ffi::{OsStrExt, OsStringExt};
-        pub use super::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        pub use super::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
         pub use super::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
     }
 

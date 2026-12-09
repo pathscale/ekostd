@@ -405,11 +405,12 @@ impl Iterator for ReadDir {
 
 pub struct DirBuilder {
     recursive: bool,
+    pub(crate) mode: u32,
 }
 
 impl DirBuilder {
     pub fn new() -> DirBuilder {
-        DirBuilder { recursive: false }
+        DirBuilder { recursive: false, mode: 0o777 }
     }
     pub fn recursive(&mut self, recursive: bool) -> &mut Self {
         self.recursive = recursive;
@@ -417,9 +418,9 @@ impl DirBuilder {
     }
     pub fn create<P: AsRef<Path>>(&self, path: P) -> io::Result<()> {
         if self.recursive {
-            create_dir_all(path)
+            create_dir_all_mode(path.as_ref(), self.mode)
         } else {
-            create_dir(path)
+            create_dir_mode(path.as_ref(), self.mode)
         }
     }
 }
@@ -443,11 +444,31 @@ pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result
 }
 
 pub fn create_dir<P: AsRef<Path>>(path: P) -> io::Result<()> {
-    let c = path.as_ref().as_eko().as_c();
-    if unsafe { libc::mkdir(c.as_ptr().cast(), 0o777) } != 0 {
+    create_dir_mode(path.as_ref(), 0o777)
+}
+
+fn create_dir_mode(path: &Path, mode: u32) -> io::Result<()> {
+    let c = path.as_eko().as_c();
+    if unsafe { libc::mkdir(c.as_ptr().cast(), mode as _) } != 0 {
         Err(Error::last_os_error())
     } else {
         Ok(())
+    }
+}
+
+fn create_dir_all_mode(path: &Path, mode: u32) -> io::Result<()> {
+    if mode == 0o777 {
+        return create_dir_all(path);
+    }
+    if path.as_os_str().is_empty() || path.is_dir() {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        create_dir_all_mode(parent, mode)?;
+    }
+    match create_dir_mode(path, mode) {
+        Err(_) if path.is_dir() => Ok(()),
+        r => r,
     }
 }
 
