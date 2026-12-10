@@ -49,19 +49,13 @@ macro_rules! integer {
                 if overflow { None } else { Some(value) }
             }
             pub const unsafe fn unchecked_add(self, rhs: Self) -> Self {
-                let (value, overflow) = add_with_overflow(self, rhs);
-                unsafe { crate::hint::assert_unchecked(!overflow); }
-                value
+                unsafe { crate::intrinsics::unchecked_add(self, rhs) }
             }
             pub const unsafe fn unchecked_sub(self, rhs: Self) -> Self {
-                let (value, overflow) = sub_with_overflow(self, rhs);
-                unsafe { crate::hint::assert_unchecked(!overflow); }
-                value
+                unsafe { crate::intrinsics::unchecked_sub(self, rhs) }
             }
             pub const unsafe fn unchecked_mul(self, rhs: Self) -> Self {
-                let (value, overflow) = mul_with_overflow(self, rhs);
-                unsafe { crate::hint::assert_unchecked(!overflow); }
-                value
+                unsafe { crate::intrinsics::unchecked_mul(self, rhs) }
             }
             pub const fn saturating_add(self, rhs: Self) -> Self {
                 let (value, overflow) = add_with_overflow(self, rhs);

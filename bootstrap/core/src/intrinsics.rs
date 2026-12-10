@@ -59,6 +59,15 @@ pub fn wrapping_sub<T: Copy>(a: T, b: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub fn wrapping_mul<T: Copy>(a: T, b: T) -> T;
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn unchecked_add<T: Copy>(x: T, y: T) -> T;
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn unchecked_sub<T: Copy>(x: T, y: T) -> T;
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn unchecked_mul<T: Copy>(x: T, y: T) -> T;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
