@@ -17,6 +17,7 @@
 //! what the disconnect accounting below assumes.
 
 use alloc::boxed::Box;
+use alloc::sync::Arc;
 
 use crate::thread::{Condvar, Mutex};
 
@@ -80,7 +81,7 @@ impl<T> State<T> {
 /// meaning of the word, and the caller relies on it - with a rendezvous, the client's `send`
 /// would not return until the server had already come back round to `recv`.
 pub fn sync_channel<T>(capacity: usize) -> (SyncSender<T>, Receiver<T>) {
-    let shared = Box::into_raw(Box::new(Shared {
+    let shared = Arc::new(Shared {
         state: Mutex::new(State {
             head: core::ptr::null_mut(),
             tail: core::ptr::null_mut(),
@@ -91,8 +92,8 @@ pub fn sync_channel<T>(capacity: usize) -> (SyncSender<T>, Receiver<T>) {
         on_send: Condvar::new(),
         on_recv: Condvar::new(),
         capacity,
-    }));
-    (SyncSender { shared }, Receiver { shared })
+    });
+    (SyncSender { shared: Arc::clone(&shared) }, Receiver { shared })
 }
 
 /// The value a send could not deliver, handed back rather than dropped.
@@ -105,7 +106,7 @@ pub struct RecvError;
 
 /// The sending half. Cloneable: many producers, one consumer.
 pub struct SyncSender<T> {
-    shared: *mut Shared<T>,
+    shared: Arc<Shared<T>>,
 }
 
 // The channel is the synchronisation, so the ends travel wherever `T` may.
@@ -114,9 +115,9 @@ unsafe impl<T: Send> Sync for SyncSender<T> {}
 
 impl<T> Clone for SyncSender<T> {
     fn clone(&self) -> SyncSender<T> {
-        let shared = unsafe { &*self.shared };
+        let shared = &self.shared;
         shared.state.lock().senders += 1;
-        SyncSender { shared: self.shared }
+        SyncSender { shared: Arc::clone(shared) }
     }
 }
 
@@ -126,7 +127,7 @@ impl<T> SyncSender<T> {
     /// `Err` means the receiver is gone, and carries the value back so a caller that wants to
     /// retry elsewhere still has it.
     pub fn send(&self, value: T) -> Result<(), SendError<T>> {
-        let shared = unsafe { &*self.shared };
+        let shared = &self.shared;
         let mut state = shared.state.lock();
         loop {
             if !state.receiver {
@@ -147,29 +148,21 @@ impl<T> SyncSender<T> {
 
 impl<T> Drop for SyncSender<T> {
     fn drop(&mut self) {
-        let shared = unsafe { &*self.shared };
+        let shared = &self.shared;
         let mut state = shared.state.lock();
         state.senders -= 1;
         let last = state.senders == 0;
-        let dead = last && !state.receiver;
         drop(state);
         if last {
             // A receiver blocked in `recv` is waiting for exactly this news.
             shared.on_send.notify_all();
-        }
-        if dead {
-            let boxed = unsafe { Box::from_raw(self.shared) };
-            let Shared { state, on_send, on_recv, .. } = *boxed;
-            drop(state);
-            drop(on_send);
-            drop(on_recv);
         }
     }
 }
 
 /// The receiving half. Not `Clone`: one consumer.
 pub struct Receiver<T> {
-    shared: *mut Shared<T>,
+    shared: Arc<Shared<T>>,
 }
 
 unsafe impl<T: Send> Send for Receiver<T> {}
@@ -181,7 +174,7 @@ impl<T> Receiver<T> {
     /// already queued are delivered first, so a producer that sends and then exits does not lose
     /// its last message.
     pub fn recv(&self) -> Result<T, RecvError> {
-        let shared = unsafe { &*self.shared };
+        let shared = &self.shared;
         let mut state = shared.state.lock();
         let value = loop {
             if let Some(value) = state.pop_front() {
@@ -202,7 +195,7 @@ impl<T> Receiver<T> {
     /// `None` covers both "nothing yet" and "nobody left"; a caller that needs to tell those
     /// apart wants `recv`.
     pub fn try_recv(&self) -> Option<T> {
-        let shared = unsafe { &*self.shared };
+        let shared = &self.shared;
         let mut state = shared.state.lock();
         let value = state.pop_front();
         drop(state);
@@ -215,20 +208,12 @@ impl<T> Receiver<T> {
 
 impl<T> Drop for Receiver<T> {
     fn drop(&mut self) {
-        let shared = unsafe { &*self.shared };
+        let shared = &self.shared;
         let mut state = shared.state.lock();
         state.receiver = false;
-        let dead = state.senders == 0;
         while state.pop_front().is_some() {}
         drop(state);
         // A sender blocked on a full queue would otherwise wait for a drain that cannot come.
         shared.on_recv.notify_all();
-        if dead {
-            let boxed = unsafe { Box::from_raw(self.shared) };
-            let Shared { state, on_send, on_recv, .. } = *boxed;
-            drop(state);
-            drop(on_send);
-            drop(on_recv);
-        }
     }
 }
