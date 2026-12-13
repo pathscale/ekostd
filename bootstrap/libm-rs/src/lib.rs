@@ -1,4 +1,9 @@
-//! libm in pure Rust
+//! Pure-Rust `#![no_std]` math library providing:
+//! - Full IEEE-754 scalar math API (`libm_rs::expf`, `libm_rs::sin`, ...)
+//! - Target-specific Vector Function ABI (`_ZGV*`) SIMD implementations and `vector::*` slice routines
+//! - Optional C math symbol definitions (`feature = "c-symbols"`) and `__eko_libm_*` compiler runtime
+//!   entry points (`feature = "eko-shim"`).
+
 #![no_std]
 #![cfg_attr(intrinsics_enabled, allow(internal_features))]
 #![cfg_attr(intrinsics_enabled, feature(core_intrinsics))]
@@ -21,13 +26,24 @@
 #![allow(clippy::needless_return)]
 #![allow(clippy::unreadable_literal)]
 #![allow(clippy::zero_divided_by_zero)]
-#![forbid(unsafe_op_in_unsafe_fn)]
+#![allow(unstable_name_collisions)]
 
 mod libm_helper;
-mod math;
+#[deny(unsafe_op_in_unsafe_fn)]
+pub mod math;
+#[cfg(feature = "c-symbols")]
+mod scalar;
+#[cfg(feature = "c-symbols")]
+mod symbols;
+#[cfg(feature = "eko-shim")]
+mod eko_shim;
+pub mod vector;
 
 use core::{f32, f64};
 
+pub(crate) use self::math::support;
 pub use libm_helper::*;
-
+#[cfg(not(feature = "c-symbols"))]
 pub use self::math::*;
+#[cfg(feature = "c-symbols")]
+pub use scalar::*;

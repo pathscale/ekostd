@@ -83,14 +83,14 @@ impl f32 {
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn trunc(self) -> f32 {
-        libm::truncf(self)
+        libm_rs::truncf(self)
     }
 
     /// The nearest integer, halfway cases away from zero.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn round(self) -> f32 {
-        libm::roundf(self)
+        libm_rs::roundf(self)
     }
 
     /// The fractional part, `self - self.trunc()`.
@@ -104,84 +104,84 @@ impl f32 {
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn sin(self) -> f32 {
-        libm::sinf(self)
+        libm_rs::sinf(self)
     }
 
     /// The cosine, `self` in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn cos(self) -> f32 {
-        libm::cosf(self)
+        libm_rs::cosf(self)
     }
 
     /// The tangent, `self` in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn tan(self) -> f32 {
-        libm::tanf(self)
+        libm_rs::tanf(self)
     }
 
     /// The sine and cosine together.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn sin_cos(self) -> (f32, f32) {
-        libm::sincosf(self)
+        libm_rs::sincosf(self)
     }
 
     /// The arcsine, in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn asin(self) -> f32 {
-        libm::asinf(self)
+        libm_rs::asinf(self)
     }
 
     /// The arccosine, in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn acos(self) -> f32 {
-        libm::acosf(self)
+        libm_rs::acosf(self)
     }
 
     /// The arctangent, in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn atan(self) -> f32 {
-        libm::atanf(self)
+        libm_rs::atanf(self)
     }
 
     /// The four-quadrant arctangent of `self` (y) and `other` (x), in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn atan2(self, other: f32) -> f32 {
-        libm::atan2f(self, other)
+        libm_rs::atan2f(self, other)
     }
 
     /// The hyperbolic sine.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn sinh(self) -> f32 {
-        libm::sinhf(self)
+        libm_rs::sinhf(self)
     }
 
     /// The hyperbolic cosine.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn cosh(self) -> f32 {
-        libm::coshf(self)
+        libm_rs::coshf(self)
     }
 
     /// `2^self`.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn exp2(self) -> f32 {
-        libm::exp2f(self)
+        libm_rs::exp2f(self)
     }
 
     /// `e^self - 1`, accurate near zero.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn exp_m1(self) -> f32 {
-        libm::expm1f(self)
+        libm_rs::expm1f(self)
     }
 
     /// The logarithm of `self` in the given `base`.
@@ -195,36 +195,37 @@ impl f32 {
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn log10(self) -> f32 {
-        libm::log10f(self)
+        libm_rs::log10f(self)
     }
 
     /// `ln(1 + self)`, accurate near zero.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn ln_1p(self) -> f32 {
-        libm::log1pf(self)
+        libm_rs::log1pf(self)
     }
 
     /// The cube root.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn cbrt(self) -> f32 {
-        libm::cbrtf(self)
+        libm_rs::cbrtf(self)
     }
 
     /// The length of the hypotenuse of a right triangle with legs `self` and `other`.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn hypot(self, other: f32) -> f32 {
-        libm::hypotf(self, other)
+        libm_rs::hypotf(self, other)
     }
 
     /// `self * a + b`, rounded once.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn mul_add(self, a: f32, b: f32) -> f32 {
-        libm::fmaf(self, a, b)
+        libm_rs::fmaf(self, a, b)
     }
+
 }
 
 impl f64 {
@@ -295,7 +296,7 @@ impl f64 {
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn round(self) -> f64 {
-        libm::round(self)
+        libm_rs::round(self)
     }
 
     /// The fractional part, `self - self.trunc()`.
@@ -309,91 +310,91 @@ impl f64 {
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn sin(self) -> f64 {
-        libm::sin(self)
+        libm_rs::sin(self)
     }
 
     /// The cosine, `self` in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn cos(self) -> f64 {
-        libm::cos(self)
+        libm_rs::cos(self)
     }
 
     /// The tangent, `self` in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn tan(self) -> f64 {
-        libm::tan(self)
+        libm_rs::tan(self)
     }
 
     /// The sine and cosine together.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn sin_cos(self) -> (f64, f64) {
-        libm::sincos(self)
+        libm_rs::sincos(self)
     }
 
     /// The arcsine, in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn asin(self) -> f64 {
-        libm::asin(self)
+        libm_rs::asin(self)
     }
 
     /// The arccosine, in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn acos(self) -> f64 {
-        libm::acos(self)
+        libm_rs::acos(self)
     }
 
     /// The arctangent, in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn atan(self) -> f64 {
-        libm::atan(self)
+        libm_rs::atan(self)
     }
 
     /// The four-quadrant arctangent of `self` (y) and `other` (x), in radians.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn atan2(self, other: f64) -> f64 {
-        libm::atan2(self, other)
+        libm_rs::atan2(self, other)
     }
 
     /// The hyperbolic sine.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn sinh(self) -> f64 {
-        libm::sinh(self)
+        libm_rs::sinh(self)
     }
 
     /// The hyperbolic cosine.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn cosh(self) -> f64 {
-        libm::cosh(self)
+        libm_rs::cosh(self)
     }
 
     /// The hyperbolic tangent.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn tanh(self) -> f64 {
-        libm::tanh(self)
+        libm_rs::tanh(self)
     }
 
     /// `2^self`.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn exp2(self) -> f64 {
-        libm::exp2(self)
+        libm_rs::exp2(self)
     }
 
     /// `e^self - 1`, accurate near zero.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn exp_m1(self) -> f64 {
-        libm::expm1(self)
+        libm_rs::expm1(self)
     }
 
     /// The logarithm of `self` in the given `base`.
@@ -407,34 +408,35 @@ impl f64 {
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn log10(self) -> f64 {
-        libm::log10(self)
+        libm_rs::log10(self)
     }
 
     /// `ln(1 + self)`, accurate near zero.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn ln_1p(self) -> f64 {
-        libm::log1p(self)
+        libm_rs::log1p(self)
     }
 
     /// The cube root.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn cbrt(self) -> f64 {
-        libm::cbrt(self)
+        libm_rs::cbrt(self)
     }
 
     /// The length of the hypotenuse of a right triangle with legs `self` and `other`.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn hypot(self, other: f64) -> f64 {
-        libm::hypot(self, other)
+        libm_rs::hypot(self, other)
     }
 
     /// `self * a + b`, with the product kept exact before the addition.
     #[rustc_allow_incoherent_impl]
     #[inline]
     pub fn mul_add(self, a: f64, b: f64) -> f64 {
-        libm::fma(self, a, b)
+        libm_rs::fma(self, a, b)
     }
+
 }

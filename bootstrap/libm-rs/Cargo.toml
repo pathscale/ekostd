@@ -1,0 +1,48 @@
+[package]
+name = "libm-rs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Pure-Rust no_std math library with Vector Function ABI (_ZGV) SIMD kernels and C/EKO symbol exports"
+license = "MIT"
+repository = "https://github.com/pathscale/ekostd"
+readme = "README.md"
+keywords = ["math", "libm", "no-std", "simd", "vector"]
+categories = ["mathematics", "no-std"]
+
+[lib]
+name = "libm_rs"
+path = "src/lib.rs"
+test = false
+doctest = false
+bench = false
+
+[[example]]
+name = "ulp"
+path = "examples/ulp.rs"
+test = false
+
+[features]
+default = ["arch", "c-symbols"]
+arch = []
+c-symbols = []
+eko-shim = []
+force-soft-floats = []
+unstable-float = []
+unstable-intrinsics = []
+unstable-public-internals = []
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+priority = 0
+check-cfg = [
+    'cfg(eko)',
+    'cfg(arch_enabled)',
+    'cfg(assert_no_panic)',
+    'cfg(f16_enabled)',
+    'cfg(f128_enabled)',
+    'cfg(intrinsics_enabled)',
+    'cfg(x86_no_sse)',
+    'cfg(optimizations_enabled)',
+    'cfg(feature, values("compiler-builtins"))',
+]

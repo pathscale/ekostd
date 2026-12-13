@@ -1,6 +1,4 @@
-#![no_std]
-
-//! Thin C-ABI export shim over vendored `libm` 0.2.16.
+//! Thin C-ABI export shim over `crate::math`.
 //!
 //! All entry points use the `__eko_libm_` prefix to avoid duplicate symbols or
 //! interposition with host system `libm` / `libSystem`.
@@ -9,302 +7,302 @@
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_expf(x: f32) -> f32 {
-    libm::expf(x)
+    crate::math::expf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_exp2f(x: f32) -> f32 {
-    libm::exp2f(x)
+    crate::math::exp2f(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_expm1f(x: f32) -> f32 {
-    libm::expm1f(x)
+    crate::math::expm1f(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_logf(x: f32) -> f32 {
-    libm::logf(x)
+    crate::math::logf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_log2f(x: f32) -> f32 {
-    libm::log2f(x)
+    crate::math::log2f(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_log10f(x: f32) -> f32 {
-    libm::log10f(x)
+    crate::math::log10f(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_log1pf(x: f32) -> f32 {
-    libm::log1pf(x)
+    crate::math::log1pf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_powf(x: f32, y: f32) -> f32 {
-    libm::powf(x, y)
+    crate::math::powf(x, y)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_sinf(x: f32) -> f32 {
-    libm::sinf(x)
+    crate::math::sinf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_cosf(x: f32) -> f32 {
-    libm::cosf(x)
+    crate::math::cosf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_tanf(x: f32) -> f32 {
-    libm::tanf(x)
+    crate::math::tanf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_asinf(x: f32) -> f32 {
-    libm::asinf(x)
+    crate::math::asinf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_acosf(x: f32) -> f32 {
-    libm::acosf(x)
+    crate::math::acosf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_atanf(x: f32) -> f32 {
-    libm::atanf(x)
+    crate::math::atanf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_atan2f(y: f32, x: f32) -> f32 {
-    libm::atan2f(y, x)
+    crate::math::atan2f(y, x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_sinhf(x: f32) -> f32 {
-    libm::sinhf(x)
+    crate::math::sinhf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_coshf(x: f32) -> f32 {
-    libm::coshf(x)
+    crate::math::coshf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_tanhf(x: f32) -> f32 {
-    libm::tanhf(x)
+    crate::math::tanhf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_cbrtf(x: f32) -> f32 {
-    libm::cbrtf(x)
+    crate::math::cbrtf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_hypotf(x: f32, y: f32) -> f32 {
-    libm::hypotf(x, y)
+    crate::math::hypotf(x, y)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_erff(x: f32) -> f32 {
-    libm::erff(x)
+    crate::math::erff(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_fmodf(x: f32, y: f32) -> f32 {
-    libm::fmodf(x, y)
+    crate::math::fmodf(x, y)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_rintf(x: f32) -> f32 {
-    libm::rintf(x)
+    crate::math::rintf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_roundf(x: f32) -> f32 {
-    libm::roundf(x)
+    crate::math::roundf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_roundevenf(x: f32) -> f32 {
-    libm::roundevenf(x)
+    crate::math::roundevenf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_floorf(x: f32) -> f32 {
-    libm::floorf(x)
+    crate::math::floorf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_ceilf(x: f32) -> f32 {
-    libm::ceilf(x)
+    crate::math::ceilf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_truncf(x: f32) -> f32 {
-    libm::truncf(x)
+    crate::math::truncf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_fmaf(x: f32, y: f32, z: f32) -> f32 {
-    libm::fmaf(x, y, z)
+    crate::math::fmaf(x, y, z)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_sqrtf(x: f32) -> f32 {
-    libm::sqrtf(x)
+    crate::math::sqrtf(x)
 }
 
 // f64 entry points
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_exp(x: f64) -> f64 {
-    libm::exp(x)
+    crate::math::exp(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_exp2(x: f64) -> f64 {
-    libm::exp2(x)
+    crate::math::exp2(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_expm1(x: f64) -> f64 {
-    libm::expm1(x)
+    crate::math::expm1(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_log(x: f64) -> f64 {
-    libm::log(x)
+    crate::math::log(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_log2(x: f64) -> f64 {
-    libm::log2(x)
+    crate::math::log2(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_log10(x: f64) -> f64 {
-    libm::log10(x)
+    crate::math::log10(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_log1p(x: f64) -> f64 {
-    libm::log1p(x)
+    crate::math::log1p(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_pow(x: f64, y: f64) -> f64 {
-    libm::pow(x, y)
+    crate::math::pow(x, y)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_sin(x: f64) -> f64 {
-    libm::sin(x)
+    crate::math::sin(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_cos(x: f64) -> f64 {
-    libm::cos(x)
+    crate::math::cos(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_tan(x: f64) -> f64 {
-    libm::tan(x)
+    crate::math::tan(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_asin(x: f64) -> f64 {
-    libm::asin(x)
+    crate::math::asin(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_acos(x: f64) -> f64 {
-    libm::acos(x)
+    crate::math::acos(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_atan(x: f64) -> f64 {
-    libm::atan(x)
+    crate::math::atan(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_atan2(y: f64, x: f64) -> f64 {
-    libm::atan2(y, x)
+    crate::math::atan2(y, x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_sinh(x: f64) -> f64 {
-    libm::sinh(x)
+    crate::math::sinh(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_cosh(x: f64) -> f64 {
-    libm::cosh(x)
+    crate::math::cosh(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_tanh(x: f64) -> f64 {
-    libm::tanh(x)
+    crate::math::tanh(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_cbrt(x: f64) -> f64 {
-    libm::cbrt(x)
+    crate::math::cbrt(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_hypot(x: f64, y: f64) -> f64 {
-    libm::hypot(x, y)
+    crate::math::hypot(x, y)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_erf(x: f64) -> f64 {
-    libm::erf(x)
+    crate::math::erf(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_fmod(x: f64, y: f64) -> f64 {
-    libm::fmod(x, y)
+    crate::math::fmod(x, y)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_rint(x: f64) -> f64 {
-    libm::rint(x)
+    crate::math::rint(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_round(x: f64) -> f64 {
-    libm::round(x)
+    crate::math::round(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_roundeven(x: f64) -> f64 {
-    libm::roundeven(x)
+    crate::math::roundeven(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_floor(x: f64) -> f64 {
-    libm::floor(x)
+    crate::math::floor(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_ceil(x: f64) -> f64 {
-    libm::ceil(x)
+    crate::math::ceil(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_trunc(x: f64) -> f64 {
-    libm::trunc(x)
+    crate::math::trunc(x)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_fma(x: f64, y: f64, z: f64) -> f64 {
-    libm::fma(x, y, z)
+    crate::math::fma(x, y, z)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __eko_libm_sqrt(x: f64) -> f64 {
-    libm::sqrt(x)
+    crate::math::sqrt(x)
 }

@@ -8,31 +8,31 @@
 /// The natural logarithm.
 #[inline]
 pub fn ln(x: f64) -> f64 {
-    libm::log(x)
+    libm_rs::log(x)
 }
 
 /// `x` raised to `y`.
 #[inline]
 pub fn powf(x: f64, y: f64) -> f64 {
-    libm::pow(x, y)
+    libm_rs::pow(x, y)
 }
 
 /// The largest integer not above `x`, as `f64::floor` would give it with `std`.
 #[inline]
 pub fn floor(x: f64) -> f64 {
-    libm::floor(x)
+    libm_rs::floor(x)
 }
 
 /// The smallest integer not below `x`, as `f64::ceil` would give it with `std`.
 #[inline]
 pub fn ceil(x: f64) -> f64 {
-    libm::ceil(x)
+    libm_rs::ceil(x)
 }
 
 /// `x` with its fractional part dropped, rounding toward zero, as `f64::trunc` would.
 #[inline]
 pub fn trunc(x: f64) -> f64 {
-    libm::trunc(x)
+    libm_rs::trunc(x)
 }
 
 /// The non-negative square root of `x`, rounded to nearest-even under IEEE-754.
@@ -44,7 +44,7 @@ pub fn sqrt(x: f64) -> f64 {
     }
     #[cfg(not(eko))]
     {
-        libm::sqrt(x)
+        libm_rs::sqrt(x)
     }
 }
 
@@ -57,50 +57,50 @@ pub fn sqrt_f32(x: f32) -> f32 {
     }
     #[cfg(not(eko))]
     {
-        libm::sqrtf(x)
+        libm_rs::sqrtf(x)
     }
 }
 
 /// The largest integer not above `x` (`f32`).
 #[inline]
 pub fn floor_f32(x: f32) -> f32 {
-    libm::floorf(x)
+    libm_rs::floorf(x)
 }
 
 /// The smallest integer not below `x` (`f32`).
 #[inline]
 pub fn ceil_f32(x: f32) -> f32 {
-    libm::ceilf(x)
+    libm_rs::ceilf(x)
 }
 
 /// The base-2 logarithm of `x`.
 #[inline]
 pub fn log2(x: f64) -> f64 {
-    libm::log2(x)
+    libm_rs::log2(x)
 }
 
 /// The base-2 logarithm of `x` (`f32`).
 #[inline]
 pub fn log2_f32(x: f32) -> f32 {
-    libm::log2f(x)
+    libm_rs::log2f(x)
 }
 
 /// The natural logarithm of `x` (`f32`).
 #[inline]
 pub fn ln_f32(x: f32) -> f32 {
-    libm::logf(x)
+    libm_rs::logf(x)
 }
 
 /// The exponential `e^x`.
 #[inline]
 pub fn exp(x: f64) -> f64 {
-    libm::exp(x)
+    libm_rs::exp(x)
 }
 
 /// The exponential `e^x` (`f32`).
 #[inline]
 pub fn exp_f32(x: f32) -> f32 {
-    libm::expf(x)
+    libm_rs::expf(x)
 }
 
 /// `x` raised to an integer power `n`.
@@ -140,7 +140,7 @@ pub fn powi_f32(mut x: f32, n: i32) -> f32 {
 /// `x` raised to `y` (`f32`).
 #[inline]
 pub fn powf_f32(x: f32, y: f32) -> f32 {
-    libm::powf(x, y)
+    libm_rs::powf(x, y)
 }
 
 /// The logistic sigmoid `1 / (1 + e^-x)` (`f32`).
@@ -175,12 +175,12 @@ pub fn recip_f32(x: f32) -> f32 {
 #[cfg_attr(eko, inline(never))]
 #[cfg_attr(not(eko), inline)]
 pub fn tanh_f32(x: f32) -> f32 {
-    libm::tanhf(x)
+    libm_rs::tanhf(x)
 }
 
 /// The Gauss error function `erf(x)` (`f32`).
 #[cfg_attr(eko, inline(never))]
 #[cfg_attr(not(eko), inline)]
 pub fn erf_f32(x: f32) -> f32 {
-    libm::erff(x)
+    libm_rs::erff(x)
 }

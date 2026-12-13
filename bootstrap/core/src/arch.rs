@@ -1785,6 +1785,883 @@ pub mod x86_64 {
     pub fn _cvtu64_mask64(a: u64) -> __mmask64 {
         a
     }
+
+    // Floating-point and 32/64-bit integer SIMD operations used by `libm-rs`.
+
+    #[repr(C, align(16))]
+    pub struct __m128(pub(crate) [f32; 4]);
+    #[repr(C, align(16))]
+    pub struct __m128d(pub(crate) [f64; 2]);
+    #[repr(C, align(32))]
+    pub struct __m256(pub(crate) [f32; 8]);
+    #[repr(C, align(32))]
+    pub struct __m256d(pub(crate) [f64; 4]);
+    #[repr(C, align(64))]
+    pub struct __m512(pub(crate) [f32; 16]);
+    #[repr(C, align(64))]
+    pub struct __m512d(pub(crate) [f64; 8]);
+
+    macro_rules! impl_x86_vec {
+        ($($t:ident),*) => {$(
+            impl Copy for $t {}
+            impl Clone for $t {
+                fn clone(&self) -> Self {
+                    *self
+                }
+            }
+            impl crate::fmt::Debug for $t {
+                fn fmt(&self, f: &mut crate::fmt::Formatter<'_>) -> crate::fmt::Result {
+                    crate::fmt::Debug::fmt(&self.0, f)
+                }
+            }
+        )*};
+    }
+    impl_x86_vec!(__m128, __m128d, __m256, __m256d, __m512, __m512d);
+
+    pub const _CMP_LT_OQ: i32 = 17;
+    pub const _CMP_GE_OQ: i32 = 29;
+    pub const _CMP_GT_OQ: i32 = 30;
+
+    fn i32x4(a: __m128i) -> [i32; 4] {
+        unsafe { crate::mem::transmute(a) }
+    }
+    fn from_i32x4(a: [i32; 4]) -> __m128i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    fn i32x8(a: __m256i) -> [i32; 8] {
+        unsafe { crate::mem::transmute(a) }
+    }
+    fn from_i32x8(a: [i32; 8]) -> __m256i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    fn i32x16(a: __m512i) -> [i32; 16] {
+        unsafe { crate::mem::transmute(a) }
+    }
+    fn from_i32x16(a: [i32; 16]) -> __m512i {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    fn round_ties_even_i32(x: f32) -> i32 {
+        let d = x as f64;
+        let abs = d.abs();
+        if !d.is_finite() || abs >= 2147483648.0 {
+            return i32::MIN;
+        }
+        let integer = abs as u64;
+        let fraction = abs - integer as f64;
+        let inc = fraction > 0.5 || (fraction == 0.5 && (integer & 1) != 0);
+        let mag = (integer + inc as u64) as i64;
+        (if d < 0.0 { -mag } else { mag }) as i32
+    }
+
+    fn cmp_pred_f64(a: f64, b: f64, imm: i32) -> bool {
+        match imm {
+            _CMP_LT_OQ => a < b,
+            _CMP_GE_OQ => a >= b,
+            _CMP_GT_OQ => a > b,
+            _ => false,
+        }
+    }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_castsi128_ps(a: __m128i) -> __m128 {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_castps_si128(a: __m128) -> __m128i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_castsi128_pd(a: __m128i) -> __m128d {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_castpd_si128(a: __m128d) -> __m128i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_set1_ps(a: f32) -> __m128 {
+        __m128([a; 4])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_set1_pd(a: f64) -> __m128d {
+        __m128d([a; 2])
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_and_ps(a: __m128, b: __m128) -> __m128 {
+        _mm_castsi128_ps(_mm_and_si128(_mm_castps_si128(a), _mm_castps_si128(b)))
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_and_pd(a: __m128d, b: __m128d) -> __m128d {
+        _mm_castsi128_pd(_mm_and_si128(_mm_castpd_si128(a), _mm_castpd_si128(b)))
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_andnot_pd(a: __m128d, b: __m128d) -> __m128d {
+        _mm_castsi128_pd(_mm_andnot_si128(_mm_castpd_si128(a), _mm_castpd_si128(b)))
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_or_pd(a: __m128d, b: __m128d) -> __m128d {
+        _mm_castsi128_pd(_mm_or_si128(_mm_castpd_si128(a), _mm_castpd_si128(b)))
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_cmplt_ps(a: __m128, b: __m128) -> __m128 {
+        let mut out = [0u32; 4];
+        let mut i = 0;
+        while i < 4 {
+            out[i] = if a.0[i] < b.0[i] { u32::MAX } else { 0 };
+            i += 1;
+        }
+        unsafe { crate::mem::transmute(out) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_cmpge_ps(a: __m128, b: __m128) -> __m128 {
+        let mut out = [0u32; 4];
+        let mut i = 0;
+        while i < 4 {
+            out[i] = if a.0[i] >= b.0[i] { u32::MAX } else { 0 };
+            i += 1;
+        }
+        unsafe { crate::mem::transmute(out) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cmplt_pd(a: __m128d, b: __m128d) -> __m128d {
+        let out = [
+            if a.0[0] < b.0[0] { u64::MAX } else { 0 },
+            if a.0[1] < b.0[1] { u64::MAX } else { 0 },
+        ];
+        unsafe { crate::mem::transmute(out) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cmpge_pd(a: __m128d, b: __m128d) -> __m128d {
+        let out = [
+            if a.0[0] >= b.0[0] { u64::MAX } else { 0 },
+            if a.0[1] >= b.0[1] { u64::MAX } else { 0 },
+        ];
+        unsafe { crate::mem::transmute(out) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cmpgt_pd(a: __m128d, b: __m128d) -> __m128d {
+        let out = [
+            if a.0[0] > b.0[0] { u64::MAX } else { 0 },
+            if a.0[1] > b.0[1] { u64::MAX } else { 0 },
+        ];
+        unsafe { crate::mem::transmute(out) }
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_movemask_ps(a: __m128) -> i32 {
+        let bits: [u32; 4] = unsafe { crate::mem::transmute(a) };
+        let mut mask = 0i32;
+        let mut i = 0;
+        while i < 4 {
+            if (bits[i] >> 31) != 0 {
+                mask |= 1 << i;
+            }
+            i += 1;
+        }
+        mask
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_movemask_pd(a: __m128d) -> i32 {
+        let bits: [u64; 2] = unsafe { crate::mem::transmute(a) };
+        (((bits[0] >> 63) as i32) & 1) | ((((bits[1] >> 63) as i32) & 1) << 1)
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_add_ps(a: __m128, b: __m128) -> __m128 {
+        __m128([a.0[0] + b.0[0], a.0[1] + b.0[1], a.0[2] + b.0[2], a.0[3] + b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_sub_ps(a: __m128, b: __m128) -> __m128 {
+        __m128([a.0[0] - b.0[0], a.0[1] - b.0[1], a.0[2] - b.0[2], a.0[3] - b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "sse")]
+    pub fn _mm_mul_ps(a: __m128, b: __m128) -> __m128 {
+        __m128([a.0[0] * b.0[0], a.0[1] * b.0[1], a.0[2] * b.0[2], a.0[3] * b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_add_pd(a: __m128d, b: __m128d) -> __m128d {
+        __m128d([a.0[0] + b.0[0], a.0[1] + b.0[1]])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_sub_pd(a: __m128d, b: __m128d) -> __m128d {
+        __m128d([a.0[0] - b.0[0], a.0[1] - b.0[1]])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_mul_pd(a: __m128d, b: __m128d) -> __m128d {
+        __m128d([a.0[0] * b.0[0], a.0[1] * b.0[1]])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_div_pd(a: __m128d, b: __m128d) -> __m128d {
+        __m128d([a.0[0] / b.0[0], a.0[1] / b.0[1]])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cvtps_epi32(a: __m128) -> __m128i {
+        from_i32x4([
+            round_ties_even_i32(a.0[0]),
+            round_ties_even_i32(a.0[1]),
+            round_ties_even_i32(a.0[2]),
+            round_ties_even_i32(a.0[3]),
+        ])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_cvtepi32_ps(a: __m128i) -> __m128 {
+        let v = i32x4(a);
+        __m128([v[0] as f32, v[1] as f32, v[2] as f32, v[3] as f32])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_add_epi32(a: __m128i, b: __m128i) -> __m128i {
+        let (a, b) = (i32x4(a), i32x4(b));
+        from_i32x4([
+            a[0].wrapping_add(b[0]),
+            a[1].wrapping_add(b[1]),
+            a[2].wrapping_add(b[2]),
+            a[3].wrapping_add(b[3]),
+        ])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_sub_epi32(a: __m128i, b: __m128i) -> __m128i {
+        let (a, b) = (i32x4(a), i32x4(b));
+        from_i32x4([
+            a[0].wrapping_sub(b[0]),
+            a[1].wrapping_sub(b[1]),
+            a[2].wrapping_sub(b[2]),
+            a[3].wrapping_sub(b[3]),
+        ])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub fn _mm_add_epi64(a: __m128i, b: __m128i) -> __m128i {
+        __m128i([a.0[0].wrapping_add(b.0[0]), a.0[1].wrapping_add(b.0[1])])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm_slli_epi32<const IMM8: i32>(a: __m128i) -> __m128i {
+        let v = i32x4(a);
+        let n = IMM8 as u32;
+        if n > 31 {
+            return _mm_setzero_si128();
+        }
+        from_i32x4([
+            ((v[0] as u32) << n) as i32,
+            ((v[1] as u32) << n) as i32,
+            ((v[2] as u32) << n) as i32,
+            ((v[3] as u32) << n) as i32,
+        ])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm_srai_epi32<const IMM8: i32>(a: __m128i) -> __m128i {
+        let v = i32x4(a);
+        let n = if (IMM8 as u32) > 31 { 31 } else { IMM8 as u32 };
+        from_i32x4([v[0] >> n, v[1] >> n, v[2] >> n, v[3] >> n])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm_slli_epi64<const IMM8: i32>(a: __m128i) -> __m128i {
+        let n = IMM8 as u32;
+        if n > 63 {
+            return _mm_setzero_si128();
+        }
+        __m128i([((a.0[0] as u64) << n) as i64, ((a.0[1] as u64) << n) as i64])
+    }
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm_srli_epi64<const IMM8: i32>(a: __m128i) -> __m128i {
+        let n = IMM8 as u32;
+        if n > 63 {
+            return _mm_setzero_si128();
+        }
+        __m128i([((a.0[0] as u64) >> n) as i64, ((a.0[1] as u64) >> n) as i64])
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_castsi256_ps(a: __m256i) -> __m256 {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_castps_si256(a: __m256) -> __m256i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_castsi256_pd(a: __m256i) -> __m256d {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_castpd_si256(a: __m256d) -> __m256i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_set1_ps(a: f32) -> __m256 {
+        __m256([a; 8])
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_set1_pd(a: f64) -> __m256d {
+        __m256d([a; 4])
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_and_ps(a: __m256, b: __m256) -> __m256 {
+        _mm256_castsi256_ps(_mm256_and_si256(_mm256_castps_si256(a), _mm256_castps_si256(b)))
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_and_pd(a: __m256d, b: __m256d) -> __m256d {
+        _mm256_castsi256_pd(_mm256_and_si256(_mm256_castpd_si256(a), _mm256_castpd_si256(b)))
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_blendv_pd(a: __m256d, b: __m256d, mask: __m256d) -> __m256d {
+        let mbits = _mm256_castpd_si256(mask);
+        let mut out = [0.0f64; 4];
+        let mut i = 0;
+        while i < 4 {
+            out[i] = if mbits.0[i] < 0 { b.0[i] } else { a.0[i] };
+            i += 1;
+        }
+        __m256d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    #[rustc_legacy_const_generics(2)]
+    pub fn _mm256_cmp_ps<const IMM8: i32>(a: __m256, b: __m256) -> __m256 {
+        let mut out = [0u32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = if cmp_pred_f64(a.0[i] as f64, b.0[i] as f64, IMM8) { u32::MAX } else { 0 };
+            i += 1;
+        }
+        unsafe { crate::mem::transmute(out) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    #[rustc_legacy_const_generics(2)]
+    pub fn _mm256_cmp_pd<const IMM8: i32>(a: __m256d, b: __m256d) -> __m256d {
+        let mut out = [0u64; 4];
+        let mut i = 0;
+        while i < 4 {
+            out[i] = if cmp_pred_f64(a.0[i], b.0[i], IMM8) { u64::MAX } else { 0 };
+            i += 1;
+        }
+        unsafe { crate::mem::transmute(out) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_movemask_ps(a: __m256) -> i32 {
+        let bits: [u32; 8] = unsafe { crate::mem::transmute(a) };
+        let mut mask = 0i32;
+        let mut i = 0;
+        while i < 8 {
+            if (bits[i] >> 31) != 0 {
+                mask |= 1 << i;
+            }
+            i += 1;
+        }
+        mask
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_movemask_pd(a: __m256d) -> i32 {
+        let bits: [u64; 4] = unsafe { crate::mem::transmute(a) };
+        let mut mask = 0i32;
+        let mut i = 0;
+        while i < 4 {
+            if (bits[i] >> 63) != 0 {
+                mask |= 1 << i;
+            }
+            i += 1;
+        }
+        mask
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_add_ps(a: __m256, b: __m256) -> __m256 {
+        let mut out = [0.0f32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] + b.0[i];
+            i += 1;
+        }
+        __m256(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_sub_ps(a: __m256, b: __m256) -> __m256 {
+        let mut out = [0.0f32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] - b.0[i];
+            i += 1;
+        }
+        __m256(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_mul_ps(a: __m256, b: __m256) -> __m256 {
+        let mut out = [0.0f32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] * b.0[i];
+            i += 1;
+        }
+        __m256(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_add_pd(a: __m256d, b: __m256d) -> __m256d {
+        __m256d([a.0[0] + b.0[0], a.0[1] + b.0[1], a.0[2] + b.0[2], a.0[3] + b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_sub_pd(a: __m256d, b: __m256d) -> __m256d {
+        __m256d([a.0[0] - b.0[0], a.0[1] - b.0[1], a.0[2] - b.0[2], a.0[3] - b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_mul_pd(a: __m256d, b: __m256d) -> __m256d {
+        __m256d([a.0[0] * b.0[0], a.0[1] * b.0[1], a.0[2] * b.0[2], a.0[3] * b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_div_pd(a: __m256d, b: __m256d) -> __m256d {
+        __m256d([a.0[0] / b.0[0], a.0[1] / b.0[1], a.0[2] / b.0[2], a.0[3] / b.0[3]])
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_cvtps_epi32(a: __m256) -> __m256i {
+        let mut out = [0i32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = round_ties_even_i32(a.0[i]);
+            i += 1;
+        }
+        from_i32x8(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx")]
+    pub fn _mm256_cvtepi32_ps(a: __m256i) -> __m256 {
+        let v = i32x8(a);
+        let mut out = [0.0f32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = v[i] as f32;
+            i += 1;
+        }
+        __m256(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_add_epi32(a: __m256i, b: __m256i) -> __m256i {
+        let (a, b) = (i32x8(a), i32x8(b));
+        let mut out = [0i32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a[i].wrapping_add(b[i]);
+            i += 1;
+        }
+        from_i32x8(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_sub_epi32(a: __m256i, b: __m256i) -> __m256i {
+        let (a, b) = (i32x8(a), i32x8(b));
+        let mut out = [0i32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a[i].wrapping_sub(b[i]);
+            i += 1;
+        }
+        from_i32x8(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    pub fn _mm256_add_epi64(a: __m256i, b: __m256i) -> __m256i {
+        __m256i([
+            a.0[0].wrapping_add(b.0[0]),
+            a.0[1].wrapping_add(b.0[1]),
+            a.0[2].wrapping_add(b.0[2]),
+            a.0[3].wrapping_add(b.0[3]),
+        ])
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm256_slli_epi32<const IMM8: i32>(a: __m256i) -> __m256i {
+        let n = IMM8 as u32;
+        if n > 31 {
+            return _mm256_setzero_si256();
+        }
+        let v = i32x8(a);
+        let mut out = [0i32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = ((v[i] as u32) << n) as i32;
+            i += 1;
+        }
+        from_i32x8(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm256_srai_epi32<const IMM8: i32>(a: __m256i) -> __m256i {
+        let n = if (IMM8 as u32) > 31 { 31 } else { IMM8 as u32 };
+        let v = i32x8(a);
+        let mut out = [0i32; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = v[i] >> n;
+            i += 1;
+        }
+        from_i32x8(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm256_slli_epi64<const IMM8: i32>(a: __m256i) -> __m256i {
+        let n = IMM8 as u32;
+        if n > 63 {
+            return _mm256_setzero_si256();
+        }
+        __m256i([
+            ((a.0[0] as u64) << n) as i64,
+            ((a.0[1] as u64) << n) as i64,
+            ((a.0[2] as u64) << n) as i64,
+            ((a.0[3] as u64) << n) as i64,
+        ])
+    }
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm256_srli_epi64<const IMM8: i32>(a: __m256i) -> __m256i {
+        let n = IMM8 as u32;
+        if n > 63 {
+            return _mm256_setzero_si256();
+        }
+        __m256i([
+            ((a.0[0] as u64) >> n) as i64,
+            ((a.0[1] as u64) >> n) as i64,
+            ((a.0[2] as u64) >> n) as i64,
+            ((a.0[3] as u64) >> n) as i64,
+        ])
+    }
+
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_castsi512_ps(a: __m512i) -> __m512 {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_castps_si512(a: __m512) -> __m512i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_castsi512_pd(a: __m512i) -> __m512d {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_castpd_si512(a: __m512d) -> __m512i {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_set1_ps(a: f32) -> __m512 {
+        __m512([a; 16])
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_set1_pd(a: f64) -> __m512d {
+        __m512d([a; 8])
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    #[rustc_legacy_const_generics(2)]
+    pub fn _mm512_cmp_ps_mask<const IMM8: i32>(a: __m512, b: __m512) -> __mmask16 {
+        bit_lanes!(16, u16, |i| cmp_pred_f64(a.0[i] as f64, b.0[i] as f64, IMM8))
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    #[rustc_legacy_const_generics(2)]
+    pub fn _mm512_cmp_pd_mask<const IMM8: i32>(a: __m512d, b: __m512d) -> __mmask8 {
+        bit_lanes!(8, u8, |i| cmp_pred_f64(a.0[i], b.0[i], IMM8))
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_add_ps(a: __m512, b: __m512) -> __m512 {
+        let mut out = [0.0f32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = a.0[i] + b.0[i];
+            i += 1;
+        }
+        __m512(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_sub_ps(a: __m512, b: __m512) -> __m512 {
+        let mut out = [0.0f32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = a.0[i] - b.0[i];
+            i += 1;
+        }
+        __m512(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_mul_ps(a: __m512, b: __m512) -> __m512 {
+        let mut out = [0.0f32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = a.0[i] * b.0[i];
+            i += 1;
+        }
+        __m512(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_fmadd_ps(a: __m512, b: __m512, c: __m512) -> __m512 {
+        let mut out = [0.0f32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = ((a.0[i] as f64) * (b.0[i] as f64) + (c.0[i] as f64)) as f32;
+            i += 1;
+        }
+        __m512(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_add_pd(a: __m512d, b: __m512d) -> __m512d {
+        let mut out = [0.0f64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] + b.0[i];
+            i += 1;
+        }
+        __m512d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_sub_pd(a: __m512d, b: __m512d) -> __m512d {
+        let mut out = [0.0f64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] - b.0[i];
+            i += 1;
+        }
+        __m512d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_mul_pd(a: __m512d, b: __m512d) -> __m512d {
+        let mut out = [0.0f64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] * b.0[i];
+            i += 1;
+        }
+        __m512d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_div_pd(a: __m512d, b: __m512d) -> __m512d {
+        let mut out = [0.0f64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] / b.0[i];
+            i += 1;
+        }
+        __m512d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_fmadd_pd(a: __m512d, b: __m512d, c: __m512d) -> __m512d {
+        let mut out = [0.0f64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i] * b.0[i] + c.0[i];
+            i += 1;
+        }
+        __m512d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_mask_blend_pd(k: __mmask8, a: __m512d, b: __m512d) -> __m512d {
+        let mut out = [0.0f64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = if bit_set!(k, i) { b.0[i] } else { a.0[i] };
+            i += 1;
+        }
+        __m512d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_mask_add_pd(src: __m512d, k: __mmask8, a: __m512d, b: __m512d) -> __m512d {
+        let mut out = [0.0f64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = if bit_set!(k, i) { a.0[i] + b.0[i] } else { src.0[i] };
+            i += 1;
+        }
+        __m512d(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_cvtps_epi32(a: __m512) -> __m512i {
+        let mut out = [0i32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = round_ties_even_i32(a.0[i]);
+            i += 1;
+        }
+        from_i32x16(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_cvtepi32_ps(a: __m512i) -> __m512 {
+        let v = i32x16(a);
+        let mut out = [0.0f32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = v[i] as f32;
+            i += 1;
+        }
+        __m512(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_add_epi32(a: __m512i, b: __m512i) -> __m512i {
+        let (a, b) = (i32x16(a), i32x16(b));
+        let mut out = [0i32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = a[i].wrapping_add(b[i]);
+            i += 1;
+        }
+        from_i32x16(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_sub_epi32(a: __m512i, b: __m512i) -> __m512i {
+        let (a, b) = (i32x16(a), i32x16(b));
+        let mut out = [0i32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = a[i].wrapping_sub(b[i]);
+            i += 1;
+        }
+        from_i32x16(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    pub fn _mm512_add_epi64(a: __m512i, b: __m512i) -> __m512i {
+        let mut out = [0i64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = a.0[i].wrapping_add(b.0[i]);
+            i += 1;
+        }
+        __m512i(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm512_slli_epi32<const IMM8: u32>(a: __m512i) -> __m512i {
+        if IMM8 > 31 {
+            return _mm512_setzero_si512();
+        }
+        let v = i32x16(a);
+        let mut out = [0i32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = ((v[i] as u32) << IMM8) as i32;
+            i += 1;
+        }
+        from_i32x16(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm512_srai_epi32<const IMM8: u32>(a: __m512i) -> __m512i {
+        let n = if IMM8 > 31 { 31 } else { IMM8 };
+        let v = i32x16(a);
+        let mut out = [0i32; 16];
+        let mut i = 0;
+        while i < 16 {
+            out[i] = v[i] >> n;
+            i += 1;
+        }
+        from_i32x16(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm512_slli_epi64<const IMM8: u32>(a: __m512i) -> __m512i {
+        if IMM8 > 63 {
+            return _mm512_setzero_si512();
+        }
+        let mut out = [0i64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = ((a.0[i] as u64) << IMM8) as i64;
+            i += 1;
+        }
+        __m512i(out)
+    }
+    #[inline]
+    #[target_feature(enable = "avx512f")]
+    #[rustc_legacy_const_generics(1)]
+    pub fn _mm512_srli_epi64<const IMM8: u32>(a: __m512i) -> __m512i {
+        if IMM8 > 63 {
+            return _mm512_setzero_si512();
+        }
+        let mut out = [0i64; 8];
+        let mut i = 0;
+        while i < 8 {
+            out[i] = ((a.0[i] as u64) >> IMM8) as i64;
+            i += 1;
+        }
+        __m512i(out)
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -2793,11 +3670,37 @@ pub mod aarch64 {
             }
         })
     }
-    pub fn vshrq_n_s32(a: int32x4_t, n: i32) -> int32x4_t {
-        lanes!(4, int32x4_t, |i| a.0[i] >> (n as u32))
+    #[inline]
+    #[rustc_legacy_const_generics(1)]
+    pub fn vshrq_n_s32<const N: i32>(a: int32x4_t) -> int32x4_t {
+        const {
+            assert!(N >= 1 && N <= 32);
+        }
+        lanes!(4, int32x4_t, |i| if N == 32 { a.0[i] >> 31 } else { a.0[i] >> (N as u32) })
     }
-    pub fn vshlq_n_s32(a: int32x4_t, n: i32) -> int32x4_t {
-        lanes!(4, int32x4_t, |i| a.0[i].wrapping_shl(n as u32))
+    #[inline]
+    #[rustc_legacy_const_generics(1)]
+    pub fn vshlq_n_s32<const N: i32>(a: int32x4_t) -> int32x4_t {
+        const {
+            assert!(N >= 0 && N < 32);
+        }
+        lanes!(4, int32x4_t, |i| a.0[i].wrapping_shl(N as u32))
+    }
+    #[inline]
+    #[rustc_legacy_const_generics(1)]
+    pub fn vshlq_n_u64<const N: i32>(a: uint64x2_t) -> uint64x2_t {
+        const {
+            assert!(N >= 0 && N < 64);
+        }
+        lanes!(2, uint64x2_t, |i| a.0[i] << (N as u32))
+    }
+    #[inline]
+    #[rustc_legacy_const_generics(1)]
+    pub fn vshrq_n_s64<const N: i32>(a: int64x2_t) -> int64x2_t {
+        const {
+            assert!(N >= 1 && N <= 64);
+        }
+        lanes!(2, int64x2_t, |i| if N == 64 { a.0[i] >> 63 } else { a.0[i] >> (N as u32) })
     }
     pub fn vrsraq_n_s32(a: int32x4_t, b: int32x4_t, n: i32) -> int32x4_t {
         lanes!(4, int32x4_t, |i| {
@@ -2845,6 +3748,11 @@ pub mod aarch64 {
     #[target_feature(enable = "neon")]
     pub fn vaddq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
         lanes!(4, uint32x4_t, |i| a.0[i].wrapping_add(b.0[i]))
+    }
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub fn vaddq_u64(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| a.0[i].wrapping_add(b.0[i]))
     }
 
     pub fn vreinterpretq_u32_s32(a: int32x4_t) -> uint32x4_t {
@@ -3402,6 +4310,10 @@ pub mod aarch64 {
         lanes!(4, uint32x4_t, |i| if a.0[i] >= b.0[i] { u32::MAX } else { 0 })
     }
 
+    pub fn vcgeq_u64(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] >= b.0[i] { u64::MAX } else { 0 })
+    }
+
     pub fn vcgtq_f32(a: float32x4_t, b: float32x4_t) -> uint32x4_t {
         lanes!(4, uint32x4_t, |i| if a.0[i] > b.0[i] { u32::MAX } else { 0 })
     }
@@ -3490,6 +4402,10 @@ pub mod aarch64 {
         lanes!(4, uint32x4_t, |i| if a.0[i] < b.0[i] { u32::MAX } else { 0 })
     }
 
+    pub fn vcltq_u64(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| if a.0[i] < b.0[i] { u64::MAX } else { 0 })
+    }
+
     pub fn vcombine_s8(a: int8x8_t, b: int8x8_t) -> int8x16_t {
         lanes!(16, int8x16_t, |i| if i < 8 { a.0[i] } else { b.0[i - 8] })
     }
@@ -3548,6 +4464,10 @@ pub mod aarch64 {
 
     pub fn veorq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
         lanes!(4, uint32x4_t, |i| a.0[i] ^ b.0[i])
+    }
+
+    pub fn veorq_u64(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| a.0[i] ^ b.0[i])
     }
 
     pub fn vfmsq_f64(a: float64x2_t, b: float64x2_t, c: float64x2_t) -> float64x2_t {
@@ -3772,6 +4692,10 @@ pub mod aarch64 {
         lanes!(4, uint32x4_t, |i| a.0[i] | b.0[i])
     }
 
+    pub fn vorrq_u64(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| a.0[i] | b.0[i])
+    }
+
     pub fn vrecpeq_f32(a: float32x4_t) -> float32x4_t {
         lanes_f32!(4, float32x4_t, |i| 1.0 / a.0[i])
     }
@@ -3784,7 +4708,15 @@ pub mod aarch64 {
         unsafe { crate::mem::transmute(a) }
     }
 
+    pub fn vreinterpretq_f32_u32(a: uint32x4_t) -> float32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
     pub fn vreinterpretq_f64_f32(a: float32x4_t) -> float64x2_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_f64_u64(a: uint64x2_t) -> float64x2_t {
         unsafe { crate::mem::transmute(a) }
     }
 
@@ -3832,9 +4764,17 @@ pub mod aarch64 {
         unsafe { crate::mem::transmute(a) }
     }
 
+    pub fn vreinterpretq_u32_u64(a: uint64x2_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
     #[inline]
     #[target_feature(enable = "neon")]
     pub fn vreinterpretq_u32_u8(a: uint8x16_t) -> uint32x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+
+    pub fn vreinterpretq_u64_f64(a: float64x2_t) -> uint64x2_t {
         unsafe { crate::mem::transmute(a) }
     }
 
@@ -4076,6 +5016,10 @@ pub mod aarch64 {
 
     pub fn vsubq_u32(a: uint32x4_t, b: uint32x4_t) -> uint32x4_t {
         lanes!(4, uint32x4_t, |i| a.0[i].wrapping_sub(b.0[i]))
+    }
+
+    pub fn vsubq_u64(a: uint64x2_t, b: uint64x2_t) -> uint64x2_t {
+        lanes!(2, uint64x2_t, |i| a.0[i].wrapping_sub(b.0[i]))
     }
 
     pub fn vuzp1q_f32(a: float32x4_t, b: float32x4_t) -> float32x4_t {

@@ -1,8 +1,9 @@
 # bootstrap
 
-Source for the three language units: `core/`, `alloc/` and `compiler_builtins/`. Each is a bare
-`src/` directory. `core` is a `#![no_core]` subset, enough for the in-repo bootstrap units and
-not yet for third-party crates.
+Source for the bootstrap units: `core/`, `alloc/`, `compiler_builtins/` and `libm-rs/`. `core` is
+a `#![no_core]` subset, enough for the in-repo bootstrap units and not yet for arbitrary
+third-party crates. `libm-rs` is the `#![no_std]` IEEE-754 scalar and SIMD vector math crate used
+by `ekostd`, `compiler_builtins` and `ekod`.
 
 There is no build harness here. The script that compiled a hand-made unit list with rustc and
 then with ekod (`build.ts`, with `units-from-cargo.ts` and `sources.json`) was removed on
