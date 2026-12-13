@@ -21,6 +21,8 @@ use crate::path::Path;
 pub struct Output {
     /// The exit status: 0 is success.
     pub code: i32,
+    /// Raw `waitpid` status word (`WIFEXITED`, `WTERMSIG`, `WCOREDUMP`, `WIFSTOPPED`, `WIFCONTINUED`).
+    pub raw_status: i32,
     /// Everything it wrote to stdout.
     pub stdout: Vec<u8>,
     /// Everything it wrote to stderr.
@@ -344,6 +346,10 @@ pub struct Command {
     stderr_cfg: StdioKind,
     /// The child's working directory, NUL-terminated; empty means it inherits this process's.
     cwd: Vec<u8>,
+    /// Optional explicit process group ID (`None` puts the child in its own group `setpgid(0, 0)`).
+    pgroup: Option<libc::pid_t>,
+    /// Optional explicit `argv[0]` override (`None` uses `self.program`).
+    arg0: Vec<u8>,
     invalid_input: bool,
 }
 
@@ -632,6 +638,7 @@ unsafe fn exec_child(
     argv: &[*const libc::c_char],
     envp: &[*const libc::c_char],
     cwd: &[u8],
+    pgroup: Option<libc::pid_t>,
 ) -> libc::c_int {
     unsafe {
         // Before the pipe ends move and before any candidate is tried, so a relative program
@@ -639,10 +646,16 @@ unsafe fn exec_child(
         if !cwd.is_empty() && libc::chdir(cwd.as_ptr().cast()) != 0 {
             return 127;
         }
-        // Its own process group, so that killing it kills what it started. A compiler
-        // driver spawns real work and a signal sent to the driver alone orphans that
-        // work, which keeps running against a deadline nobody is watching any more.
-        libc::setpgid(0, 0);
+        // Its own process group by default (`pgid = 0`), or the caller's explicit process group
+        // (`CommandExt::process_group`), so that killing it kills what it started.
+        let pgid = pgroup.unwrap_or(0);
+        if pgroup.is_some() {
+            if libc::setpgid(0, pgid) != 0 {
+                return 127;
+            }
+        } else {
+            libc::setpgid(0, 0);
+        }
 
         // **Move redirected descriptors clear of 0, 1 and 2 before anything is dup2'd onto
         // those.**
@@ -693,6 +706,59 @@ impl Command {
             stdout_cfg: StdioKind::Piped,
             stderr_cfg: StdioKind::Piped,
             cwd: Vec::new(),
+            pgroup: None,
+            arg0: Vec::new(),
+        }
+    }
+
+    /// Set the process group ID (`setpgid(0, pgroup)`) the child joins before `execve`.
+    pub fn process_group(&mut self, pgroup: i32) -> &mut Self {
+        if pgroup < 0 {
+            self.invalid_input = true;
+        } else {
+            self.pgroup = Some(pgroup);
+        }
+        self
+    }
+
+    /// Override `argv[0]` passed to `execve` without changing the program path searched.
+    pub fn arg0(&mut self, arg: impl AsRef<[u8]>) -> &mut Self {
+        let bytes = arg.as_ref();
+        if bytes.is_empty() || contains_byte(bytes, 0) {
+            self.invalid_input = true;
+        } else {
+            self.arg0.clear();
+            self.arg0.extend_from_slice(bytes);
+        }
+        self
+    }
+
+    /// Replace the current process image directly (`execve`) without forking.
+    ///
+    /// Always returns an [`crate::Errno`] because a successful `execve` never returns.
+    pub fn exec(&mut self) -> crate::Errno {
+        if self.invalid_input {
+            return crate::Errno(libc::EINVAL);
+        }
+        let Some(image) = self.exec_image() else {
+            return crate::Errno(libc::ENOENT);
+        };
+        unsafe {
+            if !self.cwd.is_empty() && libc::chdir(self.cwd.as_ptr().cast()) != 0 {
+                return crate::Errno::current();
+            }
+            if let Some(pgid) = self.pgroup {
+                if libc::setpgid(0, pgid) != 0 {
+                    return crate::Errno::current();
+                }
+            }
+            let count = image.tries_offsets.len();
+            let mut i = 0usize;
+            while i < count {
+                exec_one_candidate(&image.tries_buf, image.tries_offsets[i], &image.argv, &image.envp);
+                i += 1;
+            }
+            crate::Errno::current()
         }
     }
 
@@ -828,7 +894,8 @@ impl Command {
     }
 
     fn build_argv_buf(&self, buf: &mut Vec<u8>, offsets: &mut Vec<usize>) {
-        push_nul_entry(buf, offsets, &self.program);
+        let first = if self.arg0.is_empty() { &self.program } else { &self.arg0 };
+        push_nul_entry(buf, offsets, first);
         let base = buf.len();
         buf.extend_from_slice(&self.args_buf);
         let count = self.args_offsets.len();
@@ -870,6 +937,7 @@ impl Command {
                     &image.argv,
                     &image.envp,
                     &self.cwd,
+                    self.pgroup,
                 );
                 libc::_exit(code);
             }
@@ -992,9 +1060,20 @@ pub struct Child {
     err_done: bool,
     /// Kept once it has been waited on, because `waitpid` answers only once.
     status: Option<i32>,
+    /// Raw `waitpid` status word recorded alongside `status`.
+    raw_status: Option<i32>,
 }
 
 impl Child {
+    /// The OS-assigned process identifier.
+    pub fn id(&self) -> u32 {
+        self.pid as u32
+    }
+
+    /// The raw `waitpid` status word once the child has been reaped by [`Child::wait`] or [`Child::try_wait`].
+    pub fn raw_wait_status(&self) -> Option<i32> {
+        self.raw_status
+    }
     /// Whether both output pipes have reached end of file (or were not piped).
     ///
     /// **Not the same as having exited.** A program can close its output and keep running, which
@@ -1119,8 +1198,9 @@ impl Child {
             }
             // A negative return here is `ECHILD` or a bad pid: there is no status to report and
             // nothing further to wait for, so -1 is recorded and the caller stops asking.
-            let code = if r < 0 { -1 } else { exit_code(status) };
+            let (code, raw) = if r < 0 { (-1, -1) } else { (exit_code(status), status) };
             self.status = Some(code);
+            self.raw_status = Some(raw);
             return Some(code);
         }
     }
@@ -1161,7 +1241,16 @@ impl Child {
 
     /// What it said, with the code the caller got from `wait`.
     pub fn into_output(&self, code: i32) -> Output {
-        Output { code, stdout: self.out_buf.clone(), stderr: self.err_buf.clone() }
+        let raw_status = self.raw_status.unwrap_or_else(|| {
+            if code >= 0 && code < 128 {
+                (code & 0xff) << 8
+            } else if code >= 128 && code < 256 {
+                (code - 128) & 0x7f
+            } else {
+                -1
+            }
+        });
+        Output { code, raw_status, stdout: self.out_buf.clone(), stderr: self.err_buf.clone() }
     }
 }
 
@@ -1243,5 +1332,16 @@ fn parent_side(pid: libc::pid_t, in_pipe: Option<RawPipe>, out_pipe: Option<RawP
         }
         None => (None, true),
     };
-    Child { pid, stdin, stdout, stderr, out_buf: Vec::new(), err_buf: Vec::new(), out_done, err_done, status: None }
+    Child {
+        pid,
+        stdin,
+        stdout,
+        stderr,
+        out_buf: Vec::new(),
+        err_buf: Vec::new(),
+        out_done,
+        err_done,
+        status: None,
+        raw_status: None,
+    }
 }

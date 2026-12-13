@@ -934,6 +934,10 @@ pub unsafe fn getpid() -> i32 {
     1
 }
 
+pub unsafe fn getppid() -> i32 {
+    1
+}
+
 pub unsafe fn getuid() -> uid_t {
     0
 }

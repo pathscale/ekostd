@@ -978,6 +978,10 @@ pub unsafe fn getpid() -> i32 {
     ::libc_rs::process::getpid()
 }
 
+pub unsafe fn getppid() -> i32 {
+    ::libc_rs::process::getppid()
+}
+
 pub unsafe fn getuid() -> uid_t {
     ::libc_rs::process::getuid()
 }

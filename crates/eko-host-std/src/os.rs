@@ -312,8 +312,85 @@ pub mod unix {
         pub use super::ffi::{OsStrExt, OsStringExt};
         pub use super::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
         pub use super::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+        pub use super::process::{CommandExt, ExitStatusExt};
     }
 
-    // No process extension traits are required by the default cc build.
-    pub mod process {}
+    pub mod process {
+        use crate::ffi::OsStr;
+        use crate::io;
+        use crate::process::{Command, ExitStatus};
+
+        pub fn parent_id() -> u32 {
+            (unsafe { eko::libc_lite::getppid() }) as u32
+        }
+
+        pub trait CommandExt {
+            fn process_group(&mut self, pgroup: i32) -> &mut Command;
+            fn arg0<S: AsRef<OsStr>>(&mut self, arg: S) -> &mut Command;
+            fn exec(&mut self) -> io::Error;
+        }
+
+        impl CommandExt for Command {
+            fn process_group(&mut self, pgroup: i32) -> &mut Command {
+                self.set_process_group(pgroup);
+                self
+            }
+
+            fn arg0<S: AsRef<OsStr>>(&mut self, arg: S) -> &mut Command {
+                self.set_arg0(arg.as_ref().to_os_string());
+                self
+            }
+
+            fn exec(&mut self) -> io::Error {
+                self.exec_replace()
+            }
+        }
+
+        pub trait ExitStatusExt {
+            fn from_raw(raw: i32) -> Self;
+            fn into_raw(self) -> i32;
+            fn signal(&self) -> Option<i32>;
+            fn core_dumped(&self) -> bool;
+            fn stopped_signal(&self) -> Option<i32>;
+            fn continued(&self) -> bool;
+        }
+
+        impl ExitStatusExt for ExitStatus {
+            fn from_raw(raw: i32) -> ExitStatus {
+                ExitStatus::from_wait_status(raw)
+            }
+
+            fn into_raw(self) -> i32 {
+                self.raw
+            }
+
+            fn signal(&self) -> Option<i32> {
+                if self.raw < 0 {
+                    return None;
+                }
+                let wstop = self.raw & 0x7f;
+                if wstop != 0 && wstop != 0x7f {
+                    Some(wstop)
+                } else {
+                    None
+                }
+            }
+
+            fn core_dumped(&self) -> bool {
+                self.signal().is_some() && (self.raw & 0x80) != 0
+            }
+
+            fn stopped_signal(&self) -> Option<i32> {
+                if self.raw >= 0 && (self.raw & 0xff) == 0x7f {
+                    Some((self.raw >> 8) & 0xff)
+                } else {
+                    None
+                }
+            }
+
+            fn continued(&self) -> bool {
+                self.raw == 0xffff
+            }
+        }
+    }
 }

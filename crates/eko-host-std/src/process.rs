@@ -88,17 +88,33 @@ pub fn __eko_main<T: Termination>(main: fn() -> T) -> ! {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ExitStatus {
-    code: i32,
+    pub(crate) raw: i32,
 }
 
 impl ExitStatus {
+    pub(crate) const fn from_wait_status(raw: i32) -> ExitStatus {
+        ExitStatus { raw }
+    }
+
+    pub(crate) const fn from_code_and_raw(code: i32, raw: Option<i32>) -> ExitStatus {
+        if let Some(r) = raw {
+            ExitStatus { raw: r }
+        } else if code >= 0 && code < 128 {
+            ExitStatus { raw: (code & 0xff) << 8 }
+        } else if code >= 128 && code < 256 {
+            ExitStatus { raw: (code - 128) & 0x7f }
+        } else {
+            ExitStatus { raw: -1 }
+        }
+    }
+
     pub fn success(&self) -> bool {
-        self.code == 0
+        self.raw == 0
     }
 
     pub fn code(&self) -> Option<i32> {
-        if self.code >= 0 && self.code < 128 {
-            Some(self.code)
+        if self.raw >= 0 && (self.raw & 0x7f) == 0 {
+            Some((self.raw >> 8) & 0xff)
         } else {
             None
         }
@@ -107,7 +123,13 @@ impl ExitStatus {
 
 impl fmt::Display for ExitStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "exit status: {}", self.code)
+        if let Some(code) = self.code() {
+            write!(f, "exit status: {}", code)
+        } else if self.raw >= 0 && ((self.raw & 0x7f) + 1) >> 1 > 0 {
+            write!(f, "signal: {}", self.raw & 0x7f)
+        } else {
+            write!(f, "exit status: {}", self.raw)
+        }
     }
 }
 
@@ -118,14 +140,15 @@ pub struct Output {
     pub stderr: Vec<u8>,
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Debug)]
 enum StdioCfg {
     Inherit,
     Null,
     Piped,
+    Owned(crate::os::fd::OwnedFd),
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Debug)]
 pub struct Stdio(StdioCfg);
 
 impl Stdio {
@@ -139,12 +162,53 @@ impl Stdio {
         Stdio(StdioCfg::Piped)
     }
 
-    fn to_eko(self) -> eko::command::Stdio {
-        match self.0 {
-            StdioCfg::Inherit => eko::command::Stdio::inherit(),
-            StdioCfg::Null => eko::command::Stdio::null(),
-            StdioCfg::Piped => eko::command::Stdio::piped(),
+    fn to_eko(&self) -> io::Result<eko::command::Stdio> {
+        match &self.0 {
+            StdioCfg::Inherit => Ok(eko::command::Stdio::inherit()),
+            StdioCfg::Null => Ok(eko::command::Stdio::null()),
+            StdioCfg::Piped => Ok(eko::command::Stdio::piped()),
+            StdioCfg::Owned(fd) => {
+                use crate::os::fd::{AsFd, IntoRawFd};
+                let duped = fd.as_fd().try_clone_to_owned()?;
+                Ok(unsafe { eko::command::Stdio::from_raw_fd(duped.into_raw_fd()) })
+            }
         }
+    }
+}
+
+impl From<crate::os::fd::OwnedFd> for Stdio {
+    fn from(fd: crate::os::fd::OwnedFd) -> Stdio {
+        Stdio(StdioCfg::Owned(fd))
+    }
+}
+
+impl From<crate::fs::File> for Stdio {
+    fn from(file: crate::fs::File) -> Stdio {
+        Stdio(StdioCfg::Owned(crate::os::fd::OwnedFd::from(file)))
+    }
+}
+
+impl From<ChildStdout> for Stdio {
+    fn from(out: ChildStdout) -> Stdio {
+        use crate::os::fd::{FromRawFd, IntoRawFd};
+        Stdio(StdioCfg::Owned(unsafe {
+            crate::os::fd::OwnedFd::from_raw_fd(out.into_raw_fd())
+        }))
+    }
+}
+
+impl From<ChildStderr> for Stdio {
+    fn from(err: ChildStderr) -> Stdio {
+        use crate::os::fd::{FromRawFd, IntoRawFd};
+        Stdio(StdioCfg::Owned(unsafe {
+            crate::os::fd::OwnedFd::from_raw_fd(err.into_raw_fd())
+        }))
+    }
+}
+
+impl crate::os::fd::FromRawFd for Stdio {
+    unsafe fn from_raw_fd(fd: crate::os::fd::RawFd) -> Stdio {
+        Stdio(StdioCfg::Owned(unsafe { crate::os::fd::OwnedFd::from_raw_fd(fd) }))
     }
 }
 
@@ -189,13 +253,20 @@ pub struct Child {
 }
 
 impl Child {
+    pub fn id(&self) -> u32 {
+        self.inner.id()
+    }
+
     pub fn wait(&mut self) -> io::Result<ExitStatus> {
         let code = self.inner.wait();
-        Ok(ExitStatus { code })
+        Ok(ExitStatus::from_code_and_raw(code, self.inner.raw_wait_status()))
     }
 
     pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
-        Ok(self.inner.try_wait().map(|code| ExitStatus { code }))
+        Ok(self
+            .inner
+            .try_wait()
+            .map(|code| ExitStatus::from_code_and_raw(code, self.inner.raw_wait_status())))
     }
 
     pub fn kill(&mut self) -> io::Result<()> {
@@ -221,10 +292,12 @@ impl Child {
 #[derive(Debug)]
 pub struct Command {
     program: OsString,
+    arg0: Option<OsString>,
     args: Vec<OsString>,
     envs: Vec<(OsString, Option<OsString>)>,
     env_clear: bool,
     cwd: Option<PathBuf>,
+    pgroup: Option<i32>,
     stdin: Option<Stdio>,
     stdout: Option<Stdio>,
     stderr: Option<Stdio>,
@@ -234,13 +307,30 @@ impl Command {
     pub fn new<S: AsRef<OsStr>>(program: S) -> Command {
         Command {
             program: program.as_ref().to_os_string(),
+            arg0: None,
             args: Vec::new(),
             envs: Vec::new(),
             env_clear: false,
             cwd: None,
+            pgroup: None,
             stdin: None,
             stdout: None,
             stderr: None,
+        }
+    }
+
+    pub(crate) fn set_process_group(&mut self, pgroup: i32) {
+        self.pgroup = Some(pgroup);
+    }
+
+    pub(crate) fn set_arg0(&mut self, arg: OsString) {
+        self.arg0 = Some(arg);
+    }
+
+    pub(crate) fn exec_replace(&mut self) -> io::Error {
+        match self.build_eko(Stdio::inherit(), Stdio::inherit(), Stdio::inherit()) {
+            Ok(mut cmd) => Error::from_errno(cmd.exec()),
+            Err(err) => err,
         }
     }
 
@@ -329,10 +419,16 @@ impl Command {
         default_stdin: Stdio,
         default_stdout: Stdio,
         default_stderr: Stdio,
-    ) -> eko::command::Command {
+    ) -> io::Result<eko::command::Command> {
         let mut cmd = eko::command::Command::new(eko::path::Path::new(
             self.program.as_encoded_bytes(),
         ));
+        if let Some(ref a0) = self.arg0 {
+            cmd.arg0(a0.as_encoded_bytes());
+        }
+        if let Some(pg) = self.pgroup {
+            cmd.process_group(pg);
+        }
         for a in &self.args {
             cmd = cmd.arg(a.as_encoded_bytes());
         }
@@ -373,14 +469,14 @@ impl Command {
                 }
             }
         }
-        cmd.stdin(self.stdin.unwrap_or(default_stdin).to_eko());
-        cmd.stdout(self.stdout.unwrap_or(default_stdout).to_eko());
-        cmd.stderr(self.stderr.unwrap_or(default_stderr).to_eko());
-        cmd
+        cmd.stdin(self.stdin.as_ref().unwrap_or(&default_stdin).to_eko()?);
+        cmd.stdout(self.stdout.as_ref().unwrap_or(&default_stdout).to_eko()?);
+        cmd.stderr(self.stderr.as_ref().unwrap_or(&default_stderr).to_eko()?);
+        Ok(cmd)
     }
 
     pub fn spawn(&mut self) -> io::Result<Child> {
-        let cmd = self.build_eko(Stdio::inherit(), Stdio::inherit(), Stdio::inherit());
+        let cmd = self.build_eko(Stdio::inherit(), Stdio::inherit(), Stdio::inherit())?;
         let mut inner = cmd.spawn().ok_or_else(|| Error::from(ErrorKind::Other))?;
         let stdin = inner.stdin.take().map(|inner| ChildStdin { inner });
         let stdout = inner.stdout.take().map(|inner| ChildStdout { inner });
@@ -389,10 +485,10 @@ impl Command {
     }
 
     pub fn output(&mut self) -> io::Result<Output> {
-        let cmd = self.build_eko(Stdio::null(), Stdio::piped(), Stdio::piped());
+        let cmd = self.build_eko(Stdio::null(), Stdio::piped(), Stdio::piped())?;
         let out = cmd.output().ok_or_else(|| Error::from(ErrorKind::Other))?;
         Ok(Output {
-            status: ExitStatus { code: out.code },
+            status: ExitStatus::from_wait_status(out.raw_status),
             stdout: out.stdout,
             stderr: out.stderr,
         })
