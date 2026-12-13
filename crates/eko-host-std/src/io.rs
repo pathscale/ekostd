@@ -386,6 +386,12 @@ impl<T> Take<T> {
     pub fn into_inner(self) -> T {
         self.inner
     }
+    pub fn get_ref(&self) -> &T {
+        &self.inner
+    }
+    pub fn get_mut(&mut self) -> &mut T {
+        &mut self.inner
+    }
 }
 
 impl<T: Read> Read for Take<T> {
@@ -397,6 +403,23 @@ impl<T: Read> Read for Take<T> {
         let n = self.inner.read(&mut buf[..max])?;
         self.limit -= n as u64;
         Ok(n)
+    }
+}
+
+impl<T: BufRead> BufRead for Take<T> {
+    fn fill_buf(&mut self) -> Result<&[u8]> {
+        if self.limit == 0 {
+            return Ok(&[]);
+        }
+        let buf = self.inner.fill_buf()?;
+        let cap = buf.len().min(self.limit as usize);
+        Ok(&buf[..cap])
+    }
+
+    fn consume(&mut self, amt: usize) {
+        let amt = amt.min(self.limit as usize);
+        self.limit -= amt as u64;
+        self.inner.consume(amt);
     }
 }
 

@@ -30,7 +30,38 @@ pub mod sync;
 pub mod thread;
 
 pub use core::any;
-pub use core::arch;
+
+#[doc(hidden)]
+#[inline]
+pub fn __aarch64_feature_detected(feature: &str) -> bool {
+    eko::cpu::aarch64_feature_detected(feature)
+}
+
+#[doc(hidden)]
+#[inline]
+pub fn __x86_feature_detected(feature: &str) -> bool {
+    eko::cpu::x86_feature_detected(feature)
+}
+
+#[macro_export]
+macro_rules! is_aarch64_feature_detected {
+    ($feat:tt $(,)?) => {
+        cfg!(target_feature = $feat) || $crate::__aarch64_feature_detected($feat)
+    };
+}
+
+#[macro_export]
+macro_rules! is_x86_feature_detected {
+    ($feat:tt $(,)?) => {
+        cfg!(target_feature = $feat) || $crate::__x86_feature_detected($feat)
+    };
+}
+
+pub mod arch {
+    pub use core::arch::*;
+    pub use crate::is_aarch64_feature_detected;
+    pub use crate::is_x86_feature_detected;
+}
 pub use core::array;
 pub mod ascii {
     pub use core::ascii::*;

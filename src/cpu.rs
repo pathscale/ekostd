@@ -154,6 +154,160 @@ fn detect_aarch64() -> Aarch64Features {
     Aarch64Features::default()
 }
 
+/// Memoized runtime feature check backing `std::arch::is_aarch64_feature_detected!`.
+#[cfg(target_arch = "aarch64")]
+pub fn aarch64_feature_detected(feature: &str) -> bool {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    const INIT: u64 = 1u64 << 63;
+    const BIT_NEON: u32 = 0;
+    const BIT_FP: u32 = 1;
+    const BIT_CRC: u32 = 2;
+    const BIT_PMULL: u32 = 3;
+    const BIT_AES: u32 = 4;
+    const BIT_SHA2: u32 = 5;
+    const BIT_SHA3: u32 = 6;
+    const BIT_LSE: u32 = 7;
+    const BIT_FP16: u32 = 8;
+    const BIT_DOTPROD: u32 = 9;
+    const BIT_I8MM: u32 = 10;
+    const BIT_BF16: u32 = 11;
+    const BIT_BTI: u32 = 12;
+    const BIT_PAUTH: u32 = 13;
+    const BIT_SME: u32 = 14;
+    const BIT_SME2: u32 = 15;
+    const BIT_RDM: u32 = 16;
+    const BIT_RCPC: u32 = 17;
+    const BIT_RCPC2: u32 = 18;
+    const BIT_FCMA: u32 = 19;
+    const BIT_JSCVT: u32 = 20;
+    const BIT_FHM: u32 = 21;
+    const BIT_DIT: u32 = 22;
+    const BIT_DPB: u32 = 23;
+    const BIT_DPB2: u32 = 24;
+    const BIT_SB: u32 = 25;
+    const BIT_SSBS: u32 = 26;
+    const BIT_FRINTTS: u32 = 27;
+    const BIT_FLAGM: u32 = 28;
+
+    static CACHE: AtomicU64 = AtomicU64::new(0);
+
+    let mut mask = CACHE.load(Ordering::Relaxed);
+    if (mask & INIT) == 0 {
+        let base = detect_aarch64();
+        let mut m = INIT;
+        let mut set = |b: u32, v: bool| {
+            if v {
+                m |= 1u64 << b;
+            }
+        };
+        set(BIT_LSE, base.lse);
+        set(BIT_FP16, base.fp16);
+        set(BIT_DOTPROD, base.dotprod);
+        set(BIT_I8MM, base.i8mm);
+        set(BIT_BF16, base.bf16);
+        set(BIT_BTI, base.bti);
+        set(BIT_PAUTH, base.pauth);
+        set(BIT_SME, base.sme);
+        set(BIT_SME2, base.sme2);
+
+        #[cfg(all(target_vendor = "apple", not(any(target_os = "none", target_os = "uefi"))))]
+        {
+            set(BIT_NEON, sysctl_flag(c"hw.optional.arm.AdvSIMD") || sysctl_flag(c"hw.optional.neon"));
+            set(BIT_FP, sysctl_flag(c"hw.optional.floatingpoint"));
+            set(BIT_CRC, sysctl_flag(c"hw.optional.arm.FEAT_CRC32") || sysctl_flag(c"hw.optional.armv8_crc32"));
+            set(BIT_PMULL, sysctl_flag(c"hw.optional.arm.FEAT_PMULL"));
+            set(BIT_AES, sysctl_flag(c"hw.optional.arm.FEAT_AES"));
+            set(BIT_SHA2, sysctl_flag(c"hw.optional.arm.FEAT_SHA1") && sysctl_flag(c"hw.optional.arm.FEAT_SHA256"));
+            set(BIT_SHA3, sysctl_flag(c"hw.optional.arm.FEAT_SHA512") && sysctl_flag(c"hw.optional.arm.FEAT_SHA3"));
+            set(BIT_RDM, sysctl_flag(c"hw.optional.arm.FEAT_RDM"));
+            set(BIT_RCPC, sysctl_flag(c"hw.optional.arm.FEAT_LRCPC"));
+            set(BIT_RCPC2, sysctl_flag(c"hw.optional.arm.FEAT_LRCPC2"));
+            set(BIT_FCMA, sysctl_flag(c"hw.optional.arm.FEAT_FCMA"));
+            set(BIT_JSCVT, sysctl_flag(c"hw.optional.arm.FEAT_JSCVT"));
+            set(BIT_FHM, sysctl_flag(c"hw.optional.arm.FEAT_FHM"));
+            set(BIT_DIT, sysctl_flag(c"hw.optional.arm.FEAT_DIT"));
+            set(BIT_DPB, sysctl_flag(c"hw.optional.arm.FEAT_DPB"));
+            set(BIT_DPB2, sysctl_flag(c"hw.optional.arm.FEAT_DPB2"));
+            set(BIT_SB, sysctl_flag(c"hw.optional.arm.FEAT_SB"));
+            set(BIT_SSBS, sysctl_flag(c"hw.optional.arm.FEAT_SSBS"));
+            set(BIT_FRINTTS, sysctl_flag(c"hw.optional.arm.FEAT_FRINTTS"));
+            set(BIT_FLAGM, sysctl_flag(c"hw.optional.arm.FEAT_FlagM"));
+        }
+
+        #[cfg(any(target_os = "none", target_os = "uefi", target_os = "linux"))]
+        {
+            const AT_HWCAP: libc::c_ulong = 16;
+            const AT_HWCAP2: libc::c_ulong = 26;
+            let hwcap = unsafe { libc::getauxval(AT_HWCAP) };
+            let hwcap2 = unsafe { libc::getauxval(AT_HWCAP2) };
+            let bit = |word: libc::c_ulong, n: u32| ((word as u64) & (1u64 << n)) != 0;
+            set(BIT_FP, bit(hwcap, 0));
+            set(BIT_NEON, bit(hwcap, 1));
+            set(BIT_AES, bit(hwcap, 3));
+            set(BIT_PMULL, bit(hwcap, 4));
+            set(BIT_SHA2, bit(hwcap, 5) && bit(hwcap, 6));
+            set(BIT_CRC, bit(hwcap, 7));
+            set(BIT_RDM, bit(hwcap, 12));
+            set(BIT_JSCVT, bit(hwcap, 13));
+            set(BIT_FCMA, bit(hwcap, 14));
+            set(BIT_RCPC, bit(hwcap, 15));
+            set(BIT_DPB, bit(hwcap, 16));
+            set(BIT_SHA3, bit(hwcap, 17) && bit(hwcap, 21));
+            set(BIT_FHM, bit(hwcap, 23));
+            set(BIT_DIT, bit(hwcap, 24));
+            set(BIT_RCPC2, bit(hwcap, 26));
+            set(BIT_FLAGM, bit(hwcap, 27));
+            set(BIT_SSBS, bit(hwcap, 28));
+            set(BIT_SB, bit(hwcap, 29));
+            set(BIT_DPB2, bit(hwcap2, 0));
+            set(BIT_FRINTTS, bit(hwcap2, 5));
+        }
+
+        CACHE.store(m, Ordering::Relaxed);
+        mask = m;
+    }
+
+    let idx = match feature {
+        "neon" | "asimd" => BIT_NEON,
+        "fp" => BIT_FP,
+        "crc" => BIT_CRC,
+        "pmull" => BIT_PMULL,
+        "aes" => BIT_AES,
+        "sha2" => BIT_SHA2,
+        "sha3" => BIT_SHA3,
+        "lse" => BIT_LSE,
+        "fp16" => BIT_FP16,
+        "dotprod" => BIT_DOTPROD,
+        "i8mm" => BIT_I8MM,
+        "bf16" => BIT_BF16,
+        "bti" => BIT_BTI,
+        "paca" | "pacg" => BIT_PAUTH,
+        "sme" => BIT_SME,
+        "sme2" => BIT_SME2,
+        "rdm" => BIT_RDM,
+        "rcpc" => BIT_RCPC,
+        "rcpc2" => BIT_RCPC2,
+        "fcma" => BIT_FCMA,
+        "jscvt" => BIT_JSCVT,
+        "fhm" => BIT_FHM,
+        "dit" => BIT_DIT,
+        "dpb" => BIT_DPB,
+        "dpb2" => BIT_DPB2,
+        "sb" => BIT_SB,
+        "ssbs" => BIT_SSBS,
+        "frintts" => BIT_FRINTTS,
+        "flagm" => BIT_FLAGM,
+        _ => return false,
+    };
+    (mask & (1u64 << idx)) != 0
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+pub fn aarch64_feature_detected(_feature: &str) -> bool {
+    false
+}
+
 /// What the host x86-64 processor supports, of the features the backend asks about.
 #[cfg(target_arch = "x86_64")]
 #[derive(Debug, Clone, Copy, Default)]
@@ -300,4 +454,76 @@ fn detect_x86() -> X86Features {
     }
 
     f
+}
+
+/// Memoized runtime feature check backing `std::arch::is_x86_feature_detected!`.
+#[cfg(target_arch = "x86_64")]
+pub fn x86_feature_detected(feature: &str) -> bool {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    const INIT: u64 = 1u64 << 63;
+    static CACHE: AtomicU64 = AtomicU64::new(0);
+
+    let mut mask = CACHE.load(Ordering::Relaxed);
+    if (mask & INIT) == 0 {
+        let f = detect_x86();
+        let mut m = INIT;
+        let mut set = |b: u32, v: bool| {
+            if v {
+                m |= 1u64 << b;
+            }
+        };
+        set(0, f.sse2);
+        set(1, f.cmpxchg16b);
+        set(2, f.sse3);
+        set(3, f.ssse3);
+        set(4, f.sse41);
+        set(5, f.sse42);
+        set(6, f.popcnt);
+        set(7, f.avx);
+        set(8, f.avx2);
+        set(9, f.fma);
+        set(10, f.avx_vnni);
+        set(11, f.avx512vnni);
+        set(12, f.bmi1);
+        set(13, f.bmi2);
+        set(14, f.avx512bitalg);
+        set(15, f.avx512dq);
+        set(16, f.avx512f);
+        set(17, f.avx512vl);
+        set(18, f.avx512vbmi);
+        set(19, f.lzcnt);
+        CACHE.store(m, Ordering::Relaxed);
+        mask = m;
+    }
+
+    let idx: u32 = match feature {
+        "sse" | "sse2" => 0,
+        "cmpxchg16b" => 1,
+        "sse3" => 2,
+        "ssse3" => 3,
+        "sse4.1" => 4,
+        "sse4.2" => 5,
+        "popcnt" => 6,
+        "avx" => 7,
+        "avx2" => 8,
+        "fma" => 9,
+        "avxvnni" => 10,
+        "avx512vnni" => 11,
+        "bmi1" => 12,
+        "bmi2" => 13,
+        "avx512bitalg" => 14,
+        "avx512dq" => 15,
+        "avx512f" => 16,
+        "avx512vl" => 17,
+        "avx512vbmi" => 18,
+        "lzcnt" => 19,
+        _ => return false,
+    };
+    (mask & (1u64 << idx)) != 0
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+pub fn x86_feature_detected(_feature: &str) -> bool {
+    false
 }
