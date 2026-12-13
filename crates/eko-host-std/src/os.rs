@@ -263,11 +263,17 @@ pub mod unix {
 
         pub trait OpenOptionsExt {
             fn mode(&mut self, mode: u32) -> &mut Self;
+            fn custom_flags(&mut self, flags: i32) -> &mut Self;
         }
 
         impl OpenOptionsExt for OpenOptions {
             fn mode(&mut self, mode: u32) -> &mut Self {
                 self.mode = mode;
+                self
+            }
+
+            fn custom_flags(&mut self, flags: i32) -> &mut Self {
+                self.custom_flags = flags;
                 self
             }
         }

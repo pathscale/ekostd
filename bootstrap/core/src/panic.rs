@@ -96,6 +96,33 @@ impl<T> crate::ops::Deref for AssertUnwindSafe<T> {
 impl<T> crate::ops::DerefMut for AssertUnwindSafe<T> {
     fn deref_mut(&mut self) -> &mut T { &mut self.0 }
 }
+impl<Args: crate::marker::Tuple, F: crate::ops::FnOnce<Args>> crate::ops::FnOnce<Args> for AssertUnwindSafe<F> {
+    type Output = F::Output;
+    #[inline]
+    extern "rust-call" fn call_once(self, args: Args) -> Self::Output {
+        self.0.call_once(args)
+    }
+}
+impl<Args: crate::marker::Tuple, F: crate::ops::FnMut<Args>> crate::ops::FnMut<Args> for AssertUnwindSafe<F> {
+    #[inline]
+    extern "rust-call" fn call_mut(&mut self, args: Args) -> Self::Output {
+        self.0.call_mut(args)
+    }
+}
+impl<Args: crate::marker::Tuple, F: crate::ops::Fn<Args>> crate::ops::Fn<Args> for AssertUnwindSafe<F> {
+    #[inline]
+    extern "rust-call" fn call(&self, args: Args) -> Self::Output {
+        self.0.call(args)
+    }
+}
+impl<F: crate::future::Future> crate::future::Future for AssertUnwindSafe<F> {
+    type Output = F::Output;
+    #[inline]
+    fn poll(self: crate::pin::Pin<&mut Self>, cx: &mut crate::task::Context<'_>) -> crate::task::Poll<Self::Output> {
+        let pinned = unsafe { self.map_unchecked_mut(|x| &mut x.0) };
+        F::poll(pinned, cx)
+    }
+}
 #[macro_export]
 #[rustc_diagnostic_item = "core_panic_2021_macro"]
 macro_rules! panic_2021 {

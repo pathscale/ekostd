@@ -226,6 +226,26 @@ impl f32 {
         libm_rs::fmaf(self, a, b)
     }
 
+    /// Euclidean division, matching `self.rem_euclid(rhs)`.
+    #[rustc_allow_incoherent_impl]
+    #[inline]
+    pub fn div_euclid(self, rhs: f32) -> f32 {
+        let q = (self / rhs).trunc();
+        if self % rhs < 0.0 {
+            if rhs > 0.0 { q - 1.0 } else { q + 1.0 }
+        } else {
+            q
+        }
+    }
+
+    /// Least nonnegative remainder of `self` modulo `rhs`.
+    #[rustc_allow_incoherent_impl]
+    #[inline]
+    pub fn rem_euclid(self, rhs: f32) -> f32 {
+        let r = self % rhs;
+        if r < 0.0 { r + rhs.abs() } else { r }
+    }
+
 }
 
 impl f64 {
@@ -437,6 +457,26 @@ impl f64 {
     #[inline]
     pub fn mul_add(self, a: f64, b: f64) -> f64 {
         libm_rs::fma(self, a, b)
+    }
+
+    /// Euclidean division, matching `self.rem_euclid(rhs)`.
+    #[rustc_allow_incoherent_impl]
+    #[inline]
+    pub fn div_euclid(self, rhs: f64) -> f64 {
+        let q = (self / rhs).trunc();
+        if self % rhs < 0.0 {
+            if rhs > 0.0 { q - 1.0 } else { q + 1.0 }
+        } else {
+            q
+        }
+    }
+
+    /// Least nonnegative remainder of `self` modulo `rhs`.
+    #[rustc_allow_incoherent_impl]
+    #[inline]
+    pub fn rem_euclid(self, rhs: f64) -> f64 {
+        let r = self % rhs;
+        if r < 0.0 { r + rhs.abs() } else { r }
     }
 
 }

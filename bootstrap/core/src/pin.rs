@@ -47,8 +47,17 @@ pub macro pin($value:expr $(,)?) {
     }
 }
 
+impl<'a, T: ?Sized> Pin<&'a T> {
+    pub unsafe fn map_unchecked<U: ?Sized, F: crate::ops::FnOnce(&T) -> &U>(self, func: F) -> Pin<&'a U> {
+        Pin { pointer: func(self.pointer) }
+    }
+}
+
 impl<'a, T: ?Sized> Pin<&'a mut T> {
     pub fn get_mut(self) -> &'a mut T where T: Unpin { self.pointer }
     pub unsafe fn get_unchecked_mut(self) -> &'a mut T { self.pointer }
+    pub unsafe fn map_unchecked_mut<U: ?Sized, F: crate::ops::FnOnce(&mut T) -> &mut U>(self, func: F) -> Pin<&'a mut U> {
+        Pin { pointer: func(self.pointer) }
+    }
     pub fn into_ref(self) -> Pin<&'a T> { Pin { pointer: self.pointer } }
 }

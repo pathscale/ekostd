@@ -160,6 +160,10 @@ pub fn temp_dir() -> PathBuf {
     PathBuf::from(OsString::from_vec(eko::env::temp_dir()))
 }
 
+pub fn home_dir() -> Option<PathBuf> {
+    var_os("HOME").filter(|s| !s.is_empty()).map(PathBuf::from)
+}
+
 pub mod consts {
     #[cfg(target_arch = "aarch64")]
     pub const ARCH: &str = "aarch64";

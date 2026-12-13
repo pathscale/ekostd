@@ -457,9 +457,19 @@ impl<T> Mutex<T> {
             value: core::cell::UnsafeCell::new(value),
         }
     }
+
+    /// Consume the mutex and return the inner value.
+    pub fn into_inner(self) -> T {
+        self.value.into_inner()
+    }
 }
 
 impl<T: ?Sized> Mutex<T> {
+    /// Mutable access when the mutex is uniquely borrowed.
+    pub fn get_mut(&mut self) -> &mut T {
+        self.value.get_mut()
+    }
+
     /// Take it if it is free, or say it is not.
     ///
     /// **Not a weakening of anything.** `serve_on` uses it to ask the handler for idle work,

@@ -350,11 +350,9 @@ macro_rules! vec {
     ($elem:expr; $n:expr) => {
         $crate::vec::Vec::from_elem($elem, $n)
     };
-    ($($item:expr),+ $(,)?) => {{
-        let mut v = $crate::vec::Vec::new();
-        $(v.push($item);)+
-        v
-    }};
+    ($($item:expr),+ $(,)?) => {
+        <[_]>::into_vec($crate::boxed::Box::new([$($item),+]))
+    };
 }
 
 #[macro_export]
@@ -614,6 +612,13 @@ pub mod time {
     impl core::error::Error for SystemTimeError {}
 
     impl SystemTime {
+        pub const UNIX_EPOCH: SystemTime = UNIX_EPOCH;
+
+        pub(crate) fn from_unix(secs: i64, nanos: i64) -> SystemTime {
+            let nanos = if nanos < 0 { 0 } else { (nanos as u32).min(999_999_999) };
+            SystemTime { secs, nanos }
+        }
+
         pub fn now() -> SystemTime {
             let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
             unsafe {

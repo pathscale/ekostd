@@ -9,14 +9,60 @@ use core::num::NonZeroUsize;
 use core::time::Duration;
 use alloc_crate::boxed::Box;
 use alloc_crate::string::String;
+use alloc_crate::sync::Arc;
 use eko::libc_lite as libc;
 
 use crate::io;
 
 pub type Result<T> = core::result::Result<T, Box<dyn Any + Send + 'static>>;
 
+struct Parker {
+    token: eko::thread::Mutex<bool>,
+    cvar: eko::thread::Condvar,
+}
+
+impl Parker {
+    fn new() -> Self {
+        Self {
+            token: eko::thread::Mutex::new(false),
+            cvar: eko::thread::Condvar::new(),
+        }
+    }
+
+    fn park(&self) {
+        let mut guard = self.token.lock();
+        while !*guard {
+            guard = self.cvar.wait(guard);
+        }
+        *guard = false;
+    }
+
+    fn park_timeout(&self, dur: Duration) {
+        let mut guard = self.token.lock();
+        if *guard {
+            *guard = false;
+            return;
+        }
+        let (mut guard, _) = self.cvar.wait_timeout(guard, dur);
+        *guard = false;
+    }
+
+    fn unpark(&self) {
+        let mut guard = self.token.lock();
+        *guard = true;
+        drop(guard);
+        self.cvar.notify_one();
+    }
+}
+
+static CURRENT_THREAD: eko::thread::LocalKey<Thread> = eko::thread::LocalKey::new(|| Thread {
+    id: eko::thread::current_id(),
+    parker: Arc::new(Parker::new()),
+});
+
 pub struct JoinHandle<T> {
     inner: eko::thread::JoinHandle<T>,
+    thread: Thread,
 }
 
 impl<T> JoinHandle<T> {
@@ -24,8 +70,8 @@ impl<T> JoinHandle<T> {
         self.inner.is_finished()
     }
 
-    pub fn thread(&self) -> Thread {
-        current()
+    pub fn thread(&self) -> &Thread {
+        &self.thread
     }
 
     pub fn join(self) -> Result<T> {
@@ -65,8 +111,43 @@ impl Builder {
         F: FnOnce() -> T + Send + 'static,
         T: Send + 'static,
     {
-        match self.inner.spawn(f) {
-            Ok(inner) => Ok(JoinHandle { inner }),
+        let child_parker = Arc::new(Parker::new());
+        let parker_for_child = Arc::clone(&child_parker);
+        let id_pair = Arc::new((eko::thread::Mutex::new(None), eko::thread::Condvar::new()));
+        let id_pair_child = Arc::clone(&id_pair);
+        match self.inner.spawn(move || {
+            let tid = CURRENT_THREAD.with_mut(|t| {
+                t.id = eko::thread::current_id();
+                t.parker = parker_for_child;
+                t.id
+            });
+            {
+                let (lock, cvar) = &*id_pair_child;
+                let mut g = lock.lock();
+                *g = Some(tid);
+                drop(g);
+                cvar.notify_one();
+            }
+            f()
+        }) {
+            Ok(inner) => {
+                let (lock, cvar) = &*id_pair;
+                let mut g = lock.lock();
+                let child_id = loop {
+                    if let Some(tid) = *g {
+                        break tid;
+                    }
+                    g = cvar.wait(g);
+                };
+                drop(g);
+                Ok(JoinHandle {
+                    inner,
+                    thread: Thread {
+                        id: child_id,
+                        parker: child_parker,
+                    },
+                })
+            }
             Err(err) => Err(io::Error::from_raw_os_error(err.0)),
         }
     }
@@ -80,9 +161,16 @@ where
     Builder::new().spawn(f).expect("failed to spawn thread")
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Thread {
     id: ThreadId,
+    parker: Arc<Parker>,
+}
+
+impl fmt::Debug for Thread {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Thread").field("id", &self.id).finish()
+    }
 }
 
 impl Thread {
@@ -93,10 +181,22 @@ impl Thread {
     pub fn name(&self) -> Option<&str> {
         None
     }
+
+    pub fn unpark(&self) {
+        self.parker.unpark();
+    }
 }
 
 pub fn current() -> Thread {
-    Thread { id: eko::thread::current_id() }
+    CURRENT_THREAD.with(|t| t.clone())
+}
+
+pub fn park() {
+    CURRENT_THREAD.with(|t| t.parker.park());
+}
+
+pub fn park_timeout(dur: Duration) {
+    CURRENT_THREAD.with(|t| t.parker.park_timeout(dur));
 }
 
 pub fn sleep(dur: Duration) {
@@ -156,7 +256,7 @@ impl<T: 'static> LocalKey<T> {
         self.inner.with(f)
     }
 
-    pub fn try_with<F, R>(&'static self, f: F) -> Result<R, AccessError>
+    pub fn try_with<F, R>(&'static self, f: F) -> core::result::Result<R, AccessError>
     where
         F: FnOnce(&T) -> R,
     {

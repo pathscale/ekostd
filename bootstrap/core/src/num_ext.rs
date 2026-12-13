@@ -164,11 +164,91 @@ impl f64 {
             self / 2.0 + other / 2.0
         }
     }
+
+    /// Smallest representable `f64` greater than `self`.
+    #[inline]
+    pub const fn next_up(self) -> f64 {
+        const TINY_BITS: u64 = 0x1;
+        const CLEAR_SIGN_MASK: u64 = 0x7fff_ffff_ffff_ffff;
+        let bits = self.to_bits();
+        if self.is_nan() || bits == Self::INFINITY.to_bits() {
+            return self;
+        }
+        let abs = bits & CLEAR_SIGN_MASK;
+        let next_bits = if abs == 0 {
+            TINY_BITS
+        } else if bits == abs {
+            bits + 1
+        } else {
+            bits - 1
+        };
+        Self::from_bits(next_bits)
+    }
+
+    /// Greatest representable `f64` less than `self`.
+    #[inline]
+    pub const fn next_down(self) -> f64 {
+        const NEG_TINY_BITS: u64 = 0x8000_0000_0000_0001;
+        const CLEAR_SIGN_MASK: u64 = 0x7fff_ffff_ffff_ffff;
+        let bits = self.to_bits();
+        if self.is_nan() || bits == Self::NEG_INFINITY.to_bits() {
+            return self;
+        }
+        let abs = bits & CLEAR_SIGN_MASK;
+        let next_bits = if abs == 0 {
+            NEG_TINY_BITS
+        } else if bits == abs {
+            bits - 1
+        } else {
+            bits + 1
+        };
+        Self::from_bits(next_bits)
+    }
 }
 
 impl f32 {
     /// Half of the sum, computed in f64 so that it cannot overflow; NaN if either value is NaN.
     pub const fn midpoint(self, other: f32) -> f32 { ((self as f64 + other as f64) / 2.0) as f32 }
+
+    /// Smallest representable `f32` greater than `self`.
+    #[inline]
+    pub const fn next_up(self) -> f32 {
+        const TINY_BITS: u32 = 0x1;
+        const CLEAR_SIGN_MASK: u32 = 0x7fff_ffff;
+        let bits = self.to_bits();
+        if self.is_nan() || bits == Self::INFINITY.to_bits() {
+            return self;
+        }
+        let abs = bits & CLEAR_SIGN_MASK;
+        let next_bits = if abs == 0 {
+            TINY_BITS
+        } else if bits == abs {
+            bits + 1
+        } else {
+            bits - 1
+        };
+        Self::from_bits(next_bits)
+    }
+
+    /// Greatest representable `f32` less than `self`.
+    #[inline]
+    pub const fn next_down(self) -> f32 {
+        const NEG_TINY_BITS: u32 = 0x8000_0001;
+        const CLEAR_SIGN_MASK: u32 = 0x7fff_ffff;
+        let bits = self.to_bits();
+        if self.is_nan() || bits == Self::NEG_INFINITY.to_bits() {
+            return self;
+        }
+        let abs = bits & CLEAR_SIGN_MASK;
+        let next_bits = if abs == 0 {
+            NEG_TINY_BITS
+        } else if bits == abs {
+            bits - 1
+        } else {
+            bits + 1
+        };
+        Self::from_bits(next_bits)
+    }
 }
 
 impl crate::cmp::PartialEq for crate::num::IntErrorKind {

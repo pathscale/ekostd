@@ -90,6 +90,56 @@ pub mod task {
         pub const fn is_pending(&self) -> bool { !self.is_ready() }
     }
 
+    impl<T, E> Poll<crate::result::Result<T, E>> {
+        pub fn map_ok<U, F: crate::ops::FnOnce(T) -> U>(self, f: F) -> Poll<crate::result::Result<U, E>> {
+            match self {
+                Poll::Ready(crate::result::Result::Ok(t)) => Poll::Ready(crate::result::Result::Ok(f(t))),
+                Poll::Ready(crate::result::Result::Err(e)) => Poll::Ready(crate::result::Result::Err(e)),
+                Poll::Pending => Poll::Pending,
+            }
+        }
+        pub fn map_err<U, F: crate::ops::FnOnce(E) -> U>(self, f: F) -> Poll<crate::result::Result<T, U>> {
+            match self {
+                Poll::Ready(crate::result::Result::Ok(t)) => Poll::Ready(crate::result::Result::Ok(t)),
+                Poll::Ready(crate::result::Result::Err(e)) => Poll::Ready(crate::result::Result::Err(f(e))),
+                Poll::Pending => Poll::Pending,
+            }
+        }
+    }
+
+    impl<T, E> Poll<crate::option::Option<crate::result::Result<T, E>>> {
+        pub fn map_ok<U, F: crate::ops::FnOnce(T) -> U>(
+            self,
+            f: F,
+        ) -> Poll<crate::option::Option<crate::result::Result<U, E>>> {
+            match self {
+                Poll::Ready(crate::option::Option::Some(crate::result::Result::Ok(t))) => {
+                    Poll::Ready(crate::option::Option::Some(crate::result::Result::Ok(f(t))))
+                }
+                Poll::Ready(crate::option::Option::Some(crate::result::Result::Err(e))) => {
+                    Poll::Ready(crate::option::Option::Some(crate::result::Result::Err(e)))
+                }
+                Poll::Ready(crate::option::Option::None) => Poll::Ready(crate::option::Option::None),
+                Poll::Pending => Poll::Pending,
+            }
+        }
+        pub fn map_err<U, F: crate::ops::FnOnce(E) -> U>(
+            self,
+            f: F,
+        ) -> Poll<crate::option::Option<crate::result::Result<T, U>>> {
+            match self {
+                Poll::Ready(crate::option::Option::Some(crate::result::Result::Ok(t))) => {
+                    Poll::Ready(crate::option::Option::Some(crate::result::Result::Ok(t)))
+                }
+                Poll::Ready(crate::option::Option::Some(crate::result::Result::Err(e))) => {
+                    Poll::Ready(crate::option::Option::Some(crate::result::Result::Err(f(e))))
+                }
+                Poll::Ready(crate::option::Option::None) => Poll::Ready(crate::option::Option::None),
+                Poll::Pending => Poll::Pending,
+            }
+        }
+    }
+
     #[derive(Copy, Clone)]
     pub struct RawWakerVTable {
         clone: unsafe fn(*const ()) -> RawWaker,

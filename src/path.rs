@@ -524,6 +524,7 @@ impl<'a> PartialEq for Component<'a> {
 impl<'a> Eq for Component<'a> {}
 
 /// The iterator returned by [`Path::components`].
+#[derive(Clone)]
 pub struct Components<'a> {
     rest: &'a [u8],
     root: bool,
@@ -561,6 +562,37 @@ impl<'a> Iterator for Components<'a> {
             return None;
         };
         self.rest = parts.rest;
+        Some(if bytes_equal(part, b".") {
+            Component::CurDir
+        } else if bytes_equal(part, b"..") {
+            Component::ParentDir
+        } else {
+            Component::Normal(part)
+        })
+    }
+}
+
+impl<'a> DoubleEndedIterator for Components<'a> {
+    fn next_back(&mut self) -> Option<Component<'a>> {
+        let mut end = self.rest.len();
+        while end > 0 && self.rest[end - 1] == b'/' {
+            end -= 1;
+        }
+        if end == 0 {
+            self.rest = &[];
+            if self.root {
+                self.root = false;
+                return Some(Component::RootDir);
+            }
+            return None;
+        }
+        let trimmed = &self.rest[..end];
+        let start = match bytes_rposition(trimmed, b'/') {
+            Some(i) => i + 1,
+            None => 0,
+        };
+        let part = &trimmed[start..];
+        self.rest = &trimmed[..start];
         Some(if bytes_equal(part, b".") {
             Component::CurDir
         } else if bytes_equal(part, b"..") {

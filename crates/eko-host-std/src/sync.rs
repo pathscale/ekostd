@@ -77,6 +77,10 @@ impl<T> Mutex<T> {
     pub const fn new(value: T) -> Mutex<T> {
         Mutex { inner: eko::thread::Mutex::new(value) }
     }
+
+    pub fn into_inner(self) -> LockResult<T> {
+        Ok(self.inner.into_inner())
+    }
 }
 
 impl<T: ?Sized> Mutex<T> {
@@ -89,6 +93,10 @@ impl<T: ?Sized> Mutex<T> {
             Some(inner) => Ok(MutexGuard { inner }),
             None => Err(TryLockError::WouldBlock),
         }
+    }
+
+    pub fn get_mut(&mut self) -> LockResult<&mut T> {
+        Ok(self.inner.get_mut())
     }
 
     pub fn is_poisoned(&self) -> bool {
@@ -253,6 +261,15 @@ impl fmt::Debug for Once {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, Copy, Clone)]
+pub struct WaitTimeoutResult(bool);
+
+impl WaitTimeoutResult {
+    pub const fn timed_out(&self) -> bool {
+        self.0
+    }
+}
+
 pub struct Condvar {
     inner: eko::thread::Condvar,
 }
@@ -264,6 +281,15 @@ impl Condvar {
 
     pub fn wait<'a, T>(&self, guard: MutexGuard<'a, T>) -> LockResult<MutexGuard<'a, T>> {
         Ok(MutexGuard { inner: self.inner.wait(guard.inner) })
+    }
+
+    pub fn wait_timeout<'a, T>(
+        &self,
+        guard: MutexGuard<'a, T>,
+        dur: core::time::Duration,
+    ) -> LockResult<(MutexGuard<'a, T>, WaitTimeoutResult)> {
+        let (inner, timed_out) = self.inner.wait_timeout(guard.inner, dur);
+        Ok((MutexGuard { inner }, WaitTimeoutResult(timed_out)))
     }
 
     pub fn notify_one(&self) {

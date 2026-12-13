@@ -334,6 +334,7 @@ impl AsRef<Path> for Component<'_> {
     }
 }
 
+#[derive(Clone)]
 pub struct Components<'a> {
     inner: eko::path::Components<'a>,
 }
@@ -356,6 +357,17 @@ impl<'a> Iterator for Components<'a> {
     }
 }
 
+impl<'a> DoubleEndedIterator for Components<'a> {
+    fn next_back(&mut self) -> Option<Component<'a>> {
+        self.inner.next_back().map(|c| match c {
+            eko::path::Component::RootDir => Component::RootDir,
+            eko::path::Component::CurDir => Component::CurDir,
+            eko::path::Component::ParentDir => Component::ParentDir,
+            eko::path::Component::Normal(b) => Component::Normal(OsStr::from_bytes(b)),
+        })
+    }
+}
+
 impl<'a> AsRef<Path> for Components<'a> {
     fn as_ref(&self) -> &Path {
         self.as_path()
@@ -368,6 +380,7 @@ impl<'a> AsRef<OsStr> for Components<'a> {
     }
 }
 
+#[derive(Clone)]
 pub struct Iter<'a> {
     inner: Components<'a>,
 }
@@ -382,6 +395,12 @@ impl<'a> Iterator for Iter<'a> {
     type Item = &'a OsStr;
     fn next(&mut self) -> Option<&'a OsStr> {
         self.inner.next().map(|c| c.as_os_str())
+    }
+}
+
+impl<'a> DoubleEndedIterator for Iter<'a> {
+    fn next_back(&mut self) -> Option<&'a OsStr> {
+        self.inner.next_back().map(|c| c.as_os_str())
     }
 }
 

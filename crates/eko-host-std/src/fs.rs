@@ -29,6 +29,20 @@ impl File {
             .map_err(Error::from_eko)
     }
 
+    pub fn create_new<P: AsRef<Path>>(path: P) -> io::Result<File> {
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(path)
+    }
+
+    pub fn try_clone(&self) -> io::Result<File> {
+        eko::file::dup_cloexec(self.inner.as_raw_fd(), 0)
+            .map(|fd| File { inner: unsafe { eko::file::File::from_raw_fd(fd) } })
+            .map_err(Error::from_errno)
+    }
+
     pub fn options() -> OpenOptions {
         OpenOptions::new()
     }
@@ -205,6 +219,7 @@ pub struct OpenOptions {
     create: bool,
     create_new: bool,
     pub(crate) mode: u32,
+    pub(crate) custom_flags: i32,
 }
 
 impl OpenOptions {
@@ -217,6 +232,7 @@ impl OpenOptions {
             create: false,
             create_new: false,
             mode: 0o666,
+            custom_flags: 0,
         }
     }
 
@@ -269,6 +285,8 @@ impl OpenOptions {
         } else if self.create {
             flags |= libc::O_CREAT;
         }
+        const O_ACCMODE: i32 = 3;
+        flags |= libc::O_CLOEXEC | (self.custom_flags & !O_ACCMODE);
         let c = path.as_ref().as_eko().as_c();
         let fd = unsafe { libc::open3(c.as_ptr().cast(), flags, self.mode as _) };
         if fd < 0 {
@@ -311,6 +329,24 @@ impl Metadata {
     }
     pub fn permissions(&self) -> Permissions {
         Permissions { mode: self.inner.mode() }
+    }
+    pub fn modified(&self) -> io::Result<crate::time::SystemTime> {
+        Ok(crate::time::SystemTime::from_unix(
+            self.inner.mtime(),
+            self.inner.mtime_nsec(),
+        ))
+    }
+    pub fn accessed(&self) -> io::Result<crate::time::SystemTime> {
+        Ok(crate::time::SystemTime::from_unix(
+            self.inner.atime(),
+            self.inner.atime_nsec(),
+        ))
+    }
+    pub fn created(&self) -> io::Result<crate::time::SystemTime> {
+        Ok(crate::time::SystemTime::from_unix(
+            self.inner.ctime(),
+            self.inner.ctime_nsec(),
+        ))
     }
 }
 
