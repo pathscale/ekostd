@@ -177,7 +177,23 @@ impl Path {
 
     /// Whether the path starts at the root.
     pub fn is_absolute(&self) -> bool {
-        self.inner.first() == Some(&b'/')
+        if self.inner.first() == Some(&b'/') {
+            return true;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            if self.inner.first() == Some(&b'\\') {
+                return true;
+            }
+            if self.inner.len() >= 3
+                && self.inner[0].is_ascii_alphabetic()
+                && self.inner[1] == b':'
+                && (self.inner[2] == b'/' || self.inner[2] == b'\\')
+            {
+                return true;
+            }
+        }
+        false
     }
 
     /// The final component, if it is a name.
@@ -688,13 +704,14 @@ impl PathBuf {
     /// is `/etc`, because that is what the caller asked for and silently making it relative would
     /// open the wrong file.
     pub fn push(&mut self, other: impl AsRef<Path>) {
-        let o = other.as_ref().as_bytes();
-        if o.first() == Some(&b'/') {
+        let p = other.as_ref();
+        let o = p.as_bytes();
+        if p.is_absolute() {
             self.inner.clear();
             self.inner.extend_from_slice(o);
             return;
         }
-        if !self.inner.is_empty() && self.inner[self.inner.len() - 1] != b'/' {
+        if !self.inner.is_empty() && self.inner[self.inner.len() - 1] != b'/' && self.inner[self.inner.len() - 1] != b'\\' {
             self.inner.push(b'/');
         }
         self.inner.extend_from_slice(o);

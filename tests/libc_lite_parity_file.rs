@@ -1,4 +1,10 @@
-#![cfg(not(feature = "libc-rs"))]
+#![cfg(all(
+    not(feature = "libc-rs"),
+    any(
+        target_os = "macos",
+        all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64"))
+    )
+))]
 //! `libc_lite` file declarations against the `libc` crate.
 //!
 //! Every comparison is a `const` assertion or a `const` of an explicit function pointer type, so

@@ -20,9 +20,16 @@ pub struct Instant {
 impl Instant {
     /// Read the clock.
     pub fn now() -> Instant {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
-        Instant { nanos: (ts.tv_sec as u128) * 1_000_000_000 + (ts.tv_nsec as u128) }
+        #[cfg(target_os = "windows")]
+        {
+            Instant { nanos: crate::clock::now_ns() as u128 }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+            Instant { nanos: (ts.tv_sec as u128) * 1_000_000_000 + (ts.tv_nsec as u128) }
+        }
     }
 
     /// Time since an earlier reading.
@@ -106,21 +113,47 @@ pub struct ThreadCpuInstant {
 impl ThreadCpuInstant {
     /// Read the calling thread's processor clock.
     pub fn now() -> ThreadCpuInstant {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // CLOCK_THREAD_CPUTIME_ID: 16 on Darwin, 3 on Linux.
-        #[cfg(target_os = "macos")]
-        unsafe {
-            libc::clock_gettime(16 as _, &mut ts)
-        };
-        #[cfg(target_os = "linux")]
-        unsafe {
-            libc::clock_gettime(3 as _, &mut ts)
-        };
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        unsafe {
-            libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts)
-        };
-        ThreadCpuInstant { nanos: (ts.tv_sec as i128) * 1_000_000_000 + (ts.tv_nsec as i128) }
+        #[cfg(target_os = "windows")]
+        {
+            let mut c = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let mut e = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let mut k = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let mut u = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let ok = unsafe {
+                libc::win32::GetThreadTimes(
+                    libc::win32::GetCurrentThread(),
+                    &mut c,
+                    &mut e,
+                    &mut k,
+                    &mut u,
+                )
+            };
+            if ok != 0 {
+                let kt = (u64::from(k.dwHighDateTime) << 32) | u64::from(k.dwLowDateTime);
+                let ut = (u64::from(u.dwHighDateTime) << 32) | u64::from(u.dwLowDateTime);
+                ThreadCpuInstant { nanos: ((kt as i128) + (ut as i128)) * 100 }
+            } else {
+                ThreadCpuInstant { nanos: crate::clock::now_ns() as i128 }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // CLOCK_THREAD_CPUTIME_ID: 16 on Darwin, 3 on Linux.
+            #[cfg(target_os = "macos")]
+            unsafe {
+                libc::clock_gettime(16 as _, &mut ts)
+            };
+            #[cfg(target_os = "linux")]
+            unsafe {
+                libc::clock_gettime(3 as _, &mut ts)
+            };
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            unsafe {
+                libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts)
+            };
+            ThreadCpuInstant { nanos: (ts.tv_sec as i128) * 1_000_000_000 + (ts.tv_nsec as i128) }
+        }
     }
 
     /// Processor time the calling thread has consumed since this reading. Saturates at zero.
@@ -143,9 +176,20 @@ impl ThreadCpuInstant {
 /// two must not be confused. Whole seconds because both callers - a timestamp stamped into a file
 /// and a file-modification comparison - are working at that resolution already.
 pub fn epoch_secs() -> i64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    unsafe { libc::clock_gettime(libc::CLOCK_REALTIME, &mut ts) };
-    // As in `file::Metadata::modified_secs`: `time_t` is `i64` here, and a target where it is
-    // not gets a type error rather than a cast that quietly loses the top half.
-    ts.tv_sec
+    #[cfg(target_os = "windows")]
+    {
+        let mut ft = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        unsafe { libc::win32::GetSystemTimeAsFileTime(&mut ft) };
+        let ticks_100ns = (u64::from(ft.dwHighDateTime) << 32) | u64::from(ft.dwLowDateTime);
+        const WINDOWS_TO_UNIX_EPOCH_100NS: u64 = 116_444_736_000_000_000;
+        ((ticks_100ns as i64) - (WINDOWS_TO_UNIX_EPOCH_100NS as i64)) / 10_000_000
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        unsafe { libc::clock_gettime(libc::CLOCK_REALTIME, &mut ts) };
+        // As in `file::Metadata::modified_secs`: `time_t` is `i64` here, and a target where it is
+        // not gets a type error rather than a cast that quietly loses the top half.
+        ts.tv_sec
+    }
 }

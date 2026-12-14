@@ -74,7 +74,22 @@ pub fn now_ns() -> u64 {
         unsafe { crate::libc_lite::clock_gettime(crate::libc_lite::CLOCK_MONOTONIC, &mut ts) };
         ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
     }
-    #[cfg(not(any(target_arch = "aarch64", unix)))]
+    #[cfg(all(target_os = "windows", not(target_arch = "aarch64")))]
+    {
+        static FREQ: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+        let mut freq = FREQ.load(core::sync::atomic::Ordering::Relaxed);
+        if freq == 0 {
+            let mut raw_freq = 0i64;
+            unsafe { crate::libc_lite::win32::QueryPerformanceFrequency(&mut raw_freq) };
+            freq = raw_freq.max(1) as u64;
+            FREQ.store(freq, core::sync::atomic::Ordering::Relaxed);
+        }
+        let mut count = 0i64;
+        unsafe { crate::libc_lite::win32::QueryPerformanceCounter(&mut count) };
+        let ticks = count.max(0) as u128;
+        ((ticks * 1_000_000_000) / (freq as u128)) as u64
+    }
+    #[cfg(not(any(target_arch = "aarch64", unix, target_os = "windows")))]
     {
         0
     }
@@ -84,7 +99,7 @@ pub fn now_ns() -> u64 {
 ///
 /// The reports print this, so a table in the wrong unit is never read as a fast compiler.
 pub const fn is_real() -> bool {
-    cfg!(any(target_arch = "aarch64", unix))
+    cfg!(any(target_arch = "aarch64", unix, target_os = "windows"))
 }
 
 /// Which CPU this code is running on, as the kernel last set it.

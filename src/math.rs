@@ -14,10 +14,10 @@
 //! Where a symbol is absent on freestanding targets or has no C counterpart (`powi`), standard
 //! IEEE-754 and FDLIBM algorithms provide deterministic answers across every backend.
 
-// libm is a separate library on Linux and part of libSystem on Apple targets, so `m` is linked
-// only off Apple. On Apple the symbols come from libSystem, which every image already links.
+// libm is a separate library on Linux, part of libSystem on Apple, and part of UCRT on Windows.
 #[cfg(not(any(target_os = "none", target_os = "uefi")))]
-#[cfg_attr(not(target_vendor = "apple"), link(name = "m"))]
+#[cfg_attr(not(any(target_vendor = "apple", target_os = "windows")), link(name = "m"))]
+#[cfg_attr(target_os = "windows", link(name = "ucrt"))]
 extern "C" {
     #[cfg(all(target_arch = "x86_64", target_os = "linux", not(feature = "native-sqrt")))]
     #[link_name = "sqrt"]

@@ -56,10 +56,16 @@ pub fn available_parallelism() -> usize {
         let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
         if n < 1 { 1 } else { n as usize }
     };
-    #[cfg(not(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows", all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))))]
     let resolved = {
         let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
         if n < 1 { 1 } else { n as usize }
+    };
+    #[cfg(target_os = "windows")]
+    let resolved = {
+        let mut info: libc::win32::SYSTEM_INFO = unsafe { core::mem::zeroed() };
+        unsafe { libc::win32::GetSystemInfo(&mut info) };
+        if info.dwNumberOfProcessors < 1 { 1 } else { info.dwNumberOfProcessors as usize }
     };
     CACHED.store(resolved, core::sync::atomic::Ordering::Relaxed);
     resolved
@@ -87,26 +93,44 @@ pub fn abort() -> ! {
 
 /// Real user ID of the calling process.
 pub fn getuid() -> u32 {
+    #[cfg(target_os = "windows")]
+    { 0 }
+    #[cfg(not(target_os = "windows"))]
     unsafe { libc::getuid() }
 }
 
 /// Effective user ID of the calling process.
 pub fn geteuid() -> u32 {
+    #[cfg(target_os = "windows")]
+    { 0 }
+    #[cfg(not(target_os = "windows"))]
     unsafe { libc::geteuid() }
 }
 
 /// Real group ID of the calling process.
 pub fn getgid() -> u32 {
+    #[cfg(target_os = "windows")]
+    { 0 }
+    #[cfg(not(target_os = "windows"))]
     unsafe { libc::getgid() }
 }
 
 /// Effective group ID of the calling process.
 pub fn getegid() -> u32 {
+    #[cfg(target_os = "windows")]
+    { 0 }
+    #[cfg(not(target_os = "windows"))]
     unsafe { libc::getegid() }
 }
 
 /// Send signal `sig` to process `pid`.
 pub fn kill(pid: i32, sig: i32) -> Result<(), crate::Errno> {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (pid, sig);
+        Err(crate::Errno(libc::ENOSYS))
+    }
+    #[cfg(not(target_os = "windows"))]
     crate::checked(unsafe { libc::kill(pid, sig) }).map(|_| ())
 }
 
@@ -122,6 +146,7 @@ pub enum Resource {
     NoFile,
 }
 
+#[allow(dead_code)]
 impl Resource {
     fn as_raw(self) -> libc::rlimit_resource_t {
         match self {
@@ -142,28 +167,44 @@ pub struct Rlimit {
 
 /// Query the current soft and hard limits for `resource`.
 pub fn getrlimit(resource: Resource) -> Result<Rlimit, crate::Errno> {
-    let mut raw: libc::rlimit = unsafe { core::mem::zeroed() };
-    crate::checked(unsafe { libc::getrlimit(resource.as_raw(), &mut raw) })?;
-    let cur = if raw.rlim_cur == libc::RLIM_INFINITY { RLIM_INFINITY } else { raw.rlim_cur as u64 };
-    let max = if raw.rlim_max == libc::RLIM_INFINITY { RLIM_INFINITY } else { raw.rlim_max as u64 };
-    Ok(Rlimit { cur, max })
+    #[cfg(target_os = "windows")]
+    {
+        let _ = resource;
+        Err(crate::Errno(libc::ENOSYS))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut raw: libc::rlimit = unsafe { core::mem::zeroed() };
+        crate::checked(unsafe { libc::getrlimit(resource.as_raw(), &mut raw) })?;
+        let cur = if raw.rlim_cur == libc::RLIM_INFINITY { RLIM_INFINITY } else { raw.rlim_cur as u64 };
+        let max = if raw.rlim_max == libc::RLIM_INFINITY { RLIM_INFINITY } else { raw.rlim_max as u64 };
+        Ok(Rlimit { cur, max })
+    }
 }
 
 /// Set the soft and hard limits for `resource`.
 pub fn setrlimit(resource: Resource, limit: Rlimit) -> Result<(), crate::Errno> {
-    let raw = libc::rlimit {
-        rlim_cur: if limit.cur == RLIM_INFINITY {
-            libc::RLIM_INFINITY
-        } else {
-            limit.cur as libc::rlim_t
-        },
-        rlim_max: if limit.max == RLIM_INFINITY {
-            libc::RLIM_INFINITY
-        } else {
-            limit.max as libc::rlim_t
-        },
-    };
-    crate::checked(unsafe { libc::setrlimit(resource.as_raw(), &raw) }).map(|_| ())
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (resource, limit);
+        Err(crate::Errno(libc::ENOSYS))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let raw = libc::rlimit {
+            rlim_cur: if limit.cur == RLIM_INFINITY {
+                libc::RLIM_INFINITY
+            } else {
+                limit.cur as libc::rlim_t
+            },
+            rlim_max: if limit.max == RLIM_INFINITY {
+                libc::RLIM_INFINITY
+            } else {
+                limit.max as libc::rlim_t
+            },
+        };
+        crate::checked(unsafe { libc::setrlimit(resource.as_raw(), &raw) }).map(|_| ())
+    }
 }
 
 /// Process resource usage summary.
@@ -200,12 +241,12 @@ pub fn execve(
         ::libc_rs::process::execve_bytes(path.as_bytes(), &arg_slices, &env_slices)
             .map_err(|e| crate::Errno(e.0))
     }
-    #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+    #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
     {
         let _ = (path, args, envs);
         Err(crate::Errno(libc::ENOSYS))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         if path.is_empty() || path.as_bytes().contains(&0) {
             return Err(crate::Errno(libc::EINVAL));
@@ -266,17 +307,24 @@ pub fn execve(
 
 /// Query resource usage for the calling process.
 pub fn getrusage_self() -> Result<Rusage, crate::Errno> {
-    let mut raw: libc::rusage = unsafe { core::mem::zeroed() };
-    crate::checked(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut raw) })?;
-    let user_micros = (raw.ru_utime.tv_sec.max(0) as u64)
-        .saturating_mul(1_000_000)
-        .saturating_add(raw.ru_utime.tv_usec.max(0) as u64);
-    let system_micros = (raw.ru_stime.tv_sec.max(0) as u64)
-        .saturating_mul(1_000_000)
-        .saturating_add(raw.ru_stime.tv_usec.max(0) as u64);
-    #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
-    let max_rss_bytes = raw.ru_maxrss.max(0) as u64;
-    #[cfg(not(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))))]
-    let max_rss_bytes = (raw.ru_maxrss.max(0) as u64).saturating_mul(1024);
-    Ok(Rusage { user_micros, system_micros, max_rss_bytes })
+    #[cfg(target_os = "windows")]
+    {
+        Err(crate::Errno(libc::ENOSYS))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut raw: libc::rusage = unsafe { core::mem::zeroed() };
+        crate::checked(unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut raw) })?;
+        let user_micros = (raw.ru_utime.tv_sec.max(0) as u64)
+            .saturating_mul(1_000_000)
+            .saturating_add(raw.ru_utime.tv_usec.max(0) as u64);
+        let system_micros = (raw.ru_stime.tv_sec.max(0) as u64)
+            .saturating_mul(1_000_000)
+            .saturating_add(raw.ru_stime.tv_usec.max(0) as u64);
+        #[cfg(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi"))))]
+        let max_rss_bytes = raw.ru_maxrss.max(0) as u64;
+        #[cfg(not(all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))))]
+        let max_rss_bytes = (raw.ru_maxrss.max(0) as u64).saturating_mul(1024);
+        Ok(Rusage { user_micros, system_micros, max_rss_bytes })
+    }
 }

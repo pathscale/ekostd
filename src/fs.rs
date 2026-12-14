@@ -106,7 +106,12 @@ pub fn chroot(path: &str) -> Result<(), Errno> {
     {
         ::libc_rs::fs::chroot(path.as_bytes()).map_err(|e| Errno(e.0))
     }
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = path;
+        Err(Errno(libc::ENOSYS))
+    }
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         checked(with_c_path_ptr(path.as_bytes(), |p| unsafe { libc::chroot(p) })).map(|_| ())
     }
@@ -118,9 +123,58 @@ pub fn sync_filesystems() {
     {
         ::libc_rs::fs::sync_all_filesystems();
     }
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         unsafe { libc::sync() };
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn win_read_dir_bytes(path: &Path) -> crate::file::Result<Vec<Vec<u8>>> {
+    let s = path.to_str().ok_or_else(|| {
+        crate::file::Error::from_errno(Errno(libc::EINVAL), "FindFirstFileW")
+    })?;
+    let mut pattern = String::from(s);
+    if !pattern.ends_with('/') && !pattern.ends_with('\\') {
+        pattern.push('/');
+    }
+    pattern.push('*');
+    let wide = libc::str_to_wide_nul(&pattern);
+    let mut data: libc::win32::WIN32_FIND_DATAW = unsafe { core::mem::zeroed() };
+    let handle = unsafe { libc::win32::FindFirstFileW(wide.as_ptr(), &mut data) };
+    if handle == libc::win32::INVALID_HANDLE_VALUE || handle.is_null() {
+        let e = unsafe { libc::win32::GetLastError() };
+        if e == libc::win32::ERROR_NO_MORE_FILES {
+            return Ok(Vec::new());
+        }
+        return Err(crate::file::Error::from_errno(
+            Errno(libc::win32_err_to_errno(e)),
+            "FindFirstFileW",
+        ));
+    }
+    let mut out = Vec::new();
+    loop {
+        let mut len = 0usize;
+        while len < data.cFileName.len() && data.cFileName[len] != 0 {
+            len += 1;
+        }
+        let name = libc::wide_to_utf8(&data.cFileName[..len]);
+        if !((name.len() == 1 && name[0] == b'.')
+            || (name.len() == 2 && name[0] == b'.' && name[1] == b'.'))
+        {
+            out.push(name);
+        }
+        if unsafe { libc::win32::FindNextFileW(handle, &mut data) } == 0 {
+            let e = unsafe { libc::win32::GetLastError() };
+            unsafe { libc::win32::FindClose(handle) };
+            if e == libc::win32::ERROR_NO_MORE_FILES {
+                return Ok(out);
+            }
+            return Err(crate::file::Error::from_errno(
+                Errno(libc::win32_err_to_errno(e)),
+                "FindNextFileW",
+            ));
+        }
     }
 }
 
@@ -167,7 +221,20 @@ pub fn read_dir_names(path: &str) -> Result<Vec<String>, Errno> {
         let _ = path;
         Err(Errno(libc::ENOSYS))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(target_os = "windows")]
+    {
+        let entries = win_read_dir_bytes(Path::new(path)).map_err(|e| e.errno())?;
+        let mut out = Vec::new();
+        for bytes in entries {
+            if let Ok(s) = core::str::from_utf8(&bytes) {
+                let mut name = String::new();
+                name.push_str(s);
+                out.push(name);
+            }
+        }
+        Ok(out)
+    }
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         let c = Path::new(path).as_c();
         let dir = unsafe { libc::opendir(c.as_ptr().cast()) };
@@ -310,7 +377,17 @@ pub fn read_dir(path: impl AsRef<Path>) -> crate::file::Result<Vec<PathBuf>> {
         let _ = path;
         Err(crate::file::Error::from_errno(Errno(libc::ENOSYS), "opendir"))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(target_os = "windows")]
+    {
+        let dir_path = path.as_ref();
+        let entries = win_read_dir_bytes(dir_path)?;
+        let mut out = Vec::with_capacity(entries.len());
+        for bytes in entries {
+            out.push(dir_path.join(Path::new(&bytes)));
+        }
+        Ok(out)
+    }
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         let c = path.as_ref().as_c();
         let dir = unsafe { libc::opendir(c.as_ptr().cast()) };
@@ -355,21 +432,28 @@ pub fn read_dir(path: impl AsRef<Path>) -> crate::file::Result<Vec<PathBuf>> {
 /// ancestor was unwritable.
 pub fn create_dir_all(path: impl AsRef<Path>) -> crate::file::Result<()> {
     let path = path.as_ref();
-    let mut so_far = PathBuf::new();
-    if path.is_absolute() {
-        so_far.push(Path::new("/"));
+    #[cfg(target_os = "windows")]
+    {
+        return crate::file::create_dir_all(path);
     }
-    for part in path.parts() {
-        if part.is_empty() {
-            continue;
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut so_far = PathBuf::new();
+        if path.is_absolute() {
+            so_far.push(Path::new("/"));
         }
-        so_far.push(Path::new(part));
-        match mkdir(&so_far.as_path().as_c(), 0o755) {
-            Ok(()) => {}
-            Err(e) => return Err(crate::file::Error::from_errno(e, "mkdir")),
+        for part in path.parts() {
+            if part.is_empty() {
+                continue;
+            }
+            so_far.push(Path::new(part));
+            match mkdir(&so_far.as_path().as_c(), 0o755) {
+                Ok(()) => {}
+                Err(e) => return Err(crate::file::Error::from_errno(e, "mkdir")),
+            }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 /// Remove a directory and everything under it.

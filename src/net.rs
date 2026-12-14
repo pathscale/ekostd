@@ -79,16 +79,18 @@ mod host_ffi {
     pub const AF_INET: c_int = 2;
     #[cfg(target_os = "macos")]
     pub const AF_INET6: c_int = 30;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    pub const AF_INET6: c_int = 23;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const AF_INET6: c_int = 10;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const AF_VSOCK: c_int = 40;
 
     pub const SOCK_STREAM: c_int = 1;
     pub const SOCK_DGRAM: c_int = 2;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SOCK_NONBLOCK: c_int = 0x800;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SOCK_CLOEXEC: c_int = 0x80000;
 
     pub const IPPROTO_TCP: c_int = 6;
@@ -97,61 +99,69 @@ mod host_ffi {
 
     pub const TCP_NODELAY: c_int = 1;
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const IPV6_V6ONLY: c_int = 27;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const IPV6_V6ONLY: c_int = 26;
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const SOL_SOCKET: c_int = 0xffff;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SOL_SOCKET: c_int = 1;
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const SO_REUSEADDR: c_int = 0x0004;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SO_REUSEADDR: c_int = 2;
 
     #[cfg(target_os = "macos")]
     pub const SO_REUSEPORT: c_int = 0x0200;
-    #[cfg(not(target_os = "macos"))]
+    #[allow(dead_code)]
+    #[cfg(target_os = "windows")]
+    pub const SO_REUSEPORT: c_int = 0x0004;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SO_REUSEPORT: c_int = 15;
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const SO_ERROR: c_int = 0x1007;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SO_ERROR: c_int = 4;
 
     #[allow(dead_code)]
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const SO_SNDBUF: c_int = 0x1001;
     #[allow(dead_code)]
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SO_SNDBUF: c_int = 7;
 
     #[allow(dead_code)]
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const SO_RCVBUF: c_int = 0x1002;
     #[allow(dead_code)]
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const SO_RCVBUF: c_int = 8;
 
     #[cfg(target_os = "macos")]
     pub const SO_NOSIGPIPE: c_int = 0x1022;
 
-    #[cfg(target_os = "macos")]
+    #[allow(dead_code)]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub const MSG_NOSIGNAL: c_int = 0;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const MSG_NOSIGNAL: c_int = 0x4000;
 
     #[cfg(target_os = "macos")]
     pub const EINPROGRESS: c_int = 36;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    pub const EINPROGRESS: c_int = 112;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const EINPROGRESS: c_int = 115;
 
     #[cfg(target_os = "macos")]
     pub const EAFNOSUPPORT: c_int = 47;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    pub const EAFNOSUPPORT: c_int = 102;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     pub const EAFNOSUPPORT: c_int = 97;
 
     #[allow(dead_code)]
@@ -192,7 +202,7 @@ mod host_ffi {
         pub sin6_scope_id: u32,
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
     pub struct SockAddrVm {
@@ -216,6 +226,32 @@ mod host_ffi {
     }
 }
 
+#[cfg(target_os = "windows")]
+mod wsa {
+    use crate::libc_lite as libc;
+    use crate::Errno;
+
+    #[inline]
+    pub fn last_err() -> Errno {
+        let code = unsafe { libc::win32::WSAGetLastError() };
+        Errno(libc::wsa_err_to_errno(code))
+    }
+
+    #[inline]
+    pub fn as_sock(fd: i32) -> libc::win32::SOCKET {
+        (fd as u32) as libc::win32::SOCKET
+    }
+
+    #[inline]
+    pub fn check(rc: i32) -> Result<i32, Errno> {
+        if rc == libc::win32::SOCKET_ERROR {
+            Err(last_err())
+        } else {
+            Ok(rc)
+        }
+    }
+}
+
 fn set_fd_nonblocking(fd: i32, nonblocking: bool) -> Result<(), Errno> {
     #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
     {
@@ -229,7 +265,16 @@ fn set_fd_nonblocking(fd: i32, nonblocking: bool) -> Result<(), Errno> {
         Ok(())
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut mode: u32 = u32::from(nonblocking);
+        wsa::check(unsafe {
+            libc::win32::ioctlsocket(wsa::as_sock(fd), libc::win32::FIONBIO, &mut mode)
+        })?;
+        Ok(())
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         let flags = crate::checked(unsafe { libc::fcntl2(fd, libc::F_GETFL) })?;
         let next = if nonblocking { flags | libc::O_NONBLOCK } else { flags & !libc::O_NONBLOCK };
@@ -238,7 +283,7 @@ fn set_fd_nonblocking(fd: i32, nonblocking: bool) -> Result<(), Errno> {
     }
 }
 
-#[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+#[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
 fn init_host_socket(fd: i32, nonblocking: bool) -> Result<(), Errno> {
     crate::checked(unsafe { libc::fcntl3(fd, libc::F_SETFD, libc::FD_CLOEXEC) })?;
     if nonblocking {
@@ -289,7 +334,42 @@ fn create_ip_socket(addr: &SocketAddr, dgram: bool, nonblocking: bool) -> Result
         Ok(fd)
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        libc::ensure_winsock();
+        let domain = match addr {
+            SocketAddr::V4(_) => host_ffi::AF_INET,
+            SocketAddr::V6(_) => host_ffi::AF_INET6,
+        };
+        let ty = if dgram { host_ffi::SOCK_DGRAM } else { host_ffi::SOCK_STREAM };
+        let proto = if dgram { host_ffi::IPPROTO_UDP } else { host_ffi::IPPROTO_TCP };
+        let sock = unsafe { libc::win32::socket(domain, ty, proto) };
+        if sock == libc::win32::INVALID_SOCKET {
+            return Err(wsa::last_err());
+        }
+        let fd = sock as i32;
+        if nonblocking {
+            if let Err(e) = set_fd_nonblocking(fd, true) {
+                unsafe { libc::win32::closesocket(sock) };
+                return Err(e);
+            }
+        }
+        if matches!(addr, SocketAddr::V6(_)) {
+            let one: i32 = 1;
+            let _ = unsafe {
+                libc::win32::setsockopt(
+                    sock,
+                    host_ffi::IPPROTO_IPV6,
+                    host_ffi::IPV6_V6ONLY,
+                    core::ptr::from_ref(&one).cast(),
+                    core::mem::size_of::<i32>() as i32,
+                )
+            };
+        }
+        Ok(fd)
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         let domain = match addr {
             SocketAddr::V4(_) => host_ffi::AF_INET,
@@ -342,7 +422,20 @@ fn set_reuseaddr(fd: i32, reuse: bool) -> Result<(), Errno> {
             .map_err(|e| Errno(e.0))
         }
     }
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        wsa::check(unsafe {
+            libc::win32::setsockopt(
+                wsa::as_sock(fd),
+                host_ffi::SOL_SOCKET,
+                host_ffi::SO_REUSEADDR,
+                core::ptr::from_ref(&val).cast(),
+                core::mem::size_of::<i32>() as i32,
+            )
+        })?;
+        Ok(())
+    }
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         crate::checked(unsafe {
             libc::setsockopt(
@@ -372,7 +465,12 @@ fn set_reuseport(fd: i32, reuse: bool) -> Result<(), Errno> {
             .map_err(|e| Errno(e.0))
         }
     }
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (fd, val);
+        Ok(())
+    }
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         crate::checked(unsafe {
             libc::setsockopt(
@@ -407,7 +505,46 @@ fn bind_socket_addr(fd: i32, addr: &SocketAddr) -> Result<(), Errno> {
         }
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        match addr {
+            SocketAddr::V4(v4) => {
+                let raw = host_ffi::SockAddrIn {
+                    sin_family: host_ffi::AF_INET as host_ffi::sa_family_t,
+                    sin_port: v4.port().to_be(),
+                    sin_addr: host_ffi::InAddr { s_addr: u32::from_ne_bytes(v4.ip().octets()) },
+                    sin_zero: [0; 8],
+                };
+                wsa::check(unsafe {
+                    libc::win32::bind(
+                        wsa::as_sock(fd),
+                        core::ptr::from_ref(&raw).cast(),
+                        core::mem::size_of::<host_ffi::SockAddrIn>() as i32,
+                    )
+                })?;
+                Ok(())
+            }
+            SocketAddr::V6(v6) => {
+                let raw = host_ffi::SockAddrIn6 {
+                    sin6_family: host_ffi::AF_INET6 as host_ffi::sa_family_t,
+                    sin6_port: v6.port().to_be(),
+                    sin6_flowinfo: v6.flowinfo(),
+                    sin6_addr: host_ffi::In6Addr { s6_addr: v6.ip().octets() },
+                    sin6_scope_id: v6.scope_id(),
+                };
+                wsa::check(unsafe {
+                    libc::win32::bind(
+                        wsa::as_sock(fd),
+                        core::ptr::from_ref(&raw).cast(),
+                        core::mem::size_of::<host_ffi::SockAddrIn6>() as i32,
+                    )
+                })?;
+                Ok(())
+            }
+        }
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         match addr {
             SocketAddr::V4(v4) => {
@@ -471,7 +608,46 @@ fn connect_socket_addr(fd: i32, addr: &SocketAddr) -> Result<(), Errno> {
         }
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        match addr {
+            SocketAddr::V4(v4) => {
+                let raw = host_ffi::SockAddrIn {
+                    sin_family: host_ffi::AF_INET as host_ffi::sa_family_t,
+                    sin_port: v4.port().to_be(),
+                    sin_addr: host_ffi::InAddr { s_addr: u32::from_ne_bytes(v4.ip().octets()) },
+                    sin_zero: [0; 8],
+                };
+                wsa::check(unsafe {
+                    libc::win32::connect(
+                        wsa::as_sock(fd),
+                        core::ptr::from_ref(&raw).cast(),
+                        core::mem::size_of::<host_ffi::SockAddrIn>() as i32,
+                    )
+                })?;
+                Ok(())
+            }
+            SocketAddr::V6(v6) => {
+                let raw = host_ffi::SockAddrIn6 {
+                    sin6_family: host_ffi::AF_INET6 as host_ffi::sa_family_t,
+                    sin6_port: v6.port().to_be(),
+                    sin6_flowinfo: v6.flowinfo(),
+                    sin6_addr: host_ffi::In6Addr { s6_addr: v6.ip().octets() },
+                    sin6_scope_id: v6.scope_id(),
+                };
+                wsa::check(unsafe {
+                    libc::win32::connect(
+                        wsa::as_sock(fd),
+                        core::ptr::from_ref(&raw).cast(),
+                        core::mem::size_of::<host_ffi::SockAddrIn6>() as i32,
+                    )
+                })?;
+                Ok(())
+            }
+        }
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         match addr {
             SocketAddr::V4(v4) => {
@@ -559,7 +735,30 @@ fn query_socket_addr(fd: i32, peer: bool) -> Result<SocketAddr, Errno> {
         }
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut storage: host_ffi::SockAddrStorage = unsafe { core::mem::zeroed() };
+        let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as i32;
+        let rc = unsafe {
+            if peer {
+                libc::win32::getpeername(
+                    wsa::as_sock(fd),
+                    core::ptr::from_mut(&mut storage).cast(),
+                    core::ptr::from_mut(&mut len),
+                )
+            } else {
+                libc::win32::getsockname(
+                    wsa::as_sock(fd),
+                    core::ptr::from_mut(&mut storage).cast(),
+                    core::ptr::from_mut(&mut len),
+                )
+            }
+        };
+        wsa::check(rc)?;
+        decode_host_storage(&storage)
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         let mut storage: host_ffi::SockAddrStorage = unsafe { core::mem::zeroed() };
         let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as u32;
@@ -617,7 +816,27 @@ fn query_so_error(fd: i32) -> Result<Option<Errno>, Errno> {
         }
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut code: i32 = 0;
+        let mut len = core::mem::size_of::<i32>() as i32;
+        wsa::check(unsafe {
+            libc::win32::getsockopt(
+                wsa::as_sock(fd),
+                host_ffi::SOL_SOCKET,
+                host_ffi::SO_ERROR,
+                core::ptr::from_mut(&mut code).cast(),
+                core::ptr::from_mut(&mut len),
+            )
+        })?;
+        if code == 0 {
+            Ok(None)
+        } else {
+            Ok(Some(Errno(libc::wsa_err_to_errno(code))))
+        }
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         let mut code: i32 = 0;
         let mut len = core::mem::size_of::<i32>() as u32;
@@ -644,7 +863,24 @@ fn read_fd(fd: i32, buf: &mut [u8]) -> Result<usize, Errno> {
         ::libc_rs::io::read(fd, buf).map_err(|e| Errno(e.0))
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let n = unsafe {
+            libc::win32::recv(
+                wsa::as_sock(fd),
+                buf.as_mut_ptr().cast(),
+                buf.len().min(i32::MAX as usize) as i32,
+                0,
+            )
+        };
+        if n < 0 {
+            Err(wsa::last_err())
+        } else {
+            Ok(n as usize)
+        }
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
         if n < 0 {
@@ -661,7 +897,24 @@ fn write_fd(fd: i32, buf: &[u8]) -> Result<usize, Errno> {
         ::libc_rs::net::send(fd, buf, ::libc_rs::net::MSG_NOSIGNAL).map_err(|e| Errno(e.0))
     }
 
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let n = unsafe {
+            libc::win32::send(
+                wsa::as_sock(fd),
+                buf.as_ptr().cast(),
+                buf.len().min(i32::MAX as usize) as i32,
+                0,
+            )
+        };
+        if n < 0 {
+            Err(wsa::last_err())
+        } else {
+            Ok(n as usize)
+        }
+    }
+
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         let n = unsafe { libc::send(fd, buf.as_ptr().cast(), buf.len(), host_ffi::MSG_NOSIGNAL) };
         if n < 0 {
@@ -693,7 +946,11 @@ fn close_fd(fd: i32) {
     if fd >= 0 {
         #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
         let _ = ::libc_rs::io::close(fd);
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        unsafe {
+            libc::win32::closesocket(wsa::as_sock(fd));
+        }
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         unsafe {
             libc::close(fd);
         }
@@ -725,7 +982,9 @@ impl TcpStream {
         if let Err(e) = connect_socket_addr(fd, &addr) {
             #[cfg(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")))]
             let in_progress = e.0 == ::libc_rs::errno::EINPROGRESS;
-            #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+            #[cfg(target_os = "windows")]
+            let in_progress = e.0 == host_ffi::EINPROGRESS || e.0 == libc::EWOULDBLOCK;
+            #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
             let in_progress = e.0 == host_ffi::EINPROGRESS;
             if !in_progress {
                 close_fd(fd);
@@ -789,7 +1048,22 @@ impl TcpStream {
             ::libc_rs::net::set_tcp_nodelay(self.fd, nodelay).map_err(|e| Errno(e.0))
         }
 
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        {
+            let val: i32 = i32::from(nodelay);
+            wsa::check(unsafe {
+                libc::win32::setsockopt(
+                    wsa::as_sock(self.fd),
+                    host_ffi::IPPROTO_TCP,
+                    host_ffi::TCP_NODELAY,
+                    core::ptr::from_ref(&val).cast(),
+                    core::mem::size_of::<i32>() as i32,
+                )
+            })?;
+            Ok(())
+        }
+
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         {
             let val: i32 = i32::from(nodelay);
             crate::checked(unsafe {
@@ -859,7 +1133,12 @@ impl TcpStream {
         {
             ::libc_rs::net::shutdown(self.fd, how.to_raw()).map_err(|e| Errno(e.0))
         }
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        {
+            wsa::check(unsafe { libc::win32::shutdown(wsa::as_sock(self.fd), how.to_raw()) })?;
+            Ok(())
+        }
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         {
             crate::checked(unsafe { libc::shutdown(self.fd, how.to_raw()) })?;
             Ok(())
@@ -874,7 +1153,11 @@ impl TcpStream {
                 .map_err(|e| Errno(e.0))?;
             Ok(Self { fd })
         }
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        {
+            Err(Errno(libc::ENOSYS))
+        }
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         {
             let fd = crate::checked(unsafe { libc::fcntl3(self.fd, libc::F_DUPFD_CLOEXEC, 0) })?;
             Ok(Self { fd })
@@ -923,7 +1206,11 @@ impl TcpListener {
             {
                 ::libc_rs::net::listen(fd, backlog).map_err(|e| Errno(e.0))?;
             }
-            #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+            #[cfg(target_os = "windows")]
+            {
+                wsa::check(unsafe { libc::win32::listen(wsa::as_sock(fd), backlog) })?;
+            }
+            #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
             {
                 crate::checked(unsafe { libc::listen(fd, backlog) })?;
             }
@@ -1031,7 +1318,40 @@ impl TcpListener {
             Ok((stream, peer))
         }
 
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        {
+            let mut storage: host_ffi::SockAddrStorage = unsafe { core::mem::zeroed() };
+            let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as i32;
+            let sock = unsafe {
+                libc::win32::accept(
+                    wsa::as_sock(self.fd),
+                    core::ptr::from_mut(&mut storage).cast(),
+                    core::ptr::from_mut(&mut len),
+                )
+            };
+            if sock == libc::win32::INVALID_SOCKET {
+                return Err(wsa::last_err());
+            }
+            let client_fd = sock as i32;
+            if nonblocking {
+                if let Err(e) = set_fd_nonblocking(client_fd, true) {
+                    close_fd(client_fd);
+                    return Err(e);
+                }
+            }
+            let peer = match decode_host_storage(&storage) {
+                Ok(addr) => addr,
+                Err(e) => {
+                    close_fd(client_fd);
+                    return Err(e);
+                }
+            };
+            let stream = TcpStream { fd: client_fd };
+            let _ = stream.set_nodelay(true);
+            Ok((stream, peer))
+        }
+
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         {
             let mut storage: host_ffi::SockAddrStorage = unsafe { core::mem::zeroed() };
             let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as u32;
@@ -1180,7 +1500,52 @@ impl UdpSocket {
             }
         }
 
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        {
+            match target {
+                SocketAddr::V4(v4) => {
+                    let raw = host_ffi::SockAddrIn {
+                        sin_family: host_ffi::AF_INET as host_ffi::sa_family_t,
+                        sin_port: v4.port().to_be(),
+                        sin_addr: host_ffi::InAddr { s_addr: u32::from_ne_bytes(v4.ip().octets()) },
+                        sin_zero: [0; 8],
+                    };
+                    let n = unsafe {
+                        libc::win32::sendto(
+                            wsa::as_sock(self.fd),
+                            buf.as_ptr().cast(),
+                            buf.len().min(i32::MAX as usize) as i32,
+                            0,
+                            core::ptr::from_ref(&raw).cast(),
+                            core::mem::size_of::<host_ffi::SockAddrIn>() as i32,
+                        )
+                    };
+                    if n < 0 { Err(wsa::last_err()) } else { Ok(n as usize) }
+                }
+                SocketAddr::V6(v6) => {
+                    let raw = host_ffi::SockAddrIn6 {
+                        sin6_family: host_ffi::AF_INET6 as host_ffi::sa_family_t,
+                        sin6_port: v6.port().to_be(),
+                        sin6_flowinfo: v6.flowinfo(),
+                        sin6_addr: host_ffi::In6Addr { s6_addr: v6.ip().octets() },
+                        sin6_scope_id: v6.scope_id(),
+                    };
+                    let n = unsafe {
+                        libc::win32::sendto(
+                            wsa::as_sock(self.fd),
+                            buf.as_ptr().cast(),
+                            buf.len().min(i32::MAX as usize) as i32,
+                            0,
+                            core::ptr::from_ref(&raw).cast(),
+                            core::mem::size_of::<host_ffi::SockAddrIn6>() as i32,
+                        )
+                    };
+                    if n < 0 { Err(wsa::last_err()) } else { Ok(n as usize) }
+                }
+            }
+        }
+
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         {
             match target {
                 SocketAddr::V4(v4) => {
@@ -1265,7 +1630,28 @@ impl UdpSocket {
             }
         }
 
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        {
+            let mut storage: host_ffi::SockAddrStorage = unsafe { core::mem::zeroed() };
+            let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as i32;
+            let n = unsafe {
+                libc::win32::recvfrom(
+                    wsa::as_sock(self.fd),
+                    buf.as_mut_ptr().cast(),
+                    buf.len().min(i32::MAX as usize) as i32,
+                    0,
+                    core::ptr::from_mut(&mut storage).cast(),
+                    core::ptr::from_mut(&mut len),
+                )
+            };
+            if n < 0 {
+                return Err(wsa::last_err());
+            }
+            let addr = decode_host_storage(&storage)?;
+            Ok((n as usize, addr))
+        }
+
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         {
             let mut storage: host_ffi::SockAddrStorage = unsafe { core::mem::zeroed() };
             let mut len = core::mem::size_of::<host_ffi::SockAddrStorage>() as u32;
@@ -1315,7 +1701,7 @@ fn create_vsock_socket(nonblocking: bool) -> Result<i32, Errno> {
 
     #[cfg(any(
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-        all(not(any(target_os = "none", target_os = "uefi")), target_os = "macos")
+        all(not(any(target_os = "none", target_os = "uefi")), any(target_os = "macos", target_os = "windows"))
     ))]
     {
         let _ = nonblocking;
@@ -1373,7 +1759,7 @@ fn query_vsock_addr(fd: i32, peer: bool) -> Result<VsockAddr, Errno> {
 
     #[cfg(any(
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-        all(not(any(target_os = "none", target_os = "uefi")), target_os = "macos")
+        all(not(any(target_os = "none", target_os = "uefi")), any(target_os = "macos", target_os = "windows"))
     ))]
     {
         let _ = (fd, peer);
@@ -1442,7 +1828,7 @@ impl VsockStream {
 
         #[cfg(any(
             all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-            all(not(any(target_os = "none", target_os = "uefi")), target_os = "macos")
+            all(not(any(target_os = "none", target_os = "uefi")), any(target_os = "macos", target_os = "windows"))
         ))]
         {
             let _ = addr;
@@ -1532,7 +1918,12 @@ impl VsockStream {
         {
             ::libc_rs::net::shutdown(self.fd, how.to_raw()).map_err(|e| Errno(e.0))
         }
-        #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+        #[cfg(target_os = "windows")]
+        {
+            let _ = how;
+            Err(Errno(host_ffi::EAFNOSUPPORT))
+        }
+        #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
         {
             crate::checked(unsafe { libc::shutdown(self.fd, how.to_raw()) })?;
             Ok(())
@@ -1613,7 +2004,7 @@ impl VsockListener {
 
         #[cfg(any(
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-        all(not(any(target_os = "none", target_os = "uefi")), target_os = "macos")
+        all(not(any(target_os = "none", target_os = "uefi")), any(target_os = "macos", target_os = "windows"))
     ))]
         {
             let _ = (addr, backlog);
@@ -1713,7 +2104,7 @@ impl VsockListener {
 
         #[cfg(any(
         all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-        all(not(any(target_os = "none", target_os = "uefi")), target_os = "macos")
+        all(not(any(target_os = "none", target_os = "uefi")), any(target_os = "macos", target_os = "windows"))
     ))]
         {
             let _ = nonblocking;

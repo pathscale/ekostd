@@ -331,6 +331,7 @@ impl Drop for ChildStderr {
 
 /// A program to run.
 pub struct Command {
+    #[allow(dead_code)]
     program: Vec<u8>,
     args_buf: Vec<u8>,
     args_offsets: Vec<usize>,
@@ -365,11 +366,13 @@ fn push_nul_entry(buf: &mut Vec<u8>, offsets: &mut Vec<usize>, bytes: &[u8]) {
 }
 
 /// A raw pipe pair, closed on drop so a failure part-way through leaks no descriptors.
+#[cfg(not(target_os = "windows"))]
 struct RawPipe {
     read: libc::c_int,
     write: libc::c_int,
 }
 
+#[cfg(not(target_os = "windows"))]
 impl RawPipe {
     fn new() -> Option<RawPipe> {
         let mut fds = [0 as libc::c_int; 2];
@@ -421,6 +424,7 @@ impl RawPipe {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 impl Drop for RawPipe {
     fn drop(&mut self) {
         if self.read >= 0 {
@@ -432,6 +436,7 @@ impl Drop for RawPipe {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 fn take_ready_fd(fd: libc::c_int, got: &mut Vec<u8>, done: &mut bool) {
     loop {
         let mut chunk = [0u8; 8192];
@@ -466,6 +471,7 @@ fn take_ready_fd(fd: libc::c_int, got: &mut Vec<u8>, done: &mut bool) {
 /// Built in the parent: `execvp` has no variant taking an environment on macOS, and the
 /// alternative is `setenv` in the child, which allocates after a `fork` that may have left
 /// another thread's locks held. Candidates computed first make the child's half `execve` alone.
+#[cfg(not(target_os = "windows"))]
 fn has_slash(bytes: &[u8]) -> bool {
     let len = bytes.len();
     let mut found = false;
@@ -479,6 +485,7 @@ fn has_slash(bytes: &[u8]) -> bool {
     found
 }
 
+#[cfg(not(target_os = "windows"))]
 fn find_colon(bytes: &[u8], start: usize) -> usize {
     let len = bytes.len();
     let mut found = len;
@@ -492,6 +499,7 @@ fn find_colon(bytes: &[u8], start: usize) -> usize {
     found
 }
 
+#[cfg(not(target_os = "windows"))]
 fn step_path_candidate(
     path: &[u8],
     pos: usize,
@@ -517,6 +525,7 @@ fn step_path_candidate(
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 fn candidates(
     program: &[u8],
     overridden_path: Option<&[u8]>,
@@ -543,6 +552,7 @@ fn candidates(
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 fn build_ptr_table(buf: &[u8], offsets: &[usize], table: &mut Vec<*const libc::c_char>) {
     let count = offsets.len();
     let base = buf.as_ptr();
@@ -554,6 +564,7 @@ fn build_ptr_table(buf: &[u8], offsets: &[usize], table: &mut Vec<*const libc::c
     table.push(core::ptr::null());
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn exec_one_candidate(
     tries_buf: &[u8],
     offset: usize,
@@ -566,6 +577,7 @@ unsafe fn exec_one_candidate(
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 #[derive(Clone, Copy)]
 enum ChildStdio {
     Inherit,
@@ -574,6 +586,7 @@ enum ChildStdio {
     Fd(libc::c_int),
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn prepare_child_stdio(plan: ChildStdio) -> Option<ChildStdio> {
     match plan {
         ChildStdio::Fd(fd) => {
@@ -588,6 +601,7 @@ unsafe fn prepare_child_stdio(plan: ChildStdio) -> Option<ChildStdio> {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn apply_child_stdio(plan: ChildStdio, target: libc::c_int) -> bool {
     unsafe {
         match plan {
@@ -623,6 +637,7 @@ unsafe fn apply_child_stdio(plan: ChildStdio, target: libc::c_int) -> bool {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn exec_child(
     in_plan: ChildStdio,
     out_plan: ChildStdio,
@@ -804,6 +819,7 @@ impl Command {
         self
     }
 
+    #[cfg(not(target_os = "windows"))]
     fn overridden_value(&self, wanted_key: &[u8]) -> Option<&[u8]> {
         let mut idx = self.overrides_offsets.len();
         while idx > 0 {
@@ -827,6 +843,7 @@ impl Command {
         None
     }
 
+    #[cfg(not(target_os = "windows"))]
     fn build_argv_buf(&self, buf: &mut Vec<u8>, offsets: &mut Vec<usize>) {
         push_nul_entry(buf, offsets, &self.program);
         let base = buf.len();
@@ -844,40 +861,48 @@ impl Command {
     /// `None` only if the fork or a pipe failed. A program that cannot be found is not that
     /// case: the child starts, every candidate `execve` fails, and it exits 127.
     pub fn spawn(self) -> Option<Child> {
-        if self.invalid_input {
-            return None;
+        #[cfg(target_os = "windows")]
+        {
+            None
         }
-        let (in_pipe, in_plan) = plan_stdio(&self.stdin_cfg, true)?;
-        let (out_pipe, out_plan) = plan_stdio(&self.stdout_cfg, false)?;
-        let (err_pipe, err_plan) = plan_stdio(&self.stderr_cfg, false)?;
-        let image = self.exec_image()?;
-
-        let pid = unsafe { libc::fork() };
-        if pid < 0 {
-            return None;
-        }
-        if pid == 0 {
-            // Child. Nothing here may allocate or unwind: after `fork` in a process that may
-            // have had threads, only async-signal-safe calls are defined. Every buffer this
-            // touches was built above, before the fork.
-            unsafe {
-                let code = exec_child(
-                    in_plan,
-                    out_plan,
-                    err_plan,
-                    &image.tries_buf,
-                    &image.tries_offsets,
-                    &image.argv,
-                    &image.envp,
-                    &self.cwd,
-                );
-                libc::_exit(code);
+        #[cfg(not(target_os = "windows"))]
+        {
+            if self.invalid_input {
+                return None;
             }
+            let (in_pipe, in_plan) = plan_stdio(&self.stdin_cfg, true)?;
+            let (out_pipe, out_plan) = plan_stdio(&self.stdout_cfg, false)?;
+            let (err_pipe, err_plan) = plan_stdio(&self.stderr_cfg, false)?;
+            let image = self.exec_image()?;
+
+            let pid = unsafe { libc::fork() };
+            if pid < 0 {
+                return None;
+            }
+            if pid == 0 {
+                // Child. Nothing here may allocate or unwind: after `fork` in a process that may
+                // have had threads, only async-signal-safe calls are defined. Every buffer this
+                // touches was built above, before the fork.
+                unsafe {
+                    let code = exec_child(
+                        in_plan,
+                        out_plan,
+                        err_plan,
+                        &image.tries_buf,
+                        &image.tries_offsets,
+                        &image.argv,
+                        &image.envp,
+                        &self.cwd,
+                    );
+                    libc::_exit(code);
+                }
+            }
+            Some(parent_side(pid, in_pipe, out_pipe, err_pipe))
         }
-        Some(parent_side(pid, in_pipe, out_pipe, err_pipe))
     }
 
     /// Everything `execve` needs, built before the fork so the child never allocates.
+    #[cfg(not(target_os = "windows"))]
     fn exec_image(&self) -> Option<ExecImage> {
         let mut tries_buf = Vec::new();
         let mut tries_offsets = Vec::new();
@@ -922,6 +947,7 @@ impl Command {
         Some(child.into_output(code))
     }
 
+    #[cfg(not(target_os = "windows"))]
     fn key_matches_at(&self, entry: &[u8], idx: usize) -> bool {
         let start = self.overrides_offsets[idx];
         let key_len = self.overrides_key_lens[idx];
@@ -929,6 +955,7 @@ impl Command {
         entry.len() >= key_len && crate::path::bytes_equal(&entry[..key_len], key)
     }
 
+    #[cfg(not(target_os = "windows"))]
     fn is_key_overridden(&self, entry: &[u8], from_idx: usize) -> bool {
         let count = self.overrides_offsets.len();
         let mut matched = false;
@@ -942,6 +969,7 @@ impl Command {
         matched
     }
 
+    #[cfg(not(target_os = "windows"))]
     fn append_override_if_active(&self, idx: usize, buf: &mut Vec<u8>, offsets: &mut Vec<usize>) {
         let start = self.overrides_offsets[idx];
         let end = if idx + 1 < self.overrides_offsets.len() {
@@ -956,6 +984,7 @@ impl Command {
         }
     }
 
+    #[cfg(not(target_os = "windows"))]
     fn environment(&self, buf: &mut Vec<u8>, offsets: &mut Vec<usize>) {
         if !self.env_cleared {
             for existing in crate::env::environ() {
@@ -979,6 +1008,7 @@ impl Command {
 /// exited, kill it, wait for it. A deadline is one such policy and is not one of these, because
 /// what counts as too long is the caller's question and not this crate's.
 pub struct Child {
+    #[allow(dead_code)]
     pid: libc::pid_t,
     /// Present when `stdin` was configured with [`Stdio::piped`].
     pub stdin: Option<ChildStdin>,
@@ -1008,102 +1038,114 @@ impl Child {
     /// **Both at once, which is the whole point.** Reading one to end of file and then the other
     /// deadlocks whenever the child fills the second buffer first.
     pub fn read_ready(&mut self, timeout: Option<Duration>) {
-        // **Only the pipes still open.** A descriptor at end of file reports `POLLHUP` every
-        // time it is polled, so leaving a finished one in the set makes this return instantly
-        // and the caller spin at full speed until the other one closes. A compiler that writes
-        // nothing to stdout and takes five minutes over stderr is that case exactly.
-        let out_fd = match &self.stdout {
-            Some(s) if !self.out_done => Some(s.fd),
-            _ => None,
-        };
-        let err_fd = match &self.stderr {
-            Some(s) if !self.err_done => Some(s.fd),
-            _ => None,
-        };
-        let mut fds = [libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }; 2];
-        let mut watched: [bool; 2] = [false, false];
-        let mut n = 0;
-        if let Some(fd) = out_fd {
-            fds[n].fd = fd;
-            watched[0] = true;
-            n += 1;
-        }
-        if let Some(fd) = err_fd {
-            fds[n].fd = fd;
-            watched[1] = true;
-            n += 1;
-        }
-        if n == 0 {
-            return;
-        }
-
-        // Rounded up, never down: `as_millis` of anything under a millisecond is zero, and a
-        // zero timeout is a busy wait rather than a short one.
-        let ms = match timeout {
-            None => -1,
-            Some(t) => {
-                let total_ms =
-                    t.as_secs().saturating_mul(1000).saturating_add(t.subsec_millis() as u64);
-                let whole =
-                    if total_ms > i32::MAX as u64 { i32::MAX } else { total_ms as libc::c_int };
-                if whole == 0 && !t.is_zero() {
-                    1
-                } else {
-                    whole
-                }
-            }
-        };
-        let ready = unsafe { libc::poll(fds.as_mut_ptr(), n as libc::nfds_t, ms) };
-        if ready == 0 {
-            return;
-        }
-        if ready < 0 {
-            if crate::Errno::current().0 == libc::EINTR {
-                return;
-            }
-            // **Say the pipes are finished rather than leaving the caller to spin.** Nothing
-            // will become readable after a `poll` that failed for a reason other than a signal,
-            // and a caller looping on `drained` would never stop.
+        #[cfg(target_os = "windows")]
+        {
+            let _ = timeout;
             self.out_done = true;
             self.err_done = true;
-            return;
         }
-        let mut slot = 0;
-        if watched[0] {
-            if fds[slot].revents != 0 {
-                if let Some(fd) = out_fd {
-                    take_ready_fd(fd, &mut self.out_buf, &mut self.out_done);
-                }
+        #[cfg(not(target_os = "windows"))]
+        {
+            // **Only the pipes still open.** A descriptor at end of file reports `POLLHUP` every
+            // time it is polled, so leaving a finished one in the set makes this return instantly
+            // and the caller spin at full speed until the other one closes. A compiler that writes
+            // nothing to stdout and takes five minutes over stderr is that case exactly.
+            let out_fd = match &self.stdout {
+                Some(s) if !self.out_done => Some(s.fd),
+                _ => None,
+            };
+            let err_fd = match &self.stderr {
+                Some(s) if !self.err_done => Some(s.fd),
+                _ => None,
+            };
+            let mut fds = [libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 }; 2];
+            let mut watched: [bool; 2] = [false, false];
+            let mut n = 0;
+            if let Some(fd) = out_fd {
+                fds[n].fd = fd;
+                watched[0] = true;
+                n += 1;
             }
-            slot += 1;
-        }
-        if watched[1] && fds[slot].revents != 0 {
             if let Some(fd) = err_fd {
-                take_ready_fd(fd, &mut self.err_buf, &mut self.err_done);
+                fds[n].fd = fd;
+                watched[1] = true;
+                n += 1;
+            }
+            if n == 0 {
+                return;
+            }
+
+            // Rounded up, never down: `as_millis` of anything under a millisecond is zero, and a
+            // zero timeout is a busy wait rather than a short one.
+            let ms = match timeout {
+                None => -1,
+                Some(t) => {
+                    let total_ms =
+                        t.as_secs().saturating_mul(1000).saturating_add(t.subsec_millis() as u64);
+                    let whole =
+                        if total_ms > i32::MAX as u64 { i32::MAX } else { total_ms as libc::c_int };
+                    if whole == 0 && !t.is_zero() {
+                        1
+                    } else {
+                        whole
+                    }
+                }
+            };
+            let ready = unsafe { libc::poll(fds.as_mut_ptr(), n as libc::nfds_t, ms) };
+            if ready == 0 {
+                return;
+            }
+            if ready < 0 {
+                if crate::Errno::current().0 == libc::EINTR {
+                    return;
+                }
+                // **Say the pipes are finished rather than leaving the caller to spin.** Nothing
+                // will become readable after a `poll` that failed for a reason other than a signal,
+                // and a caller looping on `drained` would never stop.
+                self.out_done = true;
+                self.err_done = true;
+                return;
+            }
+            let mut slot = 0;
+            if watched[0] {
+                if fds[slot].revents != 0 {
+                    if let Some(fd) = out_fd {
+                        take_ready_fd(fd, &mut self.out_buf, &mut self.out_done);
+                    }
+                }
+                slot += 1;
+            }
+            if watched[1] && fds[slot].revents != 0 {
+                if let Some(fd) = err_fd {
+                    take_ready_fd(fd, &mut self.err_buf, &mut self.err_done);
+                }
             }
         }
     }
 
     /// The exit code if it has exited, `None` while it is still running.
     pub fn try_wait(&mut self) -> Option<i32> {
+        #[cfg(target_os = "windows")]
+        {
+            self.status
+        }
+        #[cfg(not(target_os = "windows"))]
         self.collect(libc::WNOHANG)
     }
 
     /// Block until it exits.
     pub fn wait(&mut self) -> i32 {
+        #[cfg(target_os = "windows")]
+        {
+            self.status.unwrap_or(-1)
+        }
+        #[cfg(not(target_os = "windows"))]
         // `waitpid` with no flags does not return until the child has exited, so the `None` arm
         // is unreachable here and the fallback is only there so this returns a number.
         self.collect(0).unwrap_or(-1)
     }
 
-    /// `waitpid`, with the exit status kept once it arrives.
-    ///
-    /// **Kept because it can only be asked for once.** A reaped child is gone from the process
-    /// table, and a second `waitpid` on its pid fails with `ECHILD` rather than repeating the
-    /// answer, so a caller that asked `try_wait` and then `wait` would get a real code and then
-    /// a fabricated one.
-    ///
-    /// `None` means still running, which only `WNOHANG` can produce.
+    #[cfg(not(target_os = "windows"))]
     fn collect(&mut self, flags: libc::c_int) -> Option<i32> {
         if let Some(code) = self.status {
             return Some(code);
@@ -1133,20 +1175,17 @@ impl Child {
     /// `SIGTERM` or to be wedged past noticing it, which is why [`Child::kill`] exists and why a
     /// caller that has asked should be prepared to insist.
     pub fn terminate(&self) {
+        #[cfg(not(target_os = "windows"))]
         self.signal(libc::SIGTERM);
     }
 
     /// `SIGKILL` to the child **and everything it started**, which cannot be caught.
     pub fn kill(&self) {
+        #[cfg(not(target_os = "windows"))]
         self.signal(libc::SIGKILL);
     }
 
-    /// Signal the child's process group, and the child itself in case it has none.
-    ///
-    /// The negative pid is the group, which the child was put in its own copy of at spawn.
-    /// Signalling the child alone leaves its own children running with nobody waiting on them,
-    /// and `cargo` is exactly that shape: signal the driver and the `rustc` processes carry on
-    /// compiling. The second call covers a `setpgid` that failed.
+    #[cfg(not(target_os = "windows"))]
     fn signal(&self, sig: libc::c_int) {
         unsafe {
             libc::kill(-self.pid, sig);
@@ -1166,6 +1205,7 @@ impl Child {
 }
 
 /// `WEXITSTATUS` and `WTERMSIG`, spelled out: libc exposes these as macros the crate does not.
+#[cfg(not(target_os = "windows"))]
 fn exit_code(status: libc::c_int) -> i32 {
     if status & 0x7f == 0 {
         (status >> 8) & 0xff
@@ -1182,6 +1222,7 @@ fn exit_code(status: libc::c_int) -> i32 {
 /// to the program it is about to become.
 ///
 /// Returns negative if the duplication or flag update failed, which the caller treats as fatal.
+#[cfg(not(target_os = "windows"))]
 unsafe fn above_stdio(fd: libc::c_int) -> libc::c_int {
     if fd > 2 {
         let flags = unsafe { libc::fcntl2(fd, libc::F_GETFD) };
@@ -1195,6 +1236,7 @@ unsafe fn above_stdio(fd: libc::c_int) -> libc::c_int {
 
 /// The candidate paths, argument table and environment table of one `execve`. The pointer tables
 /// point into the byte buffers held beside them, whose heap storage does not move with the struct.
+#[cfg(not(target_os = "windows"))]
 struct ExecImage {
     tries_buf: Vec<u8>,
     tries_offsets: Vec<usize>,
@@ -1206,6 +1248,7 @@ struct ExecImage {
 
 /// Decide how the child gets one standard stream, creating the pipe when one was asked for.
 /// `child_reads` is true for stdin, where the child holds the read end.
+#[cfg(not(target_os = "windows"))]
 fn plan_stdio(cfg: &StdioKind, child_reads: bool) -> Option<(Option<RawPipe>, ChildStdio)> {
     Some(match cfg {
         StdioKind::Inherit => (None, ChildStdio::Inherit),
@@ -1221,6 +1264,7 @@ fn plan_stdio(cfg: &StdioKind, child_reads: bool) -> Option<(Option<RawPipe>, Ch
 }
 
 /// The parent's half after `fork`: close the child's pipe ends first, or reads never see EOF.
+#[cfg(not(target_os = "windows"))]
 fn parent_side(pid: libc::pid_t, in_pipe: Option<RawPipe>, out_pipe: Option<RawPipe>, err_pipe: Option<RawPipe>) -> Child {
     let stdin = match in_pipe {
         Some(mut p) => {

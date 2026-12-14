@@ -72,6 +72,7 @@ impl Drop for Fd {
 /// 108 on Linux, and a path that does not fit is silently truncated by `bind` - which binds a
 /// *different* socket than the caller named, and the failure surfaces later as a client that
 /// cannot connect. Refusing here is the difference between a clear error and a mystery.
+#[cfg(not(target_os = "windows"))]
 fn address(path: &[u8]) -> Result<libc::sockaddr_un, Errno> {
     let mut addr: libc::sockaddr_un = unsafe { core::mem::zeroed() };
     addr.sun_family = libc::AF_UNIX as _;
@@ -94,7 +95,14 @@ impl Errno {
     /// which a given call returns. They are equal on this platform and checking both costs
     /// nothing; assuming it is a portability bug waiting for a different libc.
     pub fn would_block(self) -> bool {
-        self.0 == libc::EAGAIN || self.0 == libc::EWOULDBLOCK
+        #[cfg(target_os = "windows")]
+        {
+            self.0 == libc::EAGAIN || self.0 == libc::EWOULDBLOCK || self.0 == 10035
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            self.0 == libc::EAGAIN || self.0 == libc::EWOULDBLOCK
+        }
     }
 }
 
@@ -102,6 +110,7 @@ impl Errno {
 ///
 /// Read-modify-write rather than a bare `F_SETFL`: overwriting the flags would clear whatever
 /// else the descriptor carries, and on an accepted connection that is not ours to decide.
+#[cfg(not(target_os = "windows"))]
 fn set_nonblocking(fd: libc::c_int, on: bool) -> Result<(), Errno> {
     let flags = checked(unsafe { libc::fcntl2(fd, libc::F_GETFL) })?;
     let next = if on { flags | libc::O_NONBLOCK } else { flags & !libc::O_NONBLOCK };
@@ -109,6 +118,7 @@ fn set_nonblocking(fd: libc::c_int, on: bool) -> Result<(), Errno> {
     Ok(())
 }
 
+#[cfg(not(target_os = "windows"))]
 fn set_socket_timeout(fd: libc::c_int, option: libc::c_int, dur: Option<Duration>) -> Result<()> {
     let tv = match dur {
         None => libc::timeval { tv_sec: 0, tv_usec: 0 },
@@ -134,6 +144,7 @@ fn set_socket_timeout(fd: libc::c_int, option: libc::c_int, dur: Option<Duration
     Ok(())
 }
 
+#[cfg(not(target_os = "windows"))]
 fn socket_fd() -> Result<Fd, Errno> {
     checked(unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0) }).map(Fd)
 }
@@ -154,21 +165,35 @@ impl Listener {
     /// unlinking, which is the check that separates replacing a dead socket from stealing a live
     /// one's clients.
     pub fn bind(path: &[u8], backlog: i32) -> Result<Listener, Errno> {
-        let fd = socket_fd()?;
-        let addr = address(path)?;
-        checked(unsafe {
-            libc::bind(
-                fd.raw(),
-                core::ptr::from_ref(&addr).cast(),
-                core::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
-            )
-        })?;
-        checked(unsafe { libc::listen(fd.raw(), backlog) })?;
-        Ok(Listener(fd))
+        #[cfg(target_os = "windows")]
+        {
+            let _ = (path, backlog);
+            Err(Errno(libc::EAFNOSUPPORT))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let fd = socket_fd()?;
+            let addr = address(path)?;
+            checked(unsafe {
+                libc::bind(
+                    fd.raw(),
+                    core::ptr::from_ref(&addr).cast(),
+                    core::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
+                )
+            })?;
+            checked(unsafe { libc::listen(fd.raw(), backlog) })?;
+            Ok(Listener(fd))
+        }
     }
 
     /// Whether `accept` returns immediately when nothing is waiting.
     pub fn set_nonblocking(&self, on: bool) -> Result<(), Errno> {
+        #[cfg(target_os = "windows")]
+        {
+            let _ = on;
+            Err(Errno(libc::EAFNOSUPPORT))
+        }
+        #[cfg(not(target_os = "windows"))]
         set_nonblocking(self.0.raw(), on)
     }
 
@@ -178,6 +203,11 @@ impl Listener {
     /// not a failure of the socket, and every caller here would have looped anyway - so the loop
     /// is in one place instead of three.
     pub fn accept(&self) -> Result<Stream, Errno> {
+        #[cfg(target_os = "windows")]
+        {
+            Err(Errno(libc::EAFNOSUPPORT))
+        }
+        #[cfg(not(target_os = "windows"))]
         loop {
             let fd =
                 unsafe { libc::accept(self.0.raw(), core::ptr::null_mut(), core::ptr::null_mut()) };
@@ -205,16 +235,24 @@ impl Stream {
 
     /// Connect to a listening socket.
     pub fn connect(path: &[u8]) -> Result<Stream, Errno> {
-        let fd = socket_fd()?;
-        let addr = address(path)?;
-        checked(unsafe {
-            libc::connect(
-                fd.raw(),
-                core::ptr::from_ref(&addr).cast(),
-                core::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
-            )
-        })?;
-        Ok(Stream(fd))
+        #[cfg(target_os = "windows")]
+        {
+            let _ = path;
+            Err(Errno(libc::EAFNOSUPPORT))
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let fd = socket_fd()?;
+            let addr = address(path)?;
+            checked(unsafe {
+                libc::connect(
+                    fd.raw(),
+                    core::ptr::from_ref(&addr).cast(),
+                    core::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t,
+                )
+            })?;
+            Ok(Stream(fd))
+        }
     }
 
     /// Whether reads and writes return immediately rather than waiting.
@@ -223,16 +261,34 @@ impl Stream {
     /// non-blocking read of a client that has not typed yet looks like end of stream - which
     /// ends the session. The session wants to block; only the accept did not.
     pub fn set_nonblocking(&self, on: bool) -> Result<(), Errno> {
+        #[cfg(target_os = "windows")]
+        {
+            let _ = on;
+            Err(Errno(libc::EAFNOSUPPORT))
+        }
+        #[cfg(not(target_os = "windows"))]
         set_nonblocking(self.0.raw(), on)
     }
 
     /// Set the read timeout on this connection, or clear it when `dur` is `None`.
     pub fn set_read_timeout(&self, dur: Option<Duration>) -> Result<()> {
+        #[cfg(target_os = "windows")]
+        {
+            let _ = dur;
+            Err(Errno(libc::EAFNOSUPPORT))
+        }
+        #[cfg(not(target_os = "windows"))]
         set_socket_timeout(self.0.raw(), libc::SO_RCVTIMEO, dur)
     }
 
     /// Set the write timeout on this connection, or clear it when `dur` is `None`.
     pub fn set_write_timeout(&self, dur: Option<Duration>) -> Result<()> {
+        #[cfg(target_os = "windows")]
+        {
+            let _ = dur;
+            Err(Errno(libc::EAFNOSUPPORT))
+        }
+        #[cfg(not(target_os = "windows"))]
         set_socket_timeout(self.0.raw(), libc::SO_SNDTIMEO, dur)
     }
 
