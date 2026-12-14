@@ -62,6 +62,45 @@ fn thread_sync_and_tls() {
         *v
     });
     assert_eq!(got, Some(10));
+
+    static DROPS: AtomicUsize = AtomicUsize::new(0);
+    struct DropCounter(u64);
+    impl Drop for DropCounter {
+        fn drop(&mut self) {
+            assert_eq!(self.0, 0xCAFE_BABE);
+            DROPS.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+    static TLS_DROP: eko::thread::ThreadLocal<DropCounter> = eko::thread::ThreadLocal::new();
+    let h = eko::thread::spawn(|| {
+        assert!(TLS_DROP.with(|| DropCounter(0xCAFE_BABE), |_| ()).is_some());
+    })
+    .expect("spawn tls drop thread");
+    h.join().expect("join tls drop thread");
+    assert_eq!(
+        DROPS.load(Ordering::Acquire),
+        1,
+        "ThreadLocal destructor must run once when spawned thread exits"
+    );
+
+    static ZST_DROPS: AtomicUsize = AtomicUsize::new(0);
+    struct ZstDrop;
+    impl Drop for ZstDrop {
+        fn drop(&mut self) {
+            ZST_DROPS.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+    static TLS_ZST: eko::thread::ThreadLocal<ZstDrop> = eko::thread::ThreadLocal::new();
+    let hz = eko::thread::spawn(|| {
+        assert!(TLS_ZST.with(|| ZstDrop, |_| ()).is_some());
+    })
+    .expect("spawn zst tls thread");
+    hz.join().expect("join zst tls thread");
+    assert_eq!(
+        ZST_DROPS.load(Ordering::Acquire),
+        1,
+        "ZST ThreadLocal destructor must run once without double-drop"
+    );
 }
 
 #[test]

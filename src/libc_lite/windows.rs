@@ -147,6 +147,7 @@ pub const POLLIN: c_short = 0x0300;
 pub const POLLOUT: c_short = 0x0010;
 pub const POLLERR: c_short = 0x0001;
 pub const POLLHUP: c_short = 0x0002;
+pub const POLLNVAL: c_short = 0x0004;
 
 // Sockets (Winsock2)
 pub const AF_UNIX: c_int = 1;
@@ -373,6 +374,7 @@ pub mod win32 {
     pub const ERROR_NO_MORE_FILES: DWORD = 18;
 
     pub const TLS_OUT_OF_INDEXES: DWORD = 0xFFFF_FFFF;
+    pub const FLS_OUT_OF_INDEXES: DWORD = 0xFFFF_FFFF;
     pub const HANDLE_FLAG_INHERIT: DWORD = 0x0000_0001;
     pub const FILE_ATTRIBUTE_DIRECTORY: DWORD = 0x0000_0010;
     pub const FILE_ATTRIBUTE_REPARSE_POINT: DWORD = 0x0000_0400;
@@ -529,6 +531,13 @@ pub mod win32 {
         ) -> BOOL;
         pub fn WakeConditionVariable(ConditionVariable: *mut CONDITION_VARIABLE);
         pub fn WakeAllConditionVariable(ConditionVariable: *mut CONDITION_VARIABLE);
+
+        pub fn FlsAlloc(
+            lpCallback: Option<unsafe extern "system" fn(*mut c_void)>,
+        ) -> DWORD;
+        pub fn FlsFree(dwFlsIndex: DWORD) -> BOOL;
+        pub fn FlsGetValue(dwFlsIndex: DWORD) -> *mut c_void;
+        pub fn FlsSetValue(dwFlsIndex: DWORD, lpFlsData: *mut c_void) -> BOOL;
 
         pub fn TlsAlloc() -> DWORD;
         pub fn TlsFree(dwTlsIndex: DWORD) -> BOOL;
