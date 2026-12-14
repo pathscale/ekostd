@@ -754,12 +754,26 @@ impl<T: 'static> ThreadLocal<T> {
     #[cfg(target_os = "windows")]
     fn key(&self) -> Option<u32> {
         use core::sync::atomic::Ordering;
+        unsafe extern "system" fn drop_box_win<T>(raw: *mut libc::c_void) {
+            if !raw.is_null() {
+                unsafe {
+                    let ptr = raw.cast::<T>();
+                    if core::mem::needs_drop::<T>() {
+                        core::ptr::drop_in_place(ptr);
+                    }
+                    let layout = core::alloc::Layout::new::<T>();
+                    if layout.size() != 0 {
+                        alloc::alloc::dealloc(ptr.cast::<u8>(), layout);
+                    }
+                }
+            }
+        }
         let existing = self.key.fetch_add(0, Ordering::Acquire);
         if existing != 0 {
             return Some((existing - 1) as u32);
         }
-        let created = unsafe { libc::win32::TlsAlloc() };
-        if created == libc::win32::TLS_OUT_OF_INDEXES {
+        let created = unsafe { libc::win32::FlsAlloc(Some(drop_box_win::<T>)) };
+        if created == libc::win32::FLS_OUT_OF_INDEXES {
             return None;
         }
         match self.key.compare_exchange(
@@ -770,7 +784,7 @@ impl<T: 'static> ThreadLocal<T> {
         ) {
             Ok(_) => Some(created),
             Err(theirs) => {
-                unsafe { libc::win32::TlsFree(created) };
+                unsafe { libc::win32::FlsFree(created) };
                 Some((theirs - 1) as u32)
             }
         }
@@ -820,6 +834,7 @@ impl<T: 'static> ThreadLocal<T> {
     unsafe fn alloc_tls_box(value: T) -> *mut T {
         let layout = core::alloc::Layout::new::<T>();
         if layout.size() == 0 {
+            core::mem::forget(value);
             return core::ptr::NonNull::<T>::dangling().as_ptr();
         }
         let raw = unsafe { alloc::alloc::alloc(layout).cast::<T>() };
@@ -875,10 +890,10 @@ impl<T: 'static> ThreadLocal<T> {
             };
             #[cfg(target_os = "windows")]
             let ptr = {
-                let existing = libc::win32::TlsGetValue(key);
+                let existing = libc::win32::FlsGetValue(key);
                 if existing.is_null() {
                     let boxed = Self::alloc_tls_box(init());
-                    libc::win32::TlsSetValue(key, boxed.cast());
+                    libc::win32::FlsSetValue(key, boxed.cast());
                     boxed
                 } else {
                     existing.cast::<T>()
@@ -946,10 +961,10 @@ impl<T: 'static> ThreadLocal<T> {
             };
             #[cfg(target_os = "windows")]
             let ptr = {
-                let existing = libc::win32::TlsGetValue(key);
+                let existing = libc::win32::FlsGetValue(key);
                 if existing.is_null() {
                     let boxed = Self::alloc_tls_box(init());
-                    libc::win32::TlsSetValue(key, boxed.cast());
+                    libc::win32::FlsSetValue(key, boxed.cast());
                     boxed
                 } else {
                     existing.cast::<T>()
