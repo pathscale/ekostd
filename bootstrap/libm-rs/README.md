@@ -25,20 +25,22 @@ _ZGV<isa><mask><lanes><params>_<name>
 
 Public slice helpers in `libm_rs::vector` (`vexp`, `vlog`, `vexpf`, `vlogf`) follow the classic `libmvec` naming convention. Each slice routine loops over 128-bit vector chunks on supported targets (`aarch64` and `x86_64`), calling the corresponding `_ZGV*` symbol directly, and falls back to scalar calls for tail elements or unsupported targets.
 
-## Current Coverage Matrix
+## Vector coverage
 
-| Target / ABI | Prefix | Implemented | Status |
-| --- | --- | --- | --- |
-| Scalar C symbols (`f32` + `f64`) | C names | 124 / 124 | `libm` fallbacks |
-| `aarch64` AdvSIMD (NEON) | `_ZGVnN` | 4 / 124 (`exp`, `log`, `expf`, `logf`) | Per-lane `libm` fallbacks |
-| `x86_64` SSE2 | `_ZGVbN` | 4 / 124 (`exp`, `log`, `expf`, `logf`) | Per-lane `libm` fallbacks |
-| `aarch64` SVE | `_ZGVs` | 0 / 124 | Not yet implemented |
-| `x86_64` AVX2 | `_ZGVdN` | 0 / 124 | Not yet implemented |
-| `x86_64` AVX-512 | `_ZGVeN` | 0 / 124 | Not yet implemented |
-| Device lowerings (trn2, Apple GPU, NVIDIA SASS, AMD CDNA) | target-specific | 0 | Not yet implemented |
+Each function has both f32 and f64 implementations. The slice helpers expose
+exp and log. The architecture modules expose the individual ABI functions.
 
-## Provenance and License
+| Target | Prefix | Functions |
+| --- | --- | --- |
+| [AArch64 NEON](src/vector/aarch64_neon.rs) | _ZGVnN | sin, cos, tanh, exp, exp2, log, log2 |
+| [x86-64 SSE2](src/vector/x86_64.rs) | _ZGVbN | exp, log |
+| x86-64 AVX2 | _ZGVdN | exp, log |
+| x86-64 AVX-512F | _ZGVeN | exp, log |
 
-`libm-rs` is licensed under the [MIT License](LICENSE).
+AVX2 and AVX-512F require the corresponding compile-time target feature.
+See [the accuracy checker](examples/ulp.rs) for test inputs and error bounds.
 
-All code in this repository consists of clean-room, thin wrappers over the Rust `libm` crate (dual-licensed MIT/Apache-2.0). No CDDL-derived or illumos `libmvec` code is included.
+## Provenance and license
+
+See [LICENSE](LICENSE) and [LICENSE.txt](LICENSE.txt) for licensing.
+The vector implementations cite the Arm optimized-routines algorithms they port.
