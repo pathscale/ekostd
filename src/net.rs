@@ -238,6 +238,15 @@ mod wsa {
     }
 
     #[inline]
+    pub fn take_socket(sock: libc::win32::SOCKET) -> Result<i32, Errno> {
+        if sock > i32::MAX as usize {
+            unsafe { libc::win32::closesocket(sock) };
+            return Err(Errno(libc::EMFILE));
+        }
+        Ok(sock as i32)
+    }
+
+    #[inline]
     pub fn as_sock(fd: i32) -> libc::win32::SOCKET {
         (fd as u32) as libc::win32::SOCKET
     }
@@ -347,7 +356,7 @@ fn create_ip_socket(addr: &SocketAddr, dgram: bool, nonblocking: bool) -> Result
         if sock == libc::win32::INVALID_SOCKET {
             return Err(wsa::last_err());
         }
-        let fd = sock as i32;
+        let fd = wsa::take_socket(sock)?;
         if nonblocking {
             if let Err(e) = set_fd_nonblocking(fd, true) {
                 unsafe { libc::win32::closesocket(sock) };
@@ -1337,7 +1346,7 @@ impl TcpListener {
             if sock == libc::win32::INVALID_SOCKET {
                 return Err(wsa::last_err());
             }
-            let client_fd = sock as i32;
+            let client_fd = wsa::take_socket(sock)?;
             if nonblocking {
                 if let Err(e) = set_fd_nonblocking(client_fd, true) {
                     close_fd(client_fd);

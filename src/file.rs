@@ -490,10 +490,30 @@ pub fn set_nonblocking(fd: i32, on: bool) -> core::result::Result<(), Errno> {
 pub fn dup_cloexec(fd: i32, min_fd: i32) -> core::result::Result<i32, Errno> {
     #[cfg(target_os = "windows")]
     {
-        let _ = min_fd;
-        let duped = crate::checked(unsafe { libc::dup(fd) })?;
-        let _ = set_cloexec(duped, true);
-        Ok(duped)
+        if min_fd < 0 {
+            return Err(Errno(libc::EINVAL));
+        }
+        // UCRT has no F_DUPFD_CLOEXEC. Keep lower slots occupied until
+        // we reach the requested floor, then release every temporary fd.
+        let mut lower = alloc::vec::Vec::new();
+        let result = loop {
+            let duped = match crate::checked(unsafe { libc::dup(fd) }) {
+                Ok(fd) => fd,
+                Err(error) => break Err(error),
+            };
+            if let Err(error) = set_cloexec(duped, true) {
+                unsafe { libc::close(duped) };
+                break Err(error);
+            }
+            if duped >= min_fd {
+                break Ok(duped);
+            }
+            lower.push(duped);
+        };
+        for temp in lower {
+            unsafe { libc::close(temp) };
+        }
+        result
     }
     #[cfg(not(target_os = "windows"))]
     crate::checked(unsafe { libc::fcntl3(fd, libc::F_DUPFD_CLOEXEC, min_fd) })

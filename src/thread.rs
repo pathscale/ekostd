@@ -893,7 +893,10 @@ impl<T: 'static> ThreadLocal<T> {
                 let existing = libc::win32::FlsGetValue(key);
                 if existing.is_null() {
                     let boxed = Self::alloc_tls_box(init());
-                    libc::win32::FlsSetValue(key, boxed.cast());
+                    if libc::win32::FlsSetValue(key, boxed.cast()) == 0 {
+                        drop(Box::from_raw(boxed));
+                        return None;
+                    }
                     boxed
                 } else {
                     existing.cast::<T>()
@@ -964,7 +967,10 @@ impl<T: 'static> ThreadLocal<T> {
                 let existing = libc::win32::FlsGetValue(key);
                 if existing.is_null() {
                     let boxed = Self::alloc_tls_box(init());
-                    libc::win32::FlsSetValue(key, boxed.cast());
+                    if libc::win32::FlsSetValue(key, boxed.cast()) == 0 {
+                        drop(Box::from_raw(boxed));
+                        return None;
+                    }
                     boxed
                 } else {
                     existing.cast::<T>()
@@ -2677,7 +2683,10 @@ where
         let mut i = 0usize;
         while i < len {
             unsafe {
-                libc::win32::WaitForSingleObject(slice[i], libc::win32::INFINITE);
+                if libc::win32::WaitForSingleObject(slice[i], libc::win32::INFINITE) != 0 {
+                    // A scoped thread may still hold borrows from the caller.
+                    libc::abort();
+                }
                 libc::win32::CloseHandle(slice[i]);
             }
             i += 1;
