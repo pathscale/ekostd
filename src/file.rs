@@ -446,39 +446,131 @@ impl Drop for File {
 
 /// Set or clear `FD_CLOEXEC` on `fd`.
 pub fn set_cloexec(fd: i32, on: bool) -> core::result::Result<(), Errno> {
-    let flags = crate::checked(unsafe { libc::fcntl2(fd, libc::F_GETFD) })?;
-    let next = if on { flags | libc::FD_CLOEXEC } else { flags & !libc::FD_CLOEXEC };
-    crate::checked(unsafe { libc::fcntl3(fd, libc::F_SETFD, next) }).map(|_| ())
+    #[cfg(target_os = "windows")]
+    {
+        let h = unsafe { libc::_get_osfhandle(fd) } as libc::win32::HANDLE;
+        if h == libc::win32::INVALID_HANDLE_VALUE || h.is_null() {
+            return Err(Errno(libc::EBADF));
+        }
+        let flags = if on { 0 } else { libc::win32::HANDLE_FLAG_INHERIT };
+        let ok = unsafe {
+            libc::win32::SetHandleInformation(h, libc::win32::HANDLE_FLAG_INHERIT, flags)
+        };
+        if ok == 0 {
+            return Err(Errno(libc::win32_err_to_errno(unsafe {
+                libc::win32::GetLastError()
+            })));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let flags = crate::checked(unsafe { libc::fcntl2(fd, libc::F_GETFD) })?;
+        let next = if on { flags | libc::FD_CLOEXEC } else { flags & !libc::FD_CLOEXEC };
+        crate::checked(unsafe { libc::fcntl3(fd, libc::F_SETFD, next) }).map(|_| ())
+    }
 }
 
 /// Set or clear `O_NONBLOCK` on `fd`.
 pub fn set_nonblocking(fd: i32, on: bool) -> core::result::Result<(), Errno> {
-    let flags = crate::checked(unsafe { libc::fcntl2(fd, libc::F_GETFL) })?;
-    let next = if on { flags | libc::O_NONBLOCK } else { flags & !libc::O_NONBLOCK };
-    crate::checked(unsafe { libc::fcntl3(fd, libc::F_SETFL, next) }).map(|_| ())
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (fd, on);
+        Err(Errno(libc::ENOSYS))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let flags = crate::checked(unsafe { libc::fcntl2(fd, libc::F_GETFL) })?;
+        let next = if on { flags | libc::O_NONBLOCK } else { flags & !libc::O_NONBLOCK };
+        crate::checked(unsafe { libc::fcntl3(fd, libc::F_SETFL, next) }).map(|_| ())
+    }
 }
 
 /// Duplicate `fd` to the lowest available descriptor `>= min_fd` with `FD_CLOEXEC` set.
 pub fn dup_cloexec(fd: i32, min_fd: i32) -> core::result::Result<i32, Errno> {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = min_fd;
+        let duped = crate::checked(unsafe { libc::dup(fd) })?;
+        let _ = set_cloexec(duped, true);
+        Ok(duped)
+    }
+    #[cfg(not(target_os = "windows"))]
     crate::checked(unsafe { libc::fcntl3(fd, libc::F_DUPFD_CLOEXEC, min_fd) })
 }
 
 /// Acquire an exclusive advisory lock on `fd`.
 pub fn flock_exclusive(fd: i32, nonblocking: bool) -> core::result::Result<(), Errno> {
-    let op = if nonblocking { libc::LOCK_EX | libc::LOCK_NB } else { libc::LOCK_EX };
-    crate::checked(unsafe { libc::flock(fd, op) }).map(|_| ())
+    #[cfg(target_os = "windows")]
+    {
+        let h = unsafe { libc::_get_osfhandle(fd) } as libc::win32::HANDLE;
+        if h == libc::win32::INVALID_HANDLE_VALUE || h.is_null() {
+            return Err(Errno(libc::EBADF));
+        }
+        let mut flags = libc::win32::LOCKFILE_EXCLUSIVE_LOCK;
+        if nonblocking {
+            flags |= libc::win32::LOCKFILE_FAIL_IMMEDIATELY;
+        }
+        let mut ov: libc::win32::OVERLAPPED = unsafe { core::mem::zeroed() };
+        if unsafe { libc::win32::LockFileEx(h, flags, 0, u32::MAX, u32::MAX, &mut ov) } == 0 {
+            return Err(Errno(libc::win32_err_to_errno(unsafe {
+                libc::win32::GetLastError()
+            })));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let op = if nonblocking { libc::LOCK_EX | libc::LOCK_NB } else { libc::LOCK_EX };
+        crate::checked(unsafe { libc::flock(fd, op) }).map(|_| ())
+    }
 }
 
 /// Acquire a shared advisory lock on `fd`.
 pub fn flock_shared(fd: i32, nonblocking: bool) -> core::result::Result<(), Errno> {
-    let op = if nonblocking { libc::LOCK_SH | libc::LOCK_NB } else { libc::LOCK_SH };
-    crate::checked(unsafe { libc::flock(fd, op) }).map(|_| ())
+    #[cfg(target_os = "windows")]
+    {
+        let h = unsafe { libc::_get_osfhandle(fd) } as libc::win32::HANDLE;
+        if h == libc::win32::INVALID_HANDLE_VALUE || h.is_null() {
+            return Err(Errno(libc::EBADF));
+        }
+        let flags = if nonblocking { libc::win32::LOCKFILE_FAIL_IMMEDIATELY } else { 0 };
+        let mut ov: libc::win32::OVERLAPPED = unsafe { core::mem::zeroed() };
+        if unsafe { libc::win32::LockFileEx(h, flags, 0, u32::MAX, u32::MAX, &mut ov) } == 0 {
+            return Err(Errno(libc::win32_err_to_errno(unsafe {
+                libc::win32::GetLastError()
+            })));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let op = if nonblocking { libc::LOCK_SH | libc::LOCK_NB } else { libc::LOCK_SH };
+        crate::checked(unsafe { libc::flock(fd, op) }).map(|_| ())
+    }
 }
 
 /// Release an advisory lock on `fd`.
 pub fn flock_unlock(fd: i32) -> core::result::Result<(), Errno> {
-    const LOCK_UN: i32 = 8;
-    crate::checked(unsafe { libc::flock(fd, LOCK_UN) }).map(|_| ())
+    #[cfg(target_os = "windows")]
+    {
+        let h = unsafe { libc::_get_osfhandle(fd) } as libc::win32::HANDLE;
+        if h == libc::win32::INVALID_HANDLE_VALUE || h.is_null() {
+            return Err(Errno(libc::EBADF));
+        }
+        let mut ov: libc::win32::OVERLAPPED = unsafe { core::mem::zeroed() };
+        if unsafe { libc::win32::UnlockFileEx(h, 0, u32::MAX, u32::MAX, &mut ov) } == 0 {
+            return Err(Errno(libc::win32_err_to_errno(unsafe {
+                libc::win32::GetLastError()
+            })));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        const LOCK_UN: i32 = 8;
+        crate::checked(unsafe { libc::flock(fd, LOCK_UN) }).map(|_| ())
+    }
 }
 
 /// Set permissions on `fd` via `fchmod(2)`.
@@ -497,7 +589,12 @@ pub fn ioctl_ptr(fd: i32, request: u64, arg: usize) -> core::result::Result<usiz
     {
         unsafe { ::libc_rs::io::ioctl_raw(fd, request, arg) }.map_err(|e| Errno(e.0))
     }
-    #[cfg(not(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi"))))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (fd, request, arg);
+        Err(Errno(libc::ENOSYS))
+    }
+    #[cfg(not(any(all(target_arch = "aarch64", any(target_os = "none", target_os = "uefi")), target_os = "windows")))]
     {
         crate::checked(unsafe { libc::ioctl_ptr(fd, request, arg) }).map(|v| v as usize)
     }
@@ -681,6 +778,7 @@ pub fn set_permissions(path: impl AsRef<Path>, mode: u32) -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(target_os = "windows"))]
 fn zero_path_buf() -> Vec<u8> {
     let len = libc::PATH_MAX as usize;
     let mut buf = Vec::with_capacity(len);
@@ -775,7 +873,40 @@ pub fn canonicalize(path: impl AsRef<Path>) -> Result<crate::path::PathBuf> {
         let _ = path;
         Err(Error::from_errno(Errno(libc::ENOSYS), "realpath"))
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = metadata(path.as_ref())?;
+        let s = path.as_ref().to_str().ok_or_else(|| Error::from_errno(Errno(libc::EINVAL), "canonicalize"))?;
+        let w = libc::str_to_wide_nul(s);
+        let needed = unsafe {
+            libc::win32::GetFullPathNameW(w.as_ptr(), 0, core::ptr::null_mut(), core::ptr::null_mut())
+        };
+        if needed == 0 {
+            let e = libc::win32_err_to_errno(unsafe { libc::win32::GetLastError() });
+            return Err(Error::from_errno(Errno(e), "GetFullPathNameW"));
+        }
+        let mut buf = alloc::vec![0u16; needed as usize];
+        let got = unsafe {
+            libc::win32::GetFullPathNameW(
+                w.as_ptr(),
+                needed,
+                buf.as_mut_ptr(),
+                core::ptr::null_mut(),
+            )
+        };
+        if got == 0 || got as usize >= buf.len() {
+            let e = libc::win32_err_to_errno(unsafe { libc::win32::GetLastError() });
+            return Err(Error::from_errno(Errno(e), "GetFullPathNameW"));
+        }
+        let mut utf8 = libc::wide_to_utf8(&buf[..got as usize]);
+        for b in &mut utf8 {
+            if *b == b'\\' {
+                *b = b'/';
+            }
+        }
+        Ok(crate::path::PathBuf::from_bytes(utf8))
+    }
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         extern "C" {
             fn realpath(
@@ -799,27 +930,69 @@ pub fn canonicalize(path: impl AsRef<Path>) -> Result<crate::path::PathBuf> {
 /// Create a directory, succeeding if it is already there.
 pub fn create_dir_all(path: impl AsRef<Path>) -> Result<()> {
     let p = path.as_ref();
-    // Walk down from the root creating each prefix. `mkdir -p` semantics, and the reason this
-    // is not one `mkdir` call.
-    let mut at = Vec::new();
-    if p.is_absolute() {
-        at.push(b'/');
-    }
-    for part in p.parts() {
-        if at.len() > 1 || (at.len() == 1 && at[0] != b'/') {
-            at.push(b'/');
+    #[cfg(target_os = "windows")]
+    {
+        let mut norm = Vec::with_capacity(p.as_bytes().len());
+        for &b in p.as_bytes() {
+            norm.push(if b == b'\\' { b'/' } else { b });
         }
-        at.extend_from_slice(part);
-        let mut c = at.clone();
-        c.push(0);
-        if unsafe { libc::mkdir(c.as_ptr().cast(), 0o755) } != 0 {
-            let e = Errno::current();
-            if e.0 != libc::EEXIST {
-                return Err(Error::from_errno(e, "mkdir"));
+        let mut at = Vec::new();
+        let mut idx = 0usize;
+        if norm.len() >= 2 && norm[0].is_ascii_alphabetic() && norm[1] == b':' {
+            at.push(norm[0]);
+            at.push(b':');
+            idx = 2;
+            if idx < norm.len() && norm[idx] == b'/' {
+                at.push(b'/');
+                idx += 1;
+            }
+        } else if norm.first() == Some(&b'/') {
+            at.push(b'/');
+            idx = 1;
+        }
+        for part in norm[idx..].split(|&b| b == b'/') {
+            if part.is_empty() {
+                continue;
+            }
+            if !at.is_empty() && at.last() != Some(&b'/') {
+                at.push(b'/');
+            }
+            at.extend_from_slice(part);
+            let mut c = at.clone();
+            c.push(0);
+            if unsafe { libc::mkdir(c.as_ptr().cast(), 0o755) } != 0 {
+                let e = Errno::current();
+                if e.0 != libc::EEXIST {
+                    return Err(Error::from_errno(e, "mkdir"));
+                }
             }
         }
+        return Ok(());
     }
-    Ok(())
+    #[cfg(not(target_os = "windows"))]
+    {
+        // Walk down from the root creating each prefix. `mkdir -p` semantics, and the reason this
+        // is not one `mkdir` call.
+        let mut at = Vec::new();
+        if p.is_absolute() {
+            at.push(b'/');
+        }
+        for part in p.parts() {
+            if at.len() > 1 || (at.len() == 1 && at[0] != b'/') {
+                at.push(b'/');
+            }
+            at.extend_from_slice(part);
+            let mut c = at.clone();
+            c.push(0);
+            if unsafe { libc::mkdir(c.as_ptr().cast(), 0o755) } != 0 {
+                let e = Errno::current();
+                if e.0 != libc::EEXIST {
+                    return Err(Error::from_errno(e, "mkdir"));
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Remove a file.
@@ -833,12 +1006,27 @@ pub fn remove_file(path: impl AsRef<Path>) -> Result<()> {
 
 /// Create a hard link.
 pub fn hard_link(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
-    let a = from.as_ref().as_c();
-    let b = to.as_ref().as_c();
-    if unsafe { libc::link(a.as_ptr().cast(), b.as_ptr().cast()) } != 0 {
-        return Err(err("link"));
+    #[cfg(target_os = "windows")]
+    {
+        let f = from.as_ref().to_str().ok_or_else(|| Error::from_errno(Errno(libc::EINVAL), "link"))?;
+        let t = to.as_ref().to_str().ok_or_else(|| Error::from_errno(Errno(libc::EINVAL), "link"))?;
+        let wf = libc::str_to_wide_nul(f);
+        let wt = libc::str_to_wide_nul(t);
+        if unsafe { libc::win32::CreateHardLinkW(wt.as_ptr(), wf.as_ptr(), core::ptr::null_mut()) } == 0 {
+            let e = libc::win32_err_to_errno(unsafe { libc::win32::GetLastError() });
+            return Err(Error::from_errno(Errno(e), "CreateHardLinkW"));
+        }
+        Ok(())
     }
-    Ok(())
+    #[cfg(not(target_os = "windows"))]
+    {
+        let a = from.as_ref().as_c();
+        let b = to.as_ref().as_c();
+        if unsafe { libc::link(a.as_ptr().cast(), b.as_ptr().cast()) } != 0 {
+            return Err(err("link"));
+        }
+        Ok(())
+    }
 }
 
 /// Whether an error was "the destination is already there".
@@ -857,6 +1045,7 @@ pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<u64> {
     Ok(n)
 }
 
+#[cfg(not(target_os = "windows"))]
 unsafe fn file_cstr_to_vec(p: *const libc::c_char) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 0isize;
@@ -868,20 +1057,27 @@ unsafe fn file_cstr_to_vec(p: *const libc::c_char) -> Vec<u8> {
 }
 
 fn file_current_dir() -> Option<Vec<u8>> {
-    let mut buf = zero_path_buf();
-    let p = unsafe { libc::getcwd(buf.as_mut_ptr().cast(), buf.len()) };
-    if p.is_null() {
-        return None;
+    #[cfg(target_os = "windows")]
+    {
+        crate::env::current_dir()
     }
-    Some(unsafe { file_cstr_to_vec(p) })
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut buf = zero_path_buf();
+        let p = unsafe { libc::getcwd(buf.as_mut_ptr().cast(), buf.len()) };
+        if p.is_null() {
+            return None;
+        }
+        Some(unsafe { file_cstr_to_vec(p) })
+    }
 }
 
 fn file_temp_dir() -> Vec<u8> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(any(target_os = "none", target_os = "uefi", target_os = "windows"))]
     {
         crate::env::temp_dir()
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         let p = unsafe { libc::getenv(c"TMPDIR".as_ptr()) };
         if p.is_null() {
@@ -1016,7 +1212,7 @@ impl Drop for TempDir {
     }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
 unsafe fn step_remove_dir(dir: *mut libc::DIR, path: &Path) -> bool {
     let ent = unsafe { libc::readdir(dir) };
     if ent.is_null() {
@@ -1049,11 +1245,11 @@ unsafe fn step_remove_dir(dir: *mut libc::DIR, path: &Path) -> bool {
 /// Ignoring them is deliberate: the caller is a `Drop`, which cannot report, and a scratch
 /// directory that outlives the process is a wasted inode rather than a correctness problem.
 pub fn remove_dir_all(path: &Path) {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(any(target_os = "none", target_os = "uefi", target_os = "windows"))]
     {
         let _ = crate::fs::remove_dir_all(path);
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         let c = path.as_c();
         let dir = unsafe { libc::opendir(c.as_ptr().cast()) };
@@ -1076,11 +1272,11 @@ pub fn remove_dir_all(path: &Path) {
 /// directory can be enormous and each entry can be a syscall; here the one caller collects the
 /// listing immediately to sort it, so laziness would buy an iterator type and no work saved.
 pub fn read_dir(path: impl AsRef<Path>) -> Result<Vec<crate::path::PathBuf>> {
-    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    #[cfg(any(target_os = "none", target_os = "uefi", target_os = "windows"))]
     {
         crate::fs::read_dir(path)
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         let dir_path = path.as_ref();
         let c = dir_path.as_c();
@@ -1122,14 +1318,22 @@ pub fn read_dir(path: impl AsRef<Path>) -> Result<Vec<crate::path::PathBuf>> {
 
 /// Where a symbolic link points.
 pub fn read_link(path: impl AsRef<Path>) -> Result<crate::path::PathBuf> {
-    let c = path.as_ref().as_c();
-    let mut buf = zero_path_buf();
-    let n = unsafe { libc::readlink(c.as_ptr().cast(), buf.as_mut_ptr().cast(), buf.len()) };
-    if n < 0 {
-        return Err(err("readlink"));
+    #[cfg(target_os = "windows")]
+    {
+        let _ = path;
+        Err(Error::from_errno(Errno(libc::ENOSYS), "readlink"))
     }
-    buf.truncate(n as usize);
-    Ok(crate::path::PathBuf::from_bytes(buf))
+    #[cfg(not(target_os = "windows"))]
+    {
+        let c = path.as_ref().as_c();
+        let mut buf = zero_path_buf();
+        let n = unsafe { libc::readlink(c.as_ptr().cast(), buf.as_mut_ptr().cast(), buf.len()) };
+        if n < 0 {
+            return Err(err("readlink"));
+        }
+        buf.truncate(n as usize);
+        Ok(crate::path::PathBuf::from_bytes(buf))
+    }
 }
 
 /// Rename a file, replacing the destination.

@@ -131,7 +131,14 @@ unsafe impl GlobalAlloc for Malloc {
     }
 
     #[inline]
-    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        #[cfg(target_os = "windows")]
+        if !(layout.align() <= MIN_ALIGN && layout.align() <= layout.size()) {
+            unsafe { libc::_aligned_free(ptr as *mut libc::c_void) };
+            return;
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = layout;
         unsafe { libc::free(ptr as *mut libc::c_void) }
     }
 
@@ -161,20 +168,29 @@ unsafe impl GlobalAlloc for Malloc {
 )))]
 #[inline]
 unsafe fn aligned_malloc(layout: &Layout) -> *mut u8 {
-    // See the module comment: Apple's `posix_memalign` mis-answers very large alignments.
-    #[cfg(target_vendor = "apple")]
-    if layout.align() > (1 << 31) {
-        return ptr::null_mut();
+    #[cfg(target_os = "windows")]
+    {
+        let align = layout.align().max(size_of::<usize>());
+        let size = layout.size().max(1);
+        unsafe { libc::_aligned_malloc(size, align) as *mut u8 }
     }
+    #[cfg(not(target_os = "windows"))]
+    {
+        // See the module comment: Apple's `posix_memalign` mis-answers very large alignments.
+        #[cfg(target_vendor = "apple")]
+        if layout.align() > (1 << 31) {
+            return ptr::null_mut();
+        }
 
-    let mut out = ptr::null_mut();
-    // `posix_memalign`'s one requirement is that the alignment be a multiple of `sizeof(void*)`.
-    // Both are powers of two, so raising to the larger satisfies it.
-    let align = layout.align().max(size_of::<usize>());
-    let ret = unsafe { libc::posix_memalign(&mut out, align, layout.size()) };
-    if ret != 0 {
-        ptr::null_mut()
-    } else {
-        out as *mut u8
+        let mut out = ptr::null_mut();
+        // `posix_memalign`'s one requirement is that the alignment be a multiple of `sizeof(void*)`.
+        // Both are powers of two, so raising to the larger satisfies it.
+        let align = layout.align().max(size_of::<usize>());
+        let ret = unsafe { libc::posix_memalign(&mut out, align, layout.size()) };
+        if ret != 0 {
+            ptr::null_mut()
+        } else {
+            out as *mut u8
+        }
     }
 }

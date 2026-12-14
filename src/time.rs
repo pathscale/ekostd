@@ -26,6 +26,11 @@ impl Instant {
             Instant { nanos: 0 }
         }
         #[cfg(not(target_os = "solana"))]
+        #[cfg(target_os = "windows")]
+        {
+            Instant { nanos: crate::clock::now_ns() as u128 }
+        }
+        #[cfg(not(target_os = "windows"))]
         {
             let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
             unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
@@ -119,6 +124,30 @@ impl ThreadCpuInstant {
             ThreadCpuInstant { nanos: 0 }
         }
         #[cfg(not(target_os = "solana"))]
+        #[cfg(target_os = "windows")]
+        {
+            let mut c = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let mut e = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let mut k = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let mut u = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let ok = unsafe {
+                libc::win32::GetThreadTimes(
+                    libc::win32::GetCurrentThread(),
+                    &mut c,
+                    &mut e,
+                    &mut k,
+                    &mut u,
+                )
+            };
+            if ok != 0 {
+                let kt = (u64::from(k.dwHighDateTime) << 32) | u64::from(k.dwLowDateTime);
+                let ut = (u64::from(u.dwHighDateTime) << 32) | u64::from(u.dwLowDateTime);
+                ThreadCpuInstant { nanos: ((kt as i128) + (ut as i128)) * 100 }
+            } else {
+                ThreadCpuInstant { nanos: crate::clock::now_ns() as i128 }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
         {
             let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
             // CLOCK_THREAD_CPUTIME_ID: 16 on Darwin, 3 on Linux.
@@ -163,6 +192,15 @@ pub fn epoch_secs() -> i64 {
         0
     }
     #[cfg(not(target_os = "solana"))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut ft = libc::win32::FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        unsafe { libc::win32::GetSystemTimeAsFileTime(&mut ft) };
+        let ticks_100ns = (u64::from(ft.dwHighDateTime) << 32) | u64::from(ft.dwLowDateTime);
+        const WINDOWS_TO_UNIX_EPOCH_100NS: u64 = 116_444_736_000_000_000;
+        ((ticks_100ns as i64) - (WINDOWS_TO_UNIX_EPOCH_100NS as i64)) / 10_000_000
+    }
+    #[cfg(not(target_os = "windows"))]
     {
         let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
         unsafe { libc::clock_gettime(libc::CLOCK_REALTIME, &mut ts) };

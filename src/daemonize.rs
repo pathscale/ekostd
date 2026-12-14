@@ -190,6 +190,7 @@ impl core::fmt::Display for DaemonizeError {
 /// Only the calling thread survives `fork`, so a caller that has already started threads gets a
 /// daemon holding handles to threads that do not exist. `ekod` calls this before `Compiler::start`
 /// for exactly that reason, and the comment there says so.
+#[cfg(not(target_os = "windows"))]
 fn wait_parent_ready(read_fd: libc::c_int, ready: Ready) -> ! {
     // The parent must not hold a write end open, or the read below can never see EOF and
     // a failed start hangs instead of reporting. This asymmetry is the whole mechanism.
@@ -206,7 +207,14 @@ fn wait_parent_ready(read_fd: libc::c_int, ready: Ready) -> ! {
 }
 
 pub fn daemonize(pid_file: Option<&[u8]>) -> Result<Started, DaemonizeError> {
-    let mut fds = [0 as libc::c_int; 2];
+    #[cfg(target_os = "windows")]
+    {
+        let _ = pid_file;
+        Err(DaemonizeError::Fork(Errno(libc::ENOSYS)))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut fds = [0 as libc::c_int; 2];
     // Before the fork, so both sides inherit it. Not `O_CLOEXEC`: nothing here execs, and the
     // point is for it to cross two forks intact.
     if unsafe { libc::pipe(fds.as_mut_ptr()) } == -1 {
@@ -265,11 +273,13 @@ pub fn daemonize(pid_file: Option<&[u8]>) -> Result<Started, DaemonizeError> {
     }
 
     Ok(Started::Daemon(ready))
+    }
 }
 
 /// Claim the pid file, or refuse because someone else holds it.
 ///
 /// Returns `0` on success, `-1` if locked by another process, or a positive errno code.
+#[cfg(not(target_os = "windows"))]
 fn write_pid_file_raw(path: &[u8]) -> i32 {
     let fd = unsafe {
         libc::open3(path.as_ptr().cast(), libc::O_WRONLY | libc::O_CREAT | libc::O_CLOEXEC, 0o644)
@@ -333,6 +343,7 @@ pub fn format_pid(pid: libc::pid_t, buf: &mut [u8; 24]) -> &[u8] {
 /// Only those three. The `getrlimit` loop that closes every other descriptor is the one standard
 /// step this skips, because the readiness pipe has to survive - and skipping it is stated here
 /// rather than merely omitted, so nobody adds it back to be thorough and makes the parent hang.
+#[cfg(not(target_os = "windows"))]
 fn redirect_standard_streams_raw() -> i32 {
     let devnull = unsafe { libc::open2(c"/dev/null".as_ptr(), libc::O_RDWR) };
     if devnull == -1 {

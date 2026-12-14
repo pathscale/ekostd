@@ -133,13 +133,10 @@ impl core::fmt::Display for Signal {
 /// a descriptor this process owns for its whole life, written once by
 /// [`Signals::install`] before any handler is installed, so there is nothing to
 /// free and no question about which end a handler sees.
+#[cfg(not(target_os = "windows"))]
 static mut WRITE_END: libc::c_int = -1;
 
-/// What a handler does, and the whole of it.
-///
-/// One `write(2)`, which is async-signal-safe. Every signal number fits in one
-/// byte, and the number is the payload: the reader needs to know which one
-/// arrived so it can name it in a log line, and it needs nothing else.
+#[cfg(not(target_os = "windows"))]
 extern "C" fn note(signal: libc::c_int) {
     // SAFETY: `WRITE_END` is written once in `install` before any handler is
     // installed, and only read here afterwards. A `libc::c_int` read is atomic
@@ -183,35 +180,43 @@ impl Signals {
     /// catches `SIGTERM` and does not will be torn by the first supervisor that
     /// stops it.
     pub fn install(signals: &[Signal]) -> Result<Signals, Errno> {
-        let mut ends = [0 as libc::c_int; 2];
-        // SAFETY: `ends` is a live array of exactly the two descriptors `pipe`
-        // writes, and it outlives the call.
-        checked(unsafe { libc::pipe(ends.as_mut_ptr()) })?;
-        let [read_end, write_end] = ends;
-
-        // Non-blocking, on both ends and for two different reasons. The reader
-        // gets it so that draining is a loop that stops at `EWOULDBLOCK` rather
-        // than one that has to know how many bytes are waiting. The writer gets
-        // it so a full pipe drops a duplicate instead of blocking a handler.
-        nonblocking(read_end)?;
-        nonblocking(write_end)?;
-
-        // Before any handler is installed, so no delivery can ever observe the
-        // -1 sentinel and drop a signal on the floor.
-        // SAFETY: a single `libc::c_int` static, written once here on the
-        // thread that installs, before any handler can run. See `note`.
-        unsafe { WRITE_END = write_end };
-
-        let action = Action::noting();
-        for signal in signals {
-            // SAFETY: `action` is a live, fully initialised `sigaction`, and
-            // the third argument is null because the previous disposition is
-            // deliberately not kept. See the module docs.
-            checked(unsafe {
-                libc::sigaction(signal.number(), action.as_ref(), core::ptr::null_mut())
-            })?;
+        #[cfg(target_os = "windows")]
+        {
+            let _ = signals;
+            Err(Errno(libc::ENOSYS))
         }
-        Ok(Signals { read_end })
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut ends = [0 as libc::c_int; 2];
+            // SAFETY: `ends` is a live array of exactly the two descriptors `pipe`
+            // writes, and it outlives the call.
+            checked(unsafe { libc::pipe(ends.as_mut_ptr()) })?;
+            let [read_end, write_end] = ends;
+
+            // Non-blocking, on both ends and for two different reasons. The reader
+            // gets it so that draining is a loop that stops at `EWOULDBLOCK` rather
+            // than one that has to know how many bytes are waiting. The writer gets
+            // it so a full pipe drops a duplicate instead of blocking a handler.
+            nonblocking(read_end)?;
+            nonblocking(write_end)?;
+
+            // Before any handler is installed, so no delivery can ever observe the
+            // -1 sentinel and drop a signal on the floor.
+            // SAFETY: a single `libc::c_int` static, written once here on the
+            // thread that installs, before any handler can run. See `note`.
+            unsafe { WRITE_END = write_end };
+
+            let action = Action::noting();
+            for signal in signals {
+                // SAFETY: `action` is a live, fully initialised `sigaction`, and
+                // the third argument is null because the previous disposition is
+                // deliberately not kept. See the module docs.
+                checked(unsafe {
+                    libc::sigaction(signal.number(), action.as_ref(), core::ptr::null_mut())
+                })?;
+            }
+            Ok(Signals { read_end })
+        }
     }
 
     /// The read end, non-blocking, for a reactor to register or a thread to read.
@@ -255,10 +260,12 @@ impl Signals {
 }
 
 /// A `sigaction`, built once and installed for each signal.
+#[cfg(not(target_os = "windows"))]
 struct Action {
     inner: libc::sigaction,
 }
 
+#[cfg(not(target_os = "windows"))]
 impl Action {
     /// An action that calls [`note`] and asks for interrupted calls to restart.
     ///
@@ -293,6 +300,7 @@ impl Action {
 }
 
 /// Set `O_NONBLOCK` on a descriptor this module owns.
+#[cfg(not(target_os = "windows"))]
 fn nonblocking(fd: libc::c_int) -> Result<(), Errno> {
     // SAFETY: `fd` is a live descriptor and `F_SETFL`/`O_NONBLOCK` are both
     // integers; this call reads no memory through a pointer.
@@ -308,12 +316,20 @@ fn nonblocking(fd: libc::c_int) -> Result<(), Errno> {
 /// reads one type rather than one per call site.
 /// Ignore `SIGPIPE` process-wide (`SIG_IGN` on signal `13`).
 pub fn ignore_sigpipe() -> Result<(), Errno> {
-    let mut act: libc::sigaction = unsafe { core::mem::zeroed() };
-    act.sa_sigaction = 1;
-    unsafe { libc::sigemptyset(&mut act.sa_mask) };
-    checked(unsafe { libc::sigaction(13, &act, core::ptr::null_mut()) }).map(|_| ())
+    #[cfg(target_os = "windows")]
+    {
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut act: libc::sigaction = unsafe { core::mem::zeroed() };
+        act.sa_sigaction = 1;
+        unsafe { libc::sigemptyset(&mut act.sa_mask) };
+        checked(unsafe { libc::sigaction(13, &act, core::ptr::null_mut()) }).map(|_| ())
+    }
 }
 
+#[cfg(not(target_os = "windows"))]
 fn checked(returned: i32) -> Result<i32, Errno> {
     if returned == -1 {
         Err(Errno::current())

@@ -1,4 +1,10 @@
-#![cfg(not(feature = "libc-rs"))]
+#![cfg(all(
+    not(feature = "libc-rs"),
+    any(
+        target_os = "macos",
+        all(target_os = "linux", any(target_arch = "aarch64", target_arch = "x86_64"))
+    )
+))]
 //! `eko::libc_lite` thread area against the `libc` crate. Every comparison is a compile-time
 //! assertion, so `cargo check --tests --target T` proves it without running anything.
 

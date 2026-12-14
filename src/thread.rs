@@ -65,7 +65,29 @@ where
         Err(Errno(libc::ENOSYS))
     }
 
-    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut tid: u32 = 0;
+        let handle = unsafe {
+            libc::win32::CreateThread(
+                core::ptr::null_mut(),
+                stack_bytes,
+                Some(detached_trampoline_win::<F>),
+                raw.cast(),
+                0,
+                &mut tid,
+            )
+        };
+        if handle.is_null() {
+            let err = Errno(libc::win32_err_to_errno(unsafe { libc::win32::GetLastError() }));
+            unsafe { drop(Box::from_raw(raw)) };
+            return Err(err);
+        }
+        unsafe { libc::win32::CloseHandle(handle) };
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
     {
         let mut attr: libc::pthread_attr_t = unsafe { core::mem::zeroed() };
         let init_rc = unsafe { libc::pthread_attr_init(&mut attr) };
@@ -206,7 +228,16 @@ fn freestanding_tls_set(key: usize, ptr: *mut u8) {
     }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn detached_trampoline_win<F: FnOnce() + Send + 'static>(
+    arg: *mut libc::c_void,
+) -> u32 {
+    let f: Box<F> = unsafe { Box::from_raw(arg.cast()) };
+    (*f)();
+    0
+}
+
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
 extern "C" fn detached_trampoline<F: FnOnce() + Send + 'static>(
     arg: *mut libc::c_void,
 ) -> *mut libc::c_void {
@@ -355,10 +386,40 @@ impl RawMutex {
     }
 }
 
-#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+#[cfg(target_os = "windows")]
+pub(crate) struct RawMutex(core::cell::UnsafeCell<libc::win32::SRWLOCK>);
+
+#[cfg(target_os = "windows")]
+impl RawMutex {
+    const fn new() -> Self {
+        Self(core::cell::UnsafeCell::new(libc::win32::SRWLOCK::INIT))
+    }
+
+    #[inline]
+    pub(crate) fn get(&self) -> *mut libc::win32::SRWLOCK {
+        self.0.get()
+    }
+
+    #[inline]
+    fn try_lock(&self) -> bool {
+        unsafe { libc::win32::TryAcquireSRWLockExclusive(self.0.get()) != 0 }
+    }
+
+    #[inline]
+    fn lock(&self) {
+        unsafe { libc::win32::AcquireSRWLockExclusive(self.0.get()) };
+    }
+
+    #[inline]
+    fn unlock(&self) {
+        unsafe { libc::win32::ReleaseSRWLockExclusive(self.0.get()) };
+    }
+}
+
+#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
 pub(crate) struct RawMutex(core::sync::atomic::AtomicPtr<libc::pthread_mutex_t>);
 
-#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
 impl RawMutex {
     const fn new() -> Self {
         Self(core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()))
@@ -390,7 +451,7 @@ impl RawMutex {
     }
 }
 
-#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
 impl Drop for RawMutex {
     fn drop(&mut self) {
         let ptr = *self.0.get_mut();
@@ -487,7 +548,7 @@ impl<T: ?Sized> Mutex<T> {
         }
         #[cfg(any(
             all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-            all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))
+            all(any(target_os = "macos", target_os = "windows"), not(any(target_os = "none", target_os = "uefi")))
         ))]
         if self.inner.try_lock() {
             Some(Guard { mutex: self })
@@ -500,7 +561,7 @@ impl<T: ?Sized> Mutex<T> {
         } else {
             None
         }
-        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(any(target_os = "macos", target_os = "windows"))))]
         if unsafe { libc::pthread_mutex_trylock(self.inner.get()) } == 0 {
             Some(Guard { mutex: self })
         } else {
@@ -522,12 +583,12 @@ impl<T: ?Sized> Mutex<T> {
         }
         #[cfg(any(
             all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-            all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))
+            all(any(target_os = "macos", target_os = "windows"), not(any(target_os = "none", target_os = "uefi")))
         ))]
         self.inner.lock();
         #[cfg(target_os = "solana")]
         self.inner.lock();
-        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(any(target_os = "macos", target_os = "windows"))))]
         unsafe {
             libc::pthread_mutex_lock(self.inner.get());
         }
@@ -561,12 +622,12 @@ impl<T: ?Sized> Drop for Guard<'_, T> {
         }
         #[cfg(any(
             all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-            all(target_os = "macos", not(any(target_os = "none", target_os = "uefi")))
+            all(any(target_os = "macos", target_os = "windows"), not(any(target_os = "none", target_os = "uefi")))
         ))]
         self.mutex.inner.unlock();
         #[cfg(target_os = "solana")]
         self.mutex.inner.unlock();
-        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(any(target_os = "macos", target_os = "windows"))))]
         unsafe {
             libc::pthread_mutex_unlock(self.mutex.inner.get());
         }
@@ -690,7 +751,32 @@ impl<T: 'static> ThreadLocal<T> {
         Some(())
     }
 
-    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+    #[cfg(target_os = "windows")]
+    fn key(&self) -> Option<u32> {
+        use core::sync::atomic::Ordering;
+        let existing = self.key.fetch_add(0, Ordering::Acquire);
+        if existing != 0 {
+            return Some((existing - 1) as u32);
+        }
+        let created = unsafe { libc::win32::TlsAlloc() };
+        if created == libc::win32::TLS_OUT_OF_INDEXES {
+            return None;
+        }
+        match self.key.compare_exchange(
+            0,
+            created as usize + 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => Some(created),
+            Err(theirs) => {
+                unsafe { libc::win32::TlsFree(created) };
+                Some((theirs - 1) as u32)
+            }
+        }
+    }
+
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
     fn key(&self) -> Option<libc::pthread_key_t> {
         use core::sync::atomic::Ordering;
         // The destructor is monomorphised per `T`, so it knows what to drop without a registry.
@@ -787,7 +873,18 @@ impl<T: 'static> ThreadLocal<T> {
                     existing
                 }
             };
-            #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+            #[cfg(target_os = "windows")]
+            let ptr = {
+                let existing = libc::win32::TlsGetValue(key);
+                if existing.is_null() {
+                    let boxed = Self::alloc_tls_box(init());
+                    libc::win32::TlsSetValue(key, boxed.cast());
+                    boxed
+                } else {
+                    existing.cast::<T>()
+                }
+            };
+            #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
             let ptr = {
                 let existing = libc::pthread_getspecific(key);
                 if existing.is_null() {
@@ -847,7 +944,18 @@ impl<T: 'static> ThreadLocal<T> {
                     existing
                 }
             };
-            #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+            #[cfg(target_os = "windows")]
+            let ptr = {
+                let existing = libc::win32::TlsGetValue(key);
+                if existing.is_null() {
+                    let boxed = Self::alloc_tls_box(init());
+                    libc::win32::TlsSetValue(key, boxed.cast());
+                    boxed
+                } else {
+                    existing.cast::<T>()
+                }
+            };
+            #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
             let ptr = {
                 let existing = libc::pthread_getspecific(key);
                 if existing.is_null() {
@@ -871,7 +979,9 @@ impl<T: 'static> ThreadLocal<T> {
 pub struct Condvar {
     #[cfg(any(target_os = "none", target_os = "uefi", target_os = "macos"))]
     seq: core::sync::atomic::AtomicU32,
-    #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+    #[cfg(target_os = "windows")]
+    inner: core::cell::UnsafeCell<libc::win32::CONDITION_VARIABLE>,
+    #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
     inner: core::sync::atomic::AtomicPtr<libc::pthread_cond_t>,
     /// How many threads are inside `wait`.
     ///
@@ -892,14 +1002,16 @@ impl Condvar {
         Condvar {
             #[cfg(any(target_os = "none", target_os = "uefi", target_os = "macos"))]
             seq: core::sync::atomic::AtomicU32::new(0),
-            #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+            #[cfg(target_os = "windows")]
+            inner: core::cell::UnsafeCell::new(libc::win32::CONDITION_VARIABLE::INIT),
+            #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
             inner: core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()),
             #[cfg(not(target_os = "solana"))]
             waiters: core::sync::atomic::AtomicUsize::new(0),
         }
     }
 
-    #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+    #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
     fn raw(&self) -> *mut libc::pthread_cond_t {
         let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
         if !ptr.is_null() {
@@ -908,7 +1020,7 @@ impl Condvar {
         self.init_slow()
     }
 
-    #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+    #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
     #[cold]
     fn init_slow(&self) -> *mut libc::pthread_cond_t {
         let boxed = Box::into_raw(Box::new(libc::PTHREAD_COND_INITIALIZER));
@@ -990,7 +1102,21 @@ impl Condvar {
             crate::solana::log(b"condvar wait on a single thread");
             crate::solana::abort();
         }
-        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+        #[cfg(target_os = "windows")]
+        {
+            self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            unsafe {
+                libc::win32::SleepConditionVariableSRW(
+                    self.inner.get(),
+                    mutex.inner.get(),
+                    libc::win32::INFINITE,
+                    0,
+                );
+            }
+            self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
+            Guard { mutex }
+        }
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
         {
             // Counted while the mutex is held, which is what makes `notify_one`'s answer exact for a
             // notifier that holds the same mutex. See `waiters`.
@@ -1061,7 +1187,29 @@ impl Condvar {
             crate::solana::log(b"condvar wait on a single thread");
             crate::solana::abort();
         }
-        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+        #[cfg(target_os = "windows")]
+        {
+            let ms = dur
+                .as_secs()
+                .saturating_mul(1000)
+                .saturating_add(u64::from(dur.subsec_millis()))
+                .max(u64::from(!dur.is_zero()))
+                .min(u64::from(libc::win32::INFINITE - 1)) as u32;
+            self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let ok = unsafe {
+                libc::win32::SleepConditionVariableSRW(
+                    self.inner.get(),
+                    mutex.inner.get(),
+                    ms,
+                    0,
+                )
+            };
+            let timed_out =
+                ok == 0 && unsafe { libc::win32::GetLastError() } == libc::win32::ERROR_TIMEOUT;
+            self.waiters.fetch_sub(1, core::sync::atomic::Ordering::Relaxed);
+            (Guard { mutex }, timed_out)
+        }
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
         {
             let abstime = cond_abstime(dur);
             self.waiters.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -1105,7 +1253,11 @@ impl Condvar {
                 #[cfg(target_arch = "aarch64")]
                 let _ = ::libc_rs::sync::futex_wake_one(&self.seq);
             }
-            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+            #[cfg(target_os = "windows")]
+            {
+                unsafe { libc::win32::WakeConditionVariable(self.inner.get()) };
+            }
+            #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
             {
                 let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
                 if !ptr.is_null() {
@@ -1140,7 +1292,11 @@ impl Condvar {
                 #[cfg(target_arch = "aarch64")]
                 let _ = ::libc_rs::sync::futex_wake_all(&self.seq);
             }
-            #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+            #[cfg(target_os = "windows")]
+            {
+                unsafe { libc::win32::WakeAllConditionVariable(self.inner.get()) };
+            }
+            #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
             {
                 let ptr = self.inner.load(core::sync::atomic::Ordering::Acquire);
                 if !ptr.is_null() {
@@ -1152,7 +1308,7 @@ impl Condvar {
     }
 }
 
-#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
 fn cond_abstime(dur: core::time::Duration) -> Option<libc::timespec> {
     if dur.as_secs() > core::ffi::c_long::MAX as u64 {
         return None;
@@ -1200,7 +1356,7 @@ impl Default for Condvar {
 
 impl Drop for Condvar {
     fn drop(&mut self) {
-        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana")), not(target_os = "macos")))]
+        #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")), not(target_os = "macos")))]
         {
             let ptr = *self.inner.get_mut();
             if !ptr.is_null() {
@@ -1767,7 +1923,11 @@ pub fn current_id() -> ThreadId {
     {
         ThreadId(1)
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+    #[cfg(target_os = "windows")]
+    {
+        ThreadId(u64::from(unsafe { libc::win32::GetCurrentThreadId() }))
+    }
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
     {
         ThreadId(unsafe { libc::pthread_self() } as usize as u64)
     }
@@ -1899,7 +2059,11 @@ pub struct JoinHandle<T> {
     _freestanding_handle: (),
     #[cfg(target_os = "solana")]
     _solana_handle: (),
-    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+    #[cfg(target_os = "windows")]
+    handle: libc::win32::HANDLE,
+    #[cfg(target_os = "windows")]
+    tid: u32,
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
     tid: libc::pthread_t,
     // Some until a successful join or detach. The worker owns a separate Arc.
     slot: Option<alloc::sync::Arc<ThreadResult<T>>>,
@@ -1915,7 +2079,7 @@ struct ThreadResult<T> {
 // Arc destruction cannot overlap either access because each accessor owns an Arc.
 unsafe impl<T: Send> Sync for ThreadResult<T> {}
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
 unsafe extern "C" {
     fn pthread_detach(thread: libc::pthread_t) -> core::ffi::c_int;
     fn pthread_equal(left: libc::pthread_t, right: libc::pthread_t) -> core::ffi::c_int;
@@ -1942,7 +2106,19 @@ extern "C" fn spawn_trampoline_rs<F: FnOnce() -> T + Send + 'static, T>(arg: *mu
     slot.finished.store(true, core::sync::atomic::Ordering::Release);
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn spawn_trampoline_win<F: FnOnce() -> T + Send + 'static, T>(
+    arg: *mut libc::c_void,
+) -> u32 {
+    let payload: Box<SpawnPayload<F, T>> = unsafe { Box::from_raw(arg.cast()) };
+    let SpawnPayload { f, slot } = *payload;
+    let value = f();
+    unsafe { *slot.value.get() = Some(value) };
+    slot.finished.store(true, core::sync::atomic::Ordering::Release);
+    0
+}
+
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
 extern "C" fn spawn_trampoline<F: FnOnce() -> T + Send + 'static, T>(
     arg: *mut libc::c_void,
 ) -> *mut libc::c_void {
@@ -2040,7 +2216,29 @@ impl Builder {
             Err(Errno(libc::ENOSYS))
         }
 
-        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+        #[cfg(target_os = "windows")]
+        {
+            let mut tid: u32 = 0;
+            let handle = unsafe {
+                libc::win32::CreateThread(
+                    core::ptr::null_mut(),
+                    self.stack_bytes,
+                    Some(spawn_trampoline_win::<F, T>),
+                    payload.cast(),
+                    0,
+                    &mut tid,
+                )
+            };
+            if handle.is_null() {
+                let err = Errno(libc::win32_err_to_errno(unsafe { libc::win32::GetLastError() }));
+                drop(unsafe { Box::from_raw(payload) });
+                return Err(err);
+            }
+            let _ = self.name;
+            Ok(JoinHandle { handle, tid, slot: Some(slot), joined: false })
+        }
+
+        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
         {
             let mut attr: libc::pthread_attr_t = unsafe { core::mem::zeroed() };
             let init_rc = unsafe { libc::pthread_attr_init(&mut attr) };
@@ -2128,7 +2326,11 @@ impl<T> JoinHandle<T> {
             let _ = self._solana_handle;
             false
         }
-        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+        #[cfg(target_os = "windows")]
+        {
+            self.slot.is_some() && self.tid == unsafe { libc::win32::GetCurrentThreadId() }
+        }
+        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
         {
             self.slot.is_some() && unsafe { pthread_equal(self.tid, libc::pthread_self()) != 0 }
         }
@@ -2155,7 +2357,18 @@ impl<T> JoinHandle<T> {
         {}
         #[cfg(target_os = "solana")]
         {}
-        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+        #[cfg(target_os = "windows")]
+        {
+            let rc = unsafe { libc::win32::WaitForSingleObject(self.handle, libc::win32::INFINITE) };
+            if rc != 0 {
+                return Err(Errno(libc::win32_err_to_errno(unsafe {
+                    libc::win32::GetLastError()
+                })));
+            }
+            unsafe { libc::win32::CloseHandle(self.handle) };
+            self.handle = core::ptr::null_mut();
+        }
+        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
         {
             let rc = unsafe { libc::pthread_join(self.tid, core::ptr::null_mut()) };
             if rc != 0 {
@@ -2193,7 +2406,19 @@ impl<T> JoinHandle<T> {
         {}
         #[cfg(target_os = "solana")]
         {}
-        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+        #[cfg(target_os = "windows")]
+        {
+            if !self.handle.is_null() {
+                let ok = unsafe { libc::win32::CloseHandle(self.handle) };
+                if ok == 0 {
+                    return Err(Errno(libc::win32_err_to_errno(unsafe {
+                        libc::win32::GetLastError()
+                    })));
+                }
+                self.handle = core::ptr::null_mut();
+            }
+        }
+        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
         {
             let rc = unsafe { pthread_detach(self.tid) };
             if rc != 0 {
@@ -2257,7 +2482,9 @@ pub struct Scope<'scope, 'env: 'scope> {
     _freestanding_handles: (),
     #[cfg(target_os = "solana")]
     _solana_handles: (),
-    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+    #[cfg(target_os = "windows")]
+    handles: *mut Vec<libc::win32::HANDLE>,
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
     handles: *mut Vec<libc::pthread_t>,
     _marker: core::marker::PhantomData<(&'scope (), &'env ())>,
 }
@@ -2273,7 +2500,17 @@ extern "C" fn scoped_trampoline_rs<F: FnOnce() + Send>(arg: *mut u8) {
     f();
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn scoped_trampoline_win<F: FnOnce() + Send>(
+    arg: *mut libc::c_void,
+) -> u32 {
+    let payload: Box<ScopedPayload<F>> = unsafe { Box::from_raw(arg.cast()) };
+    let ScopedPayload { f } = *payload;
+    f();
+    0
+}
+
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
 extern "C" fn scoped_trampoline<F: FnOnce() + Send>(arg: *mut libc::c_void) -> *mut libc::c_void {
     let payload: Box<ScopedPayload<F>> = unsafe { Box::from_raw(arg.cast()) };
     let ScopedPayload { f } = *payload;
@@ -2329,7 +2566,28 @@ impl<'scope, 'env> Scope<'scope, 'env> {
             (payload.f)();
         }
 
-        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+        #[cfg(target_os = "windows")]
+        {
+            let mut tid: u32 = 0;
+            let handle = unsafe {
+                libc::win32::CreateThread(
+                    core::ptr::null_mut(),
+                    0,
+                    Some(scoped_trampoline_win::<F>),
+                    payload.cast(),
+                    0,
+                    &mut tid,
+                )
+            };
+            if handle.is_null() {
+                drop(unsafe { Box::from_raw(payload) });
+                return;
+            }
+            let handles = self.handles;
+            unsafe { (*handles).push(handle) };
+        }
+
+        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
         {
             let mut tid: libc::pthread_t = unsafe { core::mem::zeroed() };
             let rc = unsafe {
@@ -2391,7 +2649,27 @@ where
         };
         f(&sc)
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut handles: Vec<libc::win32::HANDLE> = Vec::new();
+        let sc = Scope {
+            handles: core::ptr::from_mut(&mut handles),
+            _marker: core::marker::PhantomData,
+        };
+        let out = f(&sc);
+        let slice = handles.as_slice();
+        let len = slice.len();
+        let mut i = 0usize;
+        while i < len {
+            unsafe {
+                libc::win32::WaitForSingleObject(slice[i], libc::win32::INFINITE);
+                libc::win32::CloseHandle(slice[i]);
+            }
+            i += 1;
+        }
+        out
+    }
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana", target_os = "windows")))]
     {
         let mut handles: Vec<libc::pthread_t> = Vec::new();
         let sc = Scope {

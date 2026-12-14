@@ -147,7 +147,7 @@ impl Epoll {
             Ok(Self { fd })
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             Err(Errno(libc::ENOSYS))
         }
@@ -187,7 +187,7 @@ impl Epoll {
                 .map_err(|e| Errno(e.0))
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             let _ = (fd, token, events);
             Err(Errno(libc::ENOSYS))
@@ -217,7 +217,7 @@ impl Epoll {
                 .map_err(|e| Errno(e.0))
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             let _ = (fd, token, events);
             Err(Errno(libc::ENOSYS))
@@ -246,7 +246,7 @@ impl Epoll {
                 .map_err(|e| Errno(e.0))
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             let _ = fd;
             Err(Errno(libc::ENOSYS))
@@ -422,7 +422,7 @@ impl Epoll {
             Ok(n)
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             let _ = timeout_ms;
             Err(Errno(libc::ENOSYS))
@@ -547,7 +547,7 @@ impl WakerFd {
             Ok(Self { read_fd: fd })
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             Err(Errno(libc::ENOSYS))
         }
@@ -614,7 +614,7 @@ impl WakerFd {
             }
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             Err(Errno(libc::ENOSYS))
         }
@@ -670,12 +670,12 @@ impl WakerFd {
             }
         }
 
-        #[cfg(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")))]
+        #[cfg(any(all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")), target_os = "windows"))]
         {
             Err(Errno(libc::ENOSYS))
         }
 
-        #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+        #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
         {
             #[cfg(target_os = "linux")]
             let mut buf = [0u8; 8];
@@ -709,7 +709,8 @@ impl Drop for WakerFd {
 
         #[cfg(any(
             all(target_arch = "x86_64", any(target_os = "none", target_os = "uefi")),
-            all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux")
+            all(not(any(target_os = "none", target_os = "uefi")), target_os = "linux"),
+            target_os = "windows"
         ))]
         unsafe {
             libc::close(self.read_fd);

@@ -86,7 +86,24 @@ pub fn var_os_bytes(name: &[u8]) -> Option<Vec<u8>> {
         let _ = name;
         None
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut wname = libc::str_to_wide_nul(core::str::from_utf8(name).ok()?);
+        let needed = unsafe { libc::win32::GetEnvironmentVariableW(wname.as_ptr(), core::ptr::null_mut(), 0) };
+        if needed == 0 {
+            let _ = &mut wname;
+            return None;
+        }
+        let mut buf = alloc::vec![0u16; needed as usize];
+        let got = unsafe {
+            libc::win32::GetEnvironmentVariableW(wname.as_ptr(), buf.as_mut_ptr(), needed)
+        };
+        if got == 0 || got as usize >= buf.len() {
+            return None;
+        }
+        Some(libc::wide_to_utf8(&buf[..got as usize]))
+    }
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         let bytes = name;
         let p = if bytes.len() < 128 {
@@ -145,6 +162,7 @@ pub fn remove_var_bytes(name: &[u8]) {
     set_override(name, None);
 }
 
+#[cfg(not(target_os = "windows"))]
 fn zero_bytes(len: usize) -> Vec<u8> {
     let mut buf = Vec::with_capacity(len);
     let mut i = 0;
@@ -187,17 +205,39 @@ fn leading_colons(mut bytes: &[u8]) -> usize {
 
 /// The process working directory, as bytes.
 pub fn current_dir() -> Option<Vec<u8>> {
-    let mut buf = zero_bytes(4096);
-    let p = unsafe { libc::getcwd(buf.as_mut_ptr().cast(), buf.len()) };
-    if p.is_null() {
-        return None;
+    #[cfg(target_os = "windows")]
+    {
+        let needed = unsafe { libc::win32::GetCurrentDirectoryW(0, core::ptr::null_mut()) };
+        if needed == 0 {
+            return None;
+        }
+        let mut buf = alloc::vec![0u16; needed as usize];
+        let got = unsafe { libc::win32::GetCurrentDirectoryW(needed, buf.as_mut_ptr()) };
+        if got == 0 || got as usize >= buf.len() {
+            return None;
+        }
+        let mut utf8 = libc::wide_to_utf8(&buf[..got as usize]);
+        for b in &mut utf8 {
+            if *b == b'\\' {
+                *b = b'/';
+            }
+        }
+        Some(utf8)
     }
-    let end = find_byte(buf.as_slice(), 0);
-    if end == buf.len() {
-        return None;
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut buf = zero_bytes(4096);
+        let p = unsafe { libc::getcwd(buf.as_mut_ptr().cast(), buf.len()) };
+        if p.is_null() {
+            return None;
+        }
+        let end = find_byte(buf.as_slice(), 0);
+        if end == buf.len() {
+            return None;
+        }
+        buf.truncate(end);
+        Some(buf)
     }
-    buf.truncate(end);
-    Some(buf)
 }
 
 /// The path of the running executable.
@@ -240,7 +280,28 @@ pub fn current_exe() -> Option<Vec<u8>> {
         buf.truncate(end);
         Some(buf)
     }
-    #[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "macos")))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut buf = alloc::vec![0u16; 32768];
+        let got = unsafe {
+            libc::win32::GetModuleFileNameW(
+                core::ptr::null_mut(),
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+            )
+        };
+        if got == 0 || got as usize >= buf.len() {
+            return None;
+        }
+        let mut utf8 = libc::wide_to_utf8(&buf[..got as usize]);
+        for b in &mut utf8 {
+            if *b == b'\\' {
+                *b = b'/';
+            }
+        }
+        Some(utf8)
+    }
+    #[cfg(all(not(any(target_os = "none", target_os = "uefi", target_os = "windows")), not(target_os = "macos")))]
     {
         let mut buf = zero_bytes(4096);
         let n = unsafe {
@@ -254,7 +315,7 @@ pub fn current_exe() -> Option<Vec<u8>> {
     }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
 #[inline(never)]
 pub(crate) unsafe fn cstr_to_vec(p: *const libc::c_char) -> Vec<u8> {
     let mut out = Vec::new();
@@ -274,6 +335,27 @@ pub(crate) unsafe fn cstr_to_vec(p: *const libc::c_char) -> Vec<u8> {
 ///
 /// `TMPDIR` if set, else `/tmp`. This is what `std::env::temp_dir` does on Unix.
 pub fn temp_dir() -> Vec<u8> {
+    #[cfg(target_os = "windows")]
+    {
+        let mut buf = alloc::vec![0u16; 512];
+        let got = unsafe { libc::win32::GetTempPathW(buf.len() as u32, buf.as_mut_ptr()) };
+        if got > 0 && (got as usize) < buf.len() {
+            let mut utf8 = libc::wide_to_utf8(&buf[..got as usize]);
+            for b in &mut utf8 {
+                if *b == b'\\' {
+                    *b = b'/';
+                }
+            }
+            while utf8.len() > 3 && utf8.last() == Some(&b'/') {
+                utf8.pop();
+            }
+            return utf8;
+        }
+        return var_os("TEMP")
+            .or_else(|| var_os("TMP"))
+            .unwrap_or_else(|| b"C:/Windows/Temp".to_vec());
+    }
+    #[cfg(not(target_os = "windows"))]
     match var_os("TMPDIR") {
         Some(v) => {
             if v.is_empty() {
@@ -299,13 +381,15 @@ impl<'a> Iterator for SplitPaths<'a> {
     type Item = &'a [u8];
 
     fn next(&mut self) -> Option<Self::Item> {
-        let skip = leading_colons(self.rest);
-        let (_, trimmed) = self.rest.split_at(skip);
-        self.rest = trimmed;
+        let sep = if cfg!(target_os = "windows") { b';' } else { b':' };
+        while self.rest.first() == Some(&sep) {
+            self.rest = &self.rest[1..];
+        }
+        let _ = leading_colons;
         if self.rest.is_empty() {
             return None;
         }
-        let end = find_byte(self.rest, b':');
+        let end = find_byte(self.rest, sep);
         let (item, rest) = self.rest.split_at(end);
         self.rest = rest;
         Some(item)
@@ -316,7 +400,7 @@ pub fn split_paths(value: &[u8]) -> impl Iterator<Item = &[u8]> {
     SplitPaths { rest: value }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
 #[inline(never)]
 pub(crate) unsafe fn cstr_table_at(
     table: *const *const libc::c_char,
@@ -327,7 +411,7 @@ pub(crate) unsafe fn cstr_table_at(
     unsafe { *slot }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
 unsafe fn copy_bytes(pair: (*mut u8, *const u8), len: usize) {
     let (dst, src) = pair;
     let mut copied = 0;
@@ -337,7 +421,7 @@ unsafe fn copy_bytes(pair: (*mut u8, *const u8), len: usize) {
     }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
 unsafe fn step_push_cstr(
     table: *const *const libc::c_char,
     index: usize,
@@ -400,7 +484,43 @@ pub fn args() -> Vec<Vec<u8>> {
                 }
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            let p = unsafe { libc::win32::GetCommandLineW() };
+            if !p.is_null() {
+                let mut len = 0usize;
+                while unsafe { *p.add(len) } != 0 {
+                    len += 1;
+                }
+                let wide = unsafe { core::slice::from_raw_parts(p, len) };
+                let bytes = libc::wide_to_utf8(wide);
+                let mut i = 0usize;
+                while i < bytes.len() {
+                    while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+                        i += 1;
+                    }
+                    if i >= bytes.len() {
+                        break;
+                    }
+                    let mut arg = Vec::new();
+                    let mut in_quotes = false;
+                    while i < bytes.len() {
+                        let b = bytes[i];
+                        if !in_quotes && (b == b' ' || b == b'\t') {
+                            break;
+                        }
+                        if b == b'"' {
+                            in_quotes = !in_quotes;
+                        } else {
+                            arg.push(b);
+                        }
+                        i += 1;
+                    }
+                    out.push(arg);
+                }
+            }
+        }
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
         {
             if let Ok(raw) = crate::file::read("/proc/self/cmdline") {
                 // Trailing NUL means a trailing empty split, which is not an argument.
@@ -420,7 +540,7 @@ pub fn set_var_bytes(name: &[u8], value: &[u8]) {
     set_override(name, Some(value));
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi")))]
+#[cfg(all(not(any(target_os = "none", target_os = "uefi")), not(target_os = "windows")))]
 pub(crate) unsafe fn raw_environ_ptr() -> *const *const libc::c_char {
     #[cfg(target_os = "macos")]
     {
@@ -472,7 +592,32 @@ fn base_environ() -> Vec<Vec<u8>> {
     {
         Vec::new()
     }
-    #[cfg(not(any(target_os = "none", target_os = "uefi")))]
+    #[cfg(target_os = "windows")]
+    {
+        let mut out = Vec::new();
+        let p = unsafe { libc::win32::GetEnvironmentStringsW() };
+        if p.is_null() {
+            return out;
+        }
+        let mut off = 0usize;
+        loop {
+            let mut len = 0usize;
+            while unsafe { *p.add(off + len) } != 0 {
+                len += 1;
+            }
+            if len == 0 {
+                break;
+            }
+            let wide = unsafe { core::slice::from_raw_parts(p.add(off), len) };
+            if wide[0] != b'=' as u16 {
+                out.push(libc::wide_to_utf8(wide));
+            }
+            off += len + 1;
+        }
+        unsafe { libc::win32::FreeEnvironmentStringsW(p) };
+        out
+    }
+    #[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "windows")))]
     {
         let mut out = Vec::new();
         let envp = unsafe { raw_environ_ptr() };

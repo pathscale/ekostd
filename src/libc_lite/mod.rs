@@ -67,37 +67,60 @@ mod thread;
 ))]
 pub use self::{file::*, memnet::*, process::*, thread::*};
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub use self::windows::*;
+
+#[cfg(all(
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+    not(target_os = "windows")
+))]
 #[inline]
 pub unsafe fn open2(path: *const c_char, oflag: c_int) -> c_int {
     unsafe { open(path, oflag) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(all(
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+    not(target_os = "windows")
+))]
 #[inline]
 pub unsafe fn open3(path: *const c_char, oflag: c_int, mode: mode_t) -> c_int {
     unsafe { open(path, oflag, mode as c_int) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(all(
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+    not(target_os = "windows")
+))]
 #[inline]
 pub unsafe fn fcntl2(fd: c_int, cmd: c_int) -> c_int {
     unsafe { fcntl(fd, cmd) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(all(
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+    not(target_os = "windows")
+))]
 #[inline]
 pub unsafe fn fcntl3(fd: c_int, cmd: c_int, arg: c_int) -> c_int {
     unsafe { fcntl(fd, cmd, arg) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(all(
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+    not(target_os = "windows")
+))]
 #[inline]
 pub unsafe fn fcntl_flock(fd: c_int, cmd: c_int, lock: *const flock) -> c_int {
     unsafe { fcntl(fd, cmd, lock) }
 }
 
-#[cfg(not(any(target_os = "none", target_os = "uefi", target_os = "solana")))]
+#[cfg(all(
+    not(any(target_os = "none", target_os = "uefi", target_os = "solana")),
+    not(target_os = "windows")
+))]
 #[inline]
 pub unsafe fn ioctl_ptr(fd: c_int, request: u64, arg: usize) -> c_int {
     #[cfg(not(target_env = "musl"))]

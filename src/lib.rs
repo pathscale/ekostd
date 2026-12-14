@@ -128,6 +128,8 @@ impl Errno {
         let p = unsafe { libc::__errno_location() };
         #[cfg(target_os = "solana")]
         let p = SOLANA_ERRNO.0.get();
+        #[cfg(target_os = "windows")]
+        let p = unsafe { libc::_errno() };
         Errno(unsafe { *p })
     }
 
@@ -143,6 +145,8 @@ impl Errno {
         let p = unsafe { libc::__errno_location() };
         #[cfg(target_os = "solana")]
         let p = SOLANA_ERRNO.0.get();
+        #[cfg(target_os = "windows")]
+        let p = unsafe { libc::_errno() };
         unsafe { *p = 0 };
     }
 
@@ -223,9 +227,16 @@ pub fn exit(code: i32) -> ! {
 /// are polling loops with their own deadline, so a short sleep costs one extra turn and a
 /// restart loop here would swallow a signal the process wants to see.
 pub fn sleep_ms(ms: u64) {
-    let spec = libc::timespec {
-        tv_sec: (ms / 1000) as libc::time_t,
-        tv_nsec: ((ms % 1000) * 1_000_000) as _,
-    };
-    unsafe { libc::nanosleep(&spec, core::ptr::null_mut()) };
+    #[cfg(target_os = "windows")]
+    unsafe {
+        libc::win32::Sleep(ms.min(u32::MAX as u64) as u32);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let spec = libc::timespec {
+            tv_sec: (ms / 1000) as libc::time_t,
+            tv_nsec: ((ms % 1000) * 1_000_000) as _,
+        };
+        unsafe { libc::nanosleep(&spec, core::ptr::null_mut()) };
+    }
 }
