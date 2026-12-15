@@ -100,6 +100,12 @@ pub fn sync_channel<T>(capacity: usize) -> (SyncSender<T>, Receiver<T>) {
 #[derive(Debug, PartialEq, Eq)]
 pub struct SendError<T>(pub T);
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum TrySendError<T> {
+    Full(T),
+    Disconnected(T),
+}
+
 /// Returned by `recv` when every sender is gone and nothing is left queued.
 #[derive(Debug, PartialEq, Eq)]
 pub struct RecvError;
@@ -140,6 +146,21 @@ impl<T> SyncSender<T> {
             // Spurious wakes are permitted, which is why this is a loop and not an `if`.
             state = shared.on_recv.wait(state);
         }
+        drop(state);
+        shared.on_send.notify_one();
+        Ok(())
+    }
+
+    pub fn try_send(&self, value: T) -> Result<(), TrySendError<T>> {
+        let shared = &self.shared;
+        let mut state = shared.state.lock();
+        if !state.receiver {
+            return Err(TrySendError::Disconnected(value));
+        }
+        if state.len >= shared.capacity {
+            return Err(TrySendError::Full(value));
+        }
+        state.push_back(value);
         drop(state);
         shared.on_send.notify_one();
         Ok(())
