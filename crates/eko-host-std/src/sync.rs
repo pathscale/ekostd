@@ -232,6 +232,8 @@ pub struct Once {
     done: AtomicBool,
 }
 
+pub const ONCE_INIT: Once = Once::new();
+
 impl Once {
     pub const fn new() -> Once {
         Once { inner: eko::thread::Once::new(), done: AtomicBool::new(false) }
