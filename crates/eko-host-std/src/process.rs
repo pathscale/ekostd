@@ -258,6 +258,7 @@ impl Child {
     }
 
     pub fn wait(&mut self) -> io::Result<ExitStatus> {
+        drop(self.stdin.take());
         let code = self.inner.wait();
         Ok(ExitStatus::from_code_and_raw(code, self.inner.raw_wait_status()))
     }
