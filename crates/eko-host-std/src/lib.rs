@@ -486,18 +486,8 @@ macro_rules! thread_local {
     };
 }
 
-#[macro_export]
-macro_rules! panic {
-    () => {
-        $crate::__core::panic::panic_fmt($crate::__core::format_args!("explicit panic"))
-    };
-    ($($arg:tt)+) => {
-        $crate::__core::panic::panic_fmt($crate::__core::format_args!($($arg)+))
-    };
-}
-
 pub use core::{
-    assert, assert_eq, assert_ne, cfg, column, compile_error, concat, debug_assert,
+    assert, assert_eq, assert_ne, cfg, column, compile_error, concat, debug_assert, panic,
     debug_assert_eq, debug_assert_ne, derive, env, file, format_args, global_allocator, include,
     include_bytes, include_str, line, matches, module_path, option_env, stringify, test,
     r#try, todo, unimplemented, unreachable, write, writeln,

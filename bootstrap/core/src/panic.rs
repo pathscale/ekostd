@@ -124,10 +124,23 @@ impl<F: crate::future::Future> crate::future::Future for AssertUnwindSafe<F> {
     }
 }
 #[macro_export]
+#[allow_internal_unstable(core_intrinsics, fmt_internals, panic_internals)]
+#[rustc_diagnostic_item = "core_panic_2015_macro"]
+macro_rules! panic_2015 {
+    () => { $crate::panicking::panic("explicit panic") };
+    ($msg:literal $(,)?) => { $crate::panicking::panic($msg) };
+    ($msg:expr $(,)?) => {{ $crate::panicking::panic_display(&$msg); }};
+    ($($arg:tt)+) => {{ $crate::panic::panic_2021!($($arg)+); }};
+}
+pub use crate::panic_2015;
+
+#[macro_export]
+#[allow_internal_unstable(core_intrinsics, fmt_internals, panic_internals)]
 #[rustc_diagnostic_item = "core_panic_2021_macro"]
 macro_rules! panic_2021 {
-    () => { $crate::panic::panic_fmt($crate::fmt::Arguments::from_str("explicit panic")) };
-    ($($arg:tt)+) => { $crate::panic::panic_fmt($crate::format_args!($($arg)+)) };
+    () => { $crate::panicking::panic("explicit panic") };
+    ("{}", $arg:expr $(,)?) => {{ $crate::panicking::panic_display(&$arg); }};
+    ($($arg:tt)+) => {{ $crate::panicking::panic_fmt($crate::const_format_args!($($arg)+)); }};
 }
 pub use crate::panic_2021;
 unsafe extern "Rust" {

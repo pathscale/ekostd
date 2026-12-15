@@ -1,9 +1,9 @@
 //! Hygienic bootstrap macros and compiler-provided expansions.
+#[rustc_builtin_macro(core_panic)]
 #[macro_export]
-#[allow_internal_unstable(core_intrinsics, fmt_internals)]
+#[allow_internal_unstable(edition_panic)]
 macro_rules! panic {
-    () => { $crate::panic::panic_fmt($crate::fmt::Arguments::from_str("explicit panic")) };
-    ($($arg:tt)+) => { $crate::panic::panic_fmt($crate::const_format_args!($($arg)+)) };
+    ($($arg:tt)*) => {{ /* compiler built-in */ }};
 }
 #[rustc_builtin_macro]
 #[macro_export]
@@ -33,7 +33,7 @@ macro_rules! assert_ne {
     };
 }
 #[macro_export]
-#[allow_internal_unstable(core_intrinsics, fmt_internals)]
+#[allow_internal_unstable(core_intrinsics, fmt_internals, edition_panic)]
 macro_rules! debug_assert { ($($arg:tt)*) => { if $crate::cfg!(debug_assertions) { $crate::assert!($($arg)*); } }; }
 #[macro_export]
 #[allow_internal_unstable(core_intrinsics, fmt_internals)]
