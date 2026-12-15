@@ -279,11 +279,48 @@ impl Child {
         drop(self.stdin.take());
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
-        if let Some(mut out) = self.stdout.take() {
-            out.read_to_end(&mut stdout)?;
-        }
-        if let Some(mut err) = self.stderr.take() {
-            err.read_to_end(&mut stderr)?;
+        match (self.stdout.take(), self.stderr.take()) {
+            (Some(mut out), Some(mut err)) => {
+                #[cfg(not(target_os = "windows"))]
+                {
+                    use eko::libc_lite as libc;
+                    let mut fds = [
+                        libc::pollfd { fd: out.inner.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+                        libc::pollfd { fd: err.inner.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+                    ];
+                    let readers: [&mut dyn Read; 2] = [&mut out, &mut err];
+                    let mut streams = [(&mut fds[0..], readers, [&mut stdout, &mut stderr])];
+                    let (fds, readers, buffers) = &mut streams[0];
+                    let mut chunk = [0u8; 8192];
+                    while fds.iter().any(|fd| fd.fd >= 0) {
+                        if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
+                            let errno = eko::Errno::current();
+                            if errno.0 == libc::EINTR {
+                                continue;
+                            }
+                            return Err(Error::from_errno(errno));
+                        }
+                        for ((fd, reader), buffer) in fds.iter_mut().zip(readers.iter_mut()).zip(buffers.iter_mut()) {
+                            if fd.revents != 0 {
+                                let n = reader.read(&mut chunk)?;
+                                if n == 0 {
+                                    fd.fd = -1;
+                                } else {
+                                    buffer.extend_from_slice(&chunk[..n]);
+                                }
+                            }
+                        }
+                    }
+                }
+                #[cfg(target_os = "windows")]
+                {
+                    out.read_to_end(&mut stdout)?;
+                    err.read_to_end(&mut stderr)?;
+                }
+            }
+            (Some(mut out), None) => { out.read_to_end(&mut stdout)?; }
+            (None, Some(mut err)) => { err.read_to_end(&mut stderr)?; }
+            (None, None) => {}
         }
         let status = self.wait()?;
         Ok(Output { status, stdout, stderr })

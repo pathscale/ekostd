@@ -5,12 +5,12 @@ macro_rules! panic {
     () => { $crate::panic::panic_fmt($crate::fmt::Arguments::from_str("explicit panic")) };
     ($($arg:tt)+) => { $crate::panic::panic_fmt($crate::const_format_args!($($arg)+)) };
 }
+#[rustc_builtin_macro]
 #[macro_export]
-#[allow_internal_unstable(core_intrinsics, fmt_internals)]
+#[allow_internal_unstable(core_intrinsics, fmt_internals, panic_internals, edition_panic)]
 macro_rules! assert {
-    // One literal, joined at compile time, so a bare `assert!` is usable in constants and `const fn`.
-    ($cond:expr $(,)?) => { if !$cond { $crate::panic::panic_fmt($crate::fmt::Arguments::from_str($crate::concat!("assertion failed: ", $crate::stringify!($cond)))); } };
-    ($cond:expr, $($arg:tt)+) => { if !$cond { $crate::panic::panic_fmt($crate::const_format_args!($($arg)+)); } };
+    ($cond:expr $(,)?) => {{ /* compiler built-in */ }};
+    ($cond:expr, $($arg:tt)+) => {{ /* compiler built-in */ }};
 }
 #[macro_export]
 #[allow_internal_unstable(core_intrinsics, fmt_internals)]

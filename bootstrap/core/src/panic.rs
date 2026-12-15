@@ -259,5 +259,10 @@ pub mod panic_const {
 
 pub mod panicking {
     pub use super::panic_const::*;
-    pub use super::{panic_fmt, panic_nounwind, panic_bounds_check};
+    pub use super::{panic_bounds_check, panic_display, panic_fmt, panic_nounwind};
+
+    #[track_caller]
+    pub const fn panic(message: &'static str) -> ! {
+        panic_fmt(crate::fmt::Arguments::from_str(message))
+    }
 }
