@@ -5,7 +5,8 @@
 //! delegate directly to `eko` under `panic = "abort"`.
 
 #![no_std]
-#![allow(dead_code, unused_imports)]
+#![feature(rustc_attrs)]
+#![allow(dead_code, unused_imports, internal_features)]
 
 extern crate alloc as alloc_crate;
 extern crate eko;
@@ -486,8 +487,14 @@ macro_rules! thread_local {
     };
 }
 
+#[rustc_builtin_macro(std_panic)]
+#[macro_export]
+macro_rules! panic {
+    ($($arg:tt)*) => {{ /* compiler built-in */ }};
+}
+
 pub use core::{
-    assert, assert_eq, assert_ne, cfg, column, compile_error, concat, debug_assert, panic,
+    assert, assert_eq, assert_ne, cfg, column, compile_error, concat, debug_assert,
     debug_assert_eq, debug_assert_ne, derive, env, file, format_args, global_allocator, include,
     include_bytes, include_str, line, matches, module_path, option_env, stringify, test,
     r#try, todo, unimplemented, unreachable, write, writeln,
