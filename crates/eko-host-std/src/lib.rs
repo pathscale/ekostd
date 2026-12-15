@@ -5,8 +5,7 @@
 //! delegate directly to `eko` under `panic = "abort"`.
 
 #![no_std]
-#![feature(rustc_attrs)]
-#![allow(dead_code, unused_imports, internal_features)]
+#![allow(dead_code, unused_imports)]
 
 extern crate alloc as alloc_crate;
 extern crate eko;
@@ -487,11 +486,12 @@ macro_rules! thread_local {
     };
 }
 
-#[rustc_builtin_macro(std_panic)]
-#[macro_export]
-macro_rules! panic {
-    ($($arg:tt)*) => {{ /* compiler built-in */ }};
+mod panic_macro {
+    pub use core::panic;
 }
+
+// The local panic module shadows the type name from this glob.
+pub use panic_macro::*;
 
 pub use core::{
     assert, assert_eq, assert_ne, cfg, column, compile_error, concat, debug_assert,

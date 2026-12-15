@@ -157,6 +157,7 @@ pub const fn panic_fmt(args: fmt::Arguments<'_>) -> ! {
 }
 
 /// `Option::expect` and similar: panics with `message` at the caller's location, as Rust's `panic_display`.
+#[lang = "panic_display"]
 #[track_caller]
 #[rustc_do_not_const_check]
 #[inline(never)]
