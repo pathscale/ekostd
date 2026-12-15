@@ -92,12 +92,68 @@ pub unsafe extern "C" fn memmove(dst: *mut u8, src: *const u8, n: usize) -> *mut
     if (dst as usize) <= (src as usize) {
         return unsafe { copy_forward(dst, src, n) };
     }
-    let mut i = n;
-    while i != 0 {
-        i = wrapping_sub(i, 1);
-        unsafe {
-            let byte = volatile_load(arith_offset(src, i as isize));
-            volatile_store(arith_offset(dst, i as isize) as *mut u8, byte);
+    #[cfg(all(target_arch = "aarch64", target_pointer_width = "64"))]
+    unsafe {
+        core::arch::asm!(
+            "add {to}, {destination}, {len}",
+            "add {from}, {source}, {len}",
+            "cmp {len}, #8",
+            "b.lo 7f",
+            // Only equally aligned end cursors can both be peeled to 8-byte alignment.
+            "eor {a}, {to}, {from}",
+            "tst {a}, #7",
+            "b.ne 7f",
+            "2: tst {to}, #7",
+            "b.eq 3f",
+            "ldrb {a:w}, [{from}, #-1]!",
+            "strb {a:w}, [{to}, #-1]!",
+            "sub {len}, {len}, #1",
+            "b 2b",
+            "3: cmp {len}, #32",
+            "b.lo 5f",
+            "4: sub {from}, {from}, #32",
+            "ldp {a}, {b}, [{from}]",
+            "ldp {c}, {d}, [{from}, #16]",
+            "sub {to}, {to}, #32",
+            "stp {a}, {b}, [{to}]",
+            "stp {c}, {d}, [{to}, #16]",
+            "sub {len}, {len}, #32",
+            "cmp {len}, #32",
+            "b.hs 4b",
+            "5: cmp {len}, #8",
+            "b.lo 7f",
+            "6: ldr {a}, [{from}, #-8]!",
+            "str {a}, [{to}, #-8]!",
+            "sub {len}, {len}, #8",
+            "cmp {len}, #8",
+            "b.hs 6b",
+            "7: cbz {len}, 9f",
+            "8: ldrb {a:w}, [{from}, #-1]!",
+            "strb {a:w}, [{to}, #-1]!",
+            "subs {len}, {len}, #1",
+            "b.ne 8b",
+            "9: nop",
+            destination = in(reg) dst,
+            source = in(reg) src,
+            to = out(reg) _,
+            from = out(reg) _,
+            len = inout(reg) n => _,
+            a = out(reg) _,
+            b = out(reg) _,
+            c = out(reg) _,
+            d = out(reg) _,
+            options(nostack),
+        );
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_pointer_width = "64")))]
+    {
+        let mut i = n;
+        while i != 0 {
+            i = wrapping_sub(i, 1);
+            unsafe {
+                let byte = volatile_load(arith_offset(src, i as isize));
+                volatile_store(arith_offset(dst, i as isize) as *mut u8, byte);
+            }
         }
     }
     dst
