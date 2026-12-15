@@ -67,6 +67,8 @@ pub fn available_parallelism() -> usize {
         unsafe { libc::win32::GetSystemInfo(&mut info) };
         if info.dwNumberOfProcessors < 1 { 1 } else { info.dwNumberOfProcessors as usize }
     };
+    #[cfg(any(target_os = "none", target_os = "uefi"))]
+    let resolved = 1usize;
     CACHED.store(resolved, core::sync::atomic::Ordering::Relaxed);
     resolved
 }
