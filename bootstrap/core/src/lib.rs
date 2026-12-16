@@ -140,6 +140,7 @@ pub mod task {
         }
     }
 
+    #[repr(C)]
     #[derive(Copy, Clone)]
     pub struct RawWakerVTable {
         clone: unsafe fn(*const ()) -> RawWaker,
@@ -174,6 +175,7 @@ pub mod task {
         }
     }
 
+    #[repr(C)]
     #[derive(PartialEq, Eq)]
     pub struct RawWaker {
         data: *const (),
@@ -258,6 +260,7 @@ pub mod task {
     }
 
     #[lang = "Context"]
+    #[repr(C)]
     pub struct Context<'a> {
         waker: &'a Waker,
         _marker: crate::marker::PhantomData<fn(&'a ()) -> &'a ()>,
@@ -478,10 +481,11 @@ pub mod error {
 
     /// A typed request for additional information supplied by an error.
     /// The erased slot is owned by request_value or request_ref.
+    #[repr(C)]
     pub struct Request<'a> {
         tag: TypeId,
-        reference: bool,
         slot: *mut (),
+        reference: bool,
         filled: bool,
         lifetime: PhantomData<&'a mut &'a ()>,
     }
@@ -514,8 +518,8 @@ pub mod error {
         let mut slot: Option<T> = None;
         let mut request = Request {
             tag: TypeId::of::<T>(),
-            reference: false,
             slot: &mut slot as *mut Option<T> as *mut (),
+            reference: false,
             filled: false,
             lifetime: PhantomData,
         };
@@ -527,8 +531,8 @@ pub mod error {
         let mut slot: Option<&'a T> = None;
         let mut request = Request {
             tag: TypeId::of::<T>(),
-            reference: true,
             slot: &mut slot as *mut Option<&'a T> as *mut (),
+            reference: true,
             filled: false,
             lifetime: PhantomData,
         };
@@ -727,6 +731,169 @@ impl<T, E> crate::result::Result<T, E> {
             crate::result::Result::Ok(_) => res,
             crate::result::Result::Err(err) => crate::result::Result::Err(err),
         }
+    }
+}
+
+
+/// Canonical 64-bit word-pair helpers and ABI-aligned union storage primitives for Stage 1 bootstrap.
+/// Keeps 128-bit radix formatting free of by-value 128-bit parameters and 128-bit software division.
+pub(crate) mod bootstrap_abi {
+    #[repr(C)]
+    #[derive(Copy, Clone, PartialEq, Eq)]
+    pub(crate) struct WordPair128 {
+        pub(crate) lo: u64,
+        pub(crate) hi: u64,
+    }
+
+    #[inline]
+    pub(crate) const fn split_u128(value: u128) -> WordPair128 {
+        WordPair128 {
+            lo: value as u64,
+            hi: (value >> 64) as u64,
+        }
+    }
+
+    #[inline]
+    fn encode_digit(digit: u8, upper: bool) -> u8 {
+        if digit < 10 {
+            b'0' + digit
+        } else if upper {
+            b'A' + (digit - 10)
+        } else {
+            b'a' + (digit - 10)
+        }
+    }
+
+    pub(crate) fn format_u64_radix(mut value: u64, radix: u32, upper: bool, buf: &mut [u8]) -> &str {
+        let end = buf.len();
+        let mut start = end;
+        if radix == 10 {
+            loop {
+                let digit = (value % 10) as u8;
+                start -= 1;
+                buf[start] = b'0' + digit;
+                value /= 10;
+                if value == 0 {
+                    break;
+                }
+            }
+        } else if radix == 16 {
+            loop {
+                let digit = (value as u8) & 15;
+                start -= 1;
+                buf[start] = encode_digit(digit, upper);
+                value >>= 4;
+                if value == 0 {
+                    break;
+                }
+            }
+        } else if radix == 2 {
+            loop {
+                let digit = (value as u8) & 1;
+                start -= 1;
+                buf[start] = b'0' + digit;
+                value >>= 1;
+                if value == 0 {
+                    break;
+                }
+            }
+        } else if radix == 8 {
+            loop {
+                let digit = (value as u8) & 7;
+                start -= 1;
+                buf[start] = b'0' + digit;
+                value >>= 3;
+                if value == 0 {
+                    break;
+                }
+            }
+        } else {
+            let r = radix as u64;
+            loop {
+                let digit = (value % r) as u8;
+                start -= 1;
+                buf[start] = encode_digit(digit, upper);
+                value /= r;
+                if value == 0 {
+                    break;
+                }
+            }
+        }
+        let s = unsafe { crate::slice::from_raw_parts(buf.as_ptr().add(start), end - start) };
+        unsafe { crate::str::from_utf8_unchecked(s) }
+    }
+
+    pub(crate) fn format_u128_words(
+        mut lo: u64,
+        mut hi: u64,
+        radix: u32,
+        upper: bool,
+        buf: &mut [u8],
+    ) -> &str {
+        if hi == 0 {
+            return format_u64_radix(lo, radix, upper, buf);
+        }
+        let end = buf.len();
+        let mut start = end;
+        if radix == 16 || radix == 8 || radix == 2 {
+            let shift: u32 = if radix == 16 {
+                4
+            } else if radix == 8 {
+                3
+            } else {
+                1
+            };
+            let mask: u8 = (radix - 1) as u8;
+            while hi != 0 {
+                let digit = (lo as u8) & mask;
+                start -= 1;
+                buf[start] = encode_digit(digit, upper);
+                lo = (lo >> shift) | (hi << (64 - shift));
+                hi >>= shift;
+            }
+            loop {
+                let digit = (lo as u8) & mask;
+                start -= 1;
+                buf[start] = encode_digit(digit, upper);
+                lo >>= shift;
+                if lo == 0 {
+                    break;
+                }
+            }
+        } else {
+            let r = radix as u64;
+            while hi != 0 {
+                let h1 = hi >> 32;
+                let q3 = h1 / r;
+                let rem3 = h1 % r;
+                let d2 = (rem3 << 32) | (hi & 0xFFFF_FFFF);
+                let q2 = d2 / r;
+                let rem2 = d2 % r;
+                hi = (q3 << 32) | q2;
+
+                let d1 = (rem2 << 32) | (lo >> 32);
+                let q1 = d1 / r;
+                let rem1 = d1 % r;
+                let d0 = (rem1 << 32) | (lo & 0xFFFF_FFFF);
+                let q0 = d0 / r;
+                let digit = (d0 % r) as u8;
+                lo = (q1 << 32) | q0;
+
+                start -= 1;
+                buf[start] = encode_digit(digit, upper);
+            }
+            loop {
+                let digit = (lo % r) as u8;
+                start -= 1;
+                buf[start] = encode_digit(digit, upper);
+                lo /= r;
+                if lo == 0 {
+                    break;
+                }
+            }
+        }
+        let s = unsafe { crate::slice::from_raw_parts(buf.as_ptr().add(start), end - start) };
+        unsafe { crate::str::from_utf8_unchecked(s) }
     }
 }
 

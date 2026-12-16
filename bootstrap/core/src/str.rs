@@ -2,7 +2,7 @@ use crate::clone::Clone;
 use crate::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
 use crate::intrinsics;
 use crate::marker::Copy;
-use crate::ops::{Index, Range, RangeFrom, RangeFull, RangeInclusive, RangeTo, RangeToInclusive};
+use crate::ops::{Index, IndexMut, Range, RangeFrom, RangeFull, RangeInclusive, RangeTo, RangeToInclusive};
 use crate::option::Option::{self, None, Some};
 use crate::result::Result::{self, Err, Ok};
 use crate::slice::{self, SliceIndex};
@@ -725,6 +725,16 @@ where
     #[inline(always)]
     fn index(&self, index: I) -> &I::Output {
         index.index(self)
+    }
+}
+
+impl<I> IndexMut<I> for str
+where
+    I: SliceIndex<str>,
+{
+    #[inline(always)]
+    fn index_mut(&mut self, index: I) -> &mut I::Output {
+        index.index_mut(self)
     }
 }
 

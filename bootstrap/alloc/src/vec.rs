@@ -4,6 +4,7 @@ use core::mem;
 use core::ptr::{self, NonNull};
 use core::slice;
 
+#[repr(C)]
 pub struct Vec<T> {
     pointer: NonNull<T>,
     length: usize,
@@ -35,9 +36,12 @@ impl<T> Vec<T> {
             return Self::new();
         }
         let layout = Layout::array::<T>(capacity).expect("capacity overflow");
-        let pointer = unsafe { alloc::alloc(layout).cast::<T>() };
+        let raw = unsafe { alloc::alloc(layout) };
+        if raw.is_null() {
+            alloc::handle_alloc_error(layout);
+        }
         Self {
-            pointer: unsafe { NonNull::new_unchecked(pointer) },
+            pointer: unsafe { NonNull::new_unchecked(raw.cast::<T>()) },
             length: 0,
             capacity,
             _owns: core::marker::PhantomData,
@@ -79,6 +83,11 @@ impl<T> Vec<T> {
             capacity,
             _owns: core::marker::PhantomData,
         }
+    }
+
+    pub fn into_raw_parts(self) -> (*mut T, usize, usize) {
+        let mut this = mem::ManuallyDrop::new(self);
+        (this.as_mut_ptr(), this.length, this.capacity)
     }
 
     pub fn push(&mut self, value: T) {
@@ -365,28 +374,62 @@ impl<T> Vec<T> {
         if additional <= self.capacity - self.length {
             return;
         }
-        let mut pointer = self.pointer.cast();
-        unsafe {
-            reserve_inner_raw(
-                &mut pointer,
-                &mut self.capacity,
-                self.length,
-                additional,
-                mem::size_of::<T>(),
+        self.grow_amortized_or_exact(additional, exact);
+    }
+
+    #[inline(never)]
+    #[cold]
+    fn grow_amortized_or_exact(&mut self, additional: usize, exact: bool) {
+        let elem_size = mem::size_of::<T>();
+        if elem_size == 0 {
+            let _ = self.length.checked_add(additional).expect("capacity overflow");
+            self.capacity = usize::MAX;
+            return;
+        }
+        let new_capacity = compute_grow_capacity(self.capacity, self.length, additional, exact);
+        let raw = unsafe {
+            realloc_grow_raw(
+                self.pointer.as_ptr().cast::<u8>(),
+                self.capacity,
+                new_capacity,
+                elem_size,
                 mem::align_of::<T>(),
-                exact,
             )
         };
-        self.pointer = pointer.cast();
+        self.pointer = unsafe { NonNull::new_unchecked(raw.cast::<T>()) };
+        self.capacity = new_capacity;
     }
 
     pub fn extend_from_slice(&mut self, values: &[T])
     where
         T: Clone,
     {
-        self.reserve(values.len());
-        for value in values {
-            self.push(value.clone());
+        let count = values.len();
+        if count == 0 {
+            return;
+        }
+        self.reserve(count);
+        if !mem::needs_drop::<T>() {
+            unsafe {
+                let src = values.as_ptr();
+                let dst = self.pointer.as_ptr().add(self.length);
+                let mut i = 0usize;
+                while i < count {
+                    ptr::write(dst.add(i), (*src.add(i)).clone());
+                    i += 1;
+                }
+            }
+            self.length += count;
+            return;
+        }
+        let mut i = 0usize;
+        while i < count {
+            let value = unsafe { (*values.as_ptr().add(i)).clone() };
+            unsafe {
+                self.pointer.as_ptr().add(self.length).write(value);
+            }
+            self.length += 1;
+            i += 1;
         }
     }
 
@@ -402,41 +445,67 @@ impl<T> Vec<T> {
     }
 }
 
-// SAFETY: The pointer and capacity must describe a Vec allocation with the given element layout.
+impl Vec<u8> {
+    /// Fast contiguous byte copy used by `String` growth and slicing paths.
+    #[inline]
+    pub(crate) fn extend_from_byte_slice(&mut self, bytes: &[u8]) {
+        let count = bytes.len();
+        if count == 0 {
+            return;
+        }
+        self.reserve(count);
+        unsafe {
+            ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                self.pointer.as_ptr().add(self.length),
+                count,
+            );
+        }
+        self.length += count;
+    }
+}
+
 #[inline(never)]
-unsafe fn reserve_inner_raw(
-    pointer: &mut NonNull<u8>,
-    capacity: &mut usize,
+#[cold]
+fn compute_grow_capacity(
+    old_capacity: usize,
     length: usize,
     additional: usize,
+    exact: bool,
+) -> usize {
+    let required = length.checked_add(additional).expect("capacity overflow");
+    if exact {
+        required
+    } else {
+        let doubled = old_capacity.checked_mul(2).unwrap_or(required);
+        core::cmp::max(required, doubled.max(4))
+    }
+}
+
+// SAFETY: `pointer` and `old_capacity` must describe a live `Vec` allocation for `(elem_size, elem_align)`
+// with `elem_size != 0` and `new_capacity > old_capacity`.
+#[inline(never)]
+#[cold]
+unsafe fn realloc_grow_raw(
+    pointer: *mut u8,
+    old_capacity: usize,
+    new_capacity: usize,
     elem_size: usize,
     elem_align: usize,
-    exact: bool,
-) {
-    let required = length.checked_add(additional).expect("capacity overflow");
-    if required <= *capacity {
-        return;
-    }
-    if elem_size == 0 {
-        *capacity = usize::MAX;
-        return;
-    }
-    let doubled = capacity.checked_mul(2).unwrap_or(required);
-    let new_capacity = if exact { required } else { core::cmp::max(required, doubled.max(4)) };
+) -> *mut u8 {
     let new_size = elem_size.checked_mul(new_capacity).expect("capacity overflow");
     let new_layout = Layout::from_size_align(new_size, elem_align).expect("capacity overflow");
-    let new_pointer = if *capacity == 0 {
+    let new_pointer = if old_capacity == 0 {
         unsafe { alloc::alloc(new_layout) }
     } else {
-        let old_size = elem_size.checked_mul(*capacity).expect("capacity overflow");
+        let old_size = elem_size.checked_mul(old_capacity).expect("capacity overflow");
         let old_layout = Layout::from_size_align(old_size, elem_align).expect("capacity overflow");
-        unsafe { alloc::realloc(pointer.as_ptr(), old_layout, new_layout.size()) }
+        unsafe { alloc::realloc(pointer, old_layout, new_layout.size()) }
     };
     if new_pointer.is_null() {
         alloc::handle_alloc_error(new_layout);
     }
-    *pointer = unsafe { NonNull::new_unchecked(new_pointer) };
-    *capacity = new_capacity;
+    new_pointer
 }
 
 impl<T> Default for Vec<T> {
@@ -606,6 +675,7 @@ impl<'a, T> IntoIterator for &'a mut Vec<T> {
     }
 }
 
+#[repr(C)]
 pub struct IntoIter<T> {
     vec: Vec<T>,
     front: usize,
@@ -679,6 +749,8 @@ impl<T> AsRef<Vec<T>> for Vec<T> {
 }
 impl<'a, T: Copy + 'a> core::iter::Extend<&'a T> for Vec<T> {
     fn extend<I: IntoIterator<Item = &'a T>>(&mut self, iter: I) {
+        let iter = iter.into_iter();
+        self.reserve(iter.size_hint().0);
         for item in iter {
             self.push(*item);
         }
@@ -704,6 +776,7 @@ impl<T> Vec<T> {
     }
 }
 
+#[repr(C)]
 pub struct Drain<'a, T: 'a> {
     vec: &'a mut Vec<T>,
     idx: usize,
@@ -910,15 +983,34 @@ impl<T> Vec<T> {
         T: Clone,
     {
         let (start, end) = range_within(&src, self.length);
+        let count = end - start;
+        if count == 0 {
+            return;
+        }
         // The source is read after `reserve`, which can move the buffer.
-        self.reserve(end - start);
-        for i in start..end {
+        self.reserve(count);
+        if !mem::needs_drop::<T>() {
+            unsafe {
+                let p = self.pointer.as_ptr();
+                let dst = p.add(self.length);
+                let mut i = 0usize;
+                while i < count {
+                    ptr::write(dst.add(i), (*p.add(start + i)).clone());
+                    i += 1;
+                }
+            }
+            self.length += count;
+            return;
+        }
+        let mut i = start;
+        while i < end {
             unsafe {
                 let p = self.pointer.as_ptr();
                 let value = (*p.add(i)).clone();
                 p.add(self.length).write(value);
             }
             self.length += 1;
+            i += 1;
         }
     }
 
@@ -935,11 +1027,13 @@ impl<T> Vec<T> {
             self.capacity = 0;
         } else {
             let new_layout = Layout::array::<T>(target).unwrap();
-            let pointer = unsafe {
+            let raw = unsafe {
                 alloc::realloc(self.pointer.as_ptr().cast(), old_layout, new_layout.size())
-                    .cast::<T>()
             };
-            self.pointer = unsafe { NonNull::new_unchecked(pointer) };
+            if raw.is_null() {
+                alloc::handle_alloc_error(new_layout);
+            }
+            self.pointer = unsafe { NonNull::new_unchecked(raw.cast::<T>()) };
             self.capacity = target;
         }
     }

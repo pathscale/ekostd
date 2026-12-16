@@ -1,10 +1,12 @@
 use crate::vec::Vec;
 use core::str::{self, Utf8Error};
 
+#[repr(transparent)]
 pub struct String {
     vec: Vec<u8>,
 }
 
+#[repr(C)]
 pub struct FromUtf8Error {
     bytes: Vec<u8>,
     error: Utf8Error,
@@ -33,6 +35,24 @@ impl String {
 
     pub fn as_bytes(&self) -> &[u8] { self.vec.as_slice() }
 
+    #[inline]
+    pub const fn as_ptr(&self) -> *const u8 {
+        self.vec.as_ptr()
+    }
+
+    #[inline]
+    pub unsafe fn as_mut_ptr(&mut self) -> *mut u8 {
+        self.vec.as_mut_ptr()
+    }
+
+    pub unsafe fn from_raw_parts(buf: *mut u8, length: usize, capacity: usize) -> Self {
+        Self { vec: unsafe { Vec::from_raw_parts(buf, length, capacity) } }
+    }
+
+    pub fn into_raw_parts(self) -> (*mut u8, usize, usize) {
+        self.vec.into_raw_parts()
+    }
+
     /// Removes the last character and returns it; `None` when empty.
     pub fn pop(&mut self) -> Option<char> {
         let ch = self.as_str().chars().next_back()?;
@@ -51,13 +71,19 @@ impl String {
         &mut self.vec
     }
 
+    #[inline]
     pub fn push_str(&mut self, value: &str) {
-        self.vec.extend_from_slice(value.as_bytes());
+        self.vec.extend_from_byte_slice(value.as_bytes());
     }
 
+    #[inline]
     pub fn push(&mut self, value: char) {
-        let mut bytes = [0; 4];
-        self.push_str(value.encode_utf8(&mut bytes));
+        if (value as u32) < 0x80 {
+            self.vec.push(value as u8);
+            return;
+        }
+        let mut bytes = [0u8; 4];
+        self.vec.extend_from_byte_slice(value.encode_utf8(&mut bytes).as_bytes());
     }
 
     pub fn clear(&mut self) {
@@ -75,6 +101,10 @@ impl String {
 
     pub fn reserve(&mut self, additional: usize) {
         self.vec.reserve(additional);
+    }
+
+    pub fn reserve_exact(&mut self, additional: usize) {
+        self.vec.reserve_exact(additional);
     }
 
     pub fn from_utf8(vec: Vec<u8>) -> Result<Self, FromUtf8Error> {
@@ -130,9 +160,16 @@ impl core::ops::Deref for String {
 
 impl core::convert::From<&str> for String {
     fn from(value: &str) -> Self {
-        let mut result = Self::with_capacity(value.len());
-        result.push_str(value);
-        result
+        let len = value.len();
+        if len == 0 {
+            return Self::new();
+        }
+        let mut vec = Vec::with_capacity(len);
+        unsafe {
+            core::ptr::copy_nonoverlapping(value.as_ptr(), vec.as_mut_ptr(), len);
+            vec.set_len(len);
+        }
+        Self { vec }
     }
 }
 
@@ -229,6 +266,7 @@ impl String {
 }
 
 /// The characters `String::drain` removed (taken out when it is called).
+#[repr(C)]
 pub struct Drain { removed: String, front: usize, back: usize }
 impl Iterator for Drain {
     type Item = char;
@@ -277,29 +315,85 @@ impl String {
             Some(ch) => ch,
             None => panic!("cannot remove a char from the end of a string"),
         };
-        self.vec.drain(idx..idx + ch.len_utf8());
+        let width = ch.len_utf8();
+        let old_len = self.vec.len();
+        let next = idx + width;
+        unsafe {
+            let base = self.vec.as_mut_ptr();
+            core::ptr::copy(base.add(next), base.add(idx), old_len - next);
+            self.vec.set_len(old_len - width);
+        }
         ch
     }
 
     pub fn insert_str(&mut self, idx: usize, string: &str) {
         assert!(self.as_str().is_char_boundary(idx));
-        self.vec.splice(idx..idx, string.bytes());
+        let amt = string.len();
+        if amt == 0 {
+            return;
+        }
+        let old_len = self.vec.len();
+        self.vec.reserve(amt);
+        unsafe {
+            let base = self.vec.as_mut_ptr();
+            core::ptr::copy(base.add(idx), base.add(idx + amt), old_len - idx);
+            core::ptr::copy_nonoverlapping(string.as_ptr(), base.add(idx), amt);
+            self.vec.set_len(old_len + amt);
+        }
     }
 
     pub fn replace_range<R: core::ops::RangeBounds<usize>>(&mut self, range: R, replace_with: &str) {
+        let old_len = self.vec.len();
         let start = match range.start_bound() {
             core::ops::Bound::Included(&n) => n,
-            core::ops::Bound::Excluded(&n) => n + 1,
+            core::ops::Bound::Excluded(&n) => n.checked_add(1).expect("range start overflow"),
             core::ops::Bound::Unbounded => 0,
         };
         let end = match range.end_bound() {
-            core::ops::Bound::Included(&n) => n + 1,
+            core::ops::Bound::Included(&n) => n.checked_add(1).expect("range end overflow"),
             core::ops::Bound::Excluded(&n) => n,
-            core::ops::Bound::Unbounded => self.len(),
+            core::ops::Bound::Unbounded => old_len,
         };
+        assert!(start <= end, "range start is after its end");
+        assert!(end <= old_len, "range end out of bounds");
         assert!(self.as_str().is_char_boundary(start));
         assert!(self.as_str().is_char_boundary(end));
-        self.vec.splice(start..end, replace_with.bytes());
+        let removed_len = end - start;
+        let replace_len = replace_with.len();
+        if replace_len > removed_len {
+            self.vec.reserve(replace_len - removed_len);
+        }
+        let tail_len = old_len - end;
+        let new_len = old_len - removed_len + replace_len;
+        unsafe {
+            let base = self.vec.as_mut_ptr();
+            if replace_len != removed_len && tail_len != 0 {
+                core::ptr::copy(base.add(end), base.add(start + replace_len), tail_len);
+            }
+            if replace_len != 0 {
+                core::ptr::copy_nonoverlapping(replace_with.as_ptr(), base.add(start), replace_len);
+            }
+            self.vec.set_len(new_len);
+        }
+    }
+
+    pub fn extend_from_within<R: core::ops::RangeBounds<usize>>(&mut self, src: R) {
+        let old_len = self.vec.len();
+        let start = match src.start_bound() {
+            core::ops::Bound::Included(&n) => n,
+            core::ops::Bound::Excluded(&n) => n.checked_add(1).expect("range start overflow"),
+            core::ops::Bound::Unbounded => 0,
+        };
+        let end = match src.end_bound() {
+            core::ops::Bound::Included(&n) => n.checked_add(1).expect("range end overflow"),
+            core::ops::Bound::Excluded(&n) => n,
+            core::ops::Bound::Unbounded => old_len,
+        };
+        assert!(start <= end, "range start is after its end");
+        assert!(end <= old_len, "range end out of bounds");
+        assert!(self.as_str().is_char_boundary(start));
+        assert!(self.as_str().is_char_boundary(end));
+        self.vec.extend_from_within(start..end);
     }
 }
 impl core::ops::DerefMut for String {
@@ -545,5 +639,21 @@ impl<'a> core::iter::FromIterator<crate::borrow::Cow<'a, str>> for String {
         let mut out = String::new();
         for piece in iter { out.push_str(&piece); }
         out
+    }
+}
+
+impl<I: core::slice::SliceIndex<str>> core::ops::Index<I> for String {
+    type Output = I::Output;
+
+    #[inline]
+    fn index(&self, index: I) -> &Self::Output {
+        &self.as_str()[index]
+    }
+}
+
+impl<I: core::slice::SliceIndex<str>> core::ops::IndexMut<I> for String {
+    #[inline]
+    fn index_mut(&mut self, index: I) -> &mut Self::Output {
+        &mut self.as_mut_str()[index]
     }
 }

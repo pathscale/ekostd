@@ -763,30 +763,28 @@ fn write_argument(
     argument.format(&mut Formatter { writer: output, options })
 }
 
-fn number(value: u128, radix: u128, upper: bool, f: &mut Formatter<'_>) -> Result {
+#[allow(dead_code)]
+fn number(value: u128, radix: u32, upper: bool, f: &mut Formatter<'_>) -> Result {
     let mut bytes = [0u8; 128];
-    f.write_str(digits(value, radix, upper, &mut bytes))
+    let parts = crate::bootstrap_abi::split_u128(value);
+    f.write_str(crate::bootstrap_abi::format_u128_words(
+        parts.lo,
+        parts.hi,
+        radix,
+        upper,
+        &mut bytes,
+    ))
 }
 /// The digits of `value` in `radix`, most significant first, written at the end of `bytes`.
-fn digits(mut value: u128, radix: u128, upper: bool, bytes: &mut [u8; 128]) -> &str {
-    let mut start = 128;
-    loop {
-        let digit = (value % radix) as u8;
-        start -= 1;
-        bytes[start] = if digit < 10 {
-            b'0' + digit
-        } else if upper {
-            b'A' + digit - 10
-        } else {
-            b'a' + digit - 10
-        };
-        value /= radix;
-        if value == 0 {
-            break;
-        }
-    }
-    let s = unsafe { crate::slice::from_raw_parts(bytes.as_ptr().add(start), 128 - start) };
-    unsafe { crate::str::from_utf8_unchecked(s) }
+#[inline]
+fn digits(value: u128, radix: u32, upper: bool, bytes: &mut [u8]) -> &str {
+    let parts = crate::bootstrap_abi::split_u128(value);
+    crate::bootstrap_abi::format_u128_words(parts.lo, parts.hi, radix, upper, bytes)
+}
+/// Fast 64-bit path avoiding 128-bit words for `u8`..=`u64` and `usize`.
+#[inline]
+fn digits_u64(value: u64, radix: u32, upper: bool, bytes: &mut [u8]) -> &str {
+    crate::bootstrap_abi::format_u64_radix(value, radix, upper, bytes)
 }
 impl Display for bool {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
@@ -879,16 +877,14 @@ macro_rules! integer {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
                 let negative = $signed && *self < 0;
                 let magnitude = if negative { (!(*self as $u)).wrapping_add(1) } else { *self as $u };
-                let mut n = magnitude as u128;
-                let mut digits = [0u8; 40];
-                let mut start = digits.len();
-                loop {
-                    start -= 1;
-                    digits[start] = b'0' + (n % 10) as u8;
-                    n /= 10;
-                    if n == 0 { break; }
-                }
-                let d = &mut digits[start..];
+                let mut digits_buf = [0u8; 40];
+                let rendered_len = if crate::mem::size_of::<$u>() <= 8 {
+                    digits_u64(magnitude as u64, 10, false, &mut digits_buf).len()
+                } else {
+                    digits(magnitude as u128, 10, false, &mut digits_buf).len()
+                };
+                let start = digits_buf.len() - rendered_len;
+                let d = &mut digits_buf[start..];
                 let len = d.len();
                 let mut exp = len - 1;
                 let mut zeros = 0;
@@ -953,8 +949,13 @@ macro_rules! integer {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
                 let negative = $signed && *self < 0;
                 let magnitude = if negative { (!(*self as $u)).wrapping_add(1) } else { *self as $u };
-                let mut buf = [0u8; 128];
-                f.pad_integral(!negative, "", digits(magnitude as u128, 10, false, &mut buf))
+                let mut buf = [0u8; 40];
+                let s = if crate::mem::size_of::<$u>() <= 8 {
+                    digits_u64(magnitude as u64, 10, false, &mut buf)
+                } else {
+                    digits(magnitude as u128, 10, false, &mut buf)
+                };
+                f.pad_integral(!negative, "", s)
             }
         }
         impl Debug for $t {
@@ -966,22 +967,46 @@ macro_rules! integer {
         }
         impl LowerHex for $t {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                let mut buf = [0u8; 128]; f.pad_integral(true, "0x", digits(*self as $u as u128, 16, false, &mut buf))
+                let mut buf = [0u8; 32];
+                let s = if crate::mem::size_of::<$u>() <= 8 {
+                    digits_u64(*self as $u as u64, 16, false, &mut buf)
+                } else {
+                    digits(*self as $u as u128, 16, false, &mut buf)
+                };
+                f.pad_integral(true, "0x", s)
             }
         }
         impl UpperHex for $t {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                let mut buf = [0u8; 128]; f.pad_integral(true, "0x", digits(*self as $u as u128, 16, true, &mut buf))
+                let mut buf = [0u8; 32];
+                let s = if crate::mem::size_of::<$u>() <= 8 {
+                    digits_u64(*self as $u as u64, 16, true, &mut buf)
+                } else {
+                    digits(*self as $u as u128, 16, true, &mut buf)
+                };
+                f.pad_integral(true, "0x", s)
             }
         }
         impl Binary for $t {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                let mut buf = [0u8; 128]; f.pad_integral(true, "0b", digits(*self as $u as u128, 2, false, &mut buf))
+                let mut buf = [0u8; 128];
+                let s = if crate::mem::size_of::<$u>() <= 8 {
+                    digits_u64(*self as $u as u64, 2, false, &mut buf)
+                } else {
+                    digits(*self as $u as u128, 2, false, &mut buf)
+                };
+                f.pad_integral(true, "0b", s)
             }
         }
         impl Octal for $t {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                let mut buf = [0u8; 128]; f.pad_integral(true, "0o", digits(*self as $u as u128, 8, false, &mut buf))
+                let mut buf = [0u8; 44];
+                let s = if crate::mem::size_of::<$u>() <= 8 {
+                    digits_u64(*self as $u as u64, 8, false, &mut buf)
+                } else {
+                    digits(*self as $u as u128, 8, false, &mut buf)
+                };
+                f.pad_integral(true, "0o", s)
             }
         }
     };
@@ -2256,7 +2281,7 @@ fn float_exact(val: f64, exp_char: u8, precision: usize, f: &mut Formatter<'_>) 
     }
     let mut magnitude = [0u8; 128];
     let text =
-        digits(if exp10 < 0 { (-exp10) as u128 } else { exp10 as u128 }, 10, false, &mut magnitude)
+        digits_u64(if exp10 < 0 { (-exp10) as u64 } else { exp10 as u64 }, 10, false, &mut magnitude)
             .as_bytes();
     i = 0;
     while i < text.len() {
