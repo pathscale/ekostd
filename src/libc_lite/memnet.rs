@@ -539,6 +539,8 @@ unsafe extern "C" {
     pub fn msync(addr: *mut c_void, len: usize, flags: c_int) -> c_int;
     pub fn mprotect(addr: *mut c_void, len: usize, prot: c_int) -> c_int;
     pub fn madvise(addr: *mut c_void, len: usize, advice: c_int) -> c_int;
+    pub fn mlock(addr: *const c_void, len: usize) -> c_int;
+    pub fn munlock(addr: *const c_void, len: usize) -> c_int;
     // Apple takes a `const` address and a `c_char` vector; Linux takes a `mut` address and `c_uchar`.
     #[cfg(target_os = "macos")]
     pub fn mincore(addr: *const c_void, len: usize, vec: *mut c_char) -> c_int;
