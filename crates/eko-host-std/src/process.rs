@@ -84,13 +84,22 @@ impl ExitCode {
 /// gnu_lang_start) and its CRT `main` shim passes `main`, argc, argv and the
 /// SIGPIPE policy; the return value becomes the process status. Arguments
 /// are read from the OS by `eko::env::args`, so nothing is captured here.
+/// `sigpipe` follows std (`#[unix_sigpipe]`): 0, the default, and 2 ignore
+/// `SIGPIPE` so a write to a closed pipe returns `EPIPE`; 3 restores
+/// `SIG_DFL`; 1 inherits the parent's disposition.
 #[lang = "start"]
 fn lang_start<T: Termination>(
     main: fn() -> T,
     _argc: isize,
     _argv: *const *const u8,
-    _sigpipe: u8,
+    sigpipe: u8,
 ) -> isize {
+    // sigaction with a valid signal and handler cannot fail.
+    let _ = match sigpipe {
+        0 | 2 => eko::signal::ignore_sigpipe(),
+        3 => eko::signal::default_sigpipe(),
+        _ => Ok(()),
+    };
     isize::from(main().report().0)
 }
 

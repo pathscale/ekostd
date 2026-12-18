@@ -310,25 +310,36 @@ fn nonblocking(fd: libc::c_int) -> Result<(), Errno> {
     Ok(())
 }
 
-/// Keep the callers of the libc calls here in one shape.
-///
-/// Every one of them reports failure as `-1` and sets `errno`, so a caller
-/// reads one type rather than one per call site.
 /// Ignore `SIGPIPE` process-wide (`SIG_IGN` on signal `13`).
 pub fn ignore_sigpipe() -> Result<(), Errno> {
+    set_sigpipe(1)
+}
+
+/// Restore the default `SIGPIPE` disposition process-wide (`SIG_DFL`).
+pub fn default_sigpipe() -> Result<(), Errno> {
+    set_sigpipe(0)
+}
+
+/// `handler` is `SIG_DFL` (0) or `SIG_IGN` (1).
+fn set_sigpipe(handler: usize) -> Result<(), Errno> {
     #[cfg(target_os = "windows")]
     {
+        let _ = handler;
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
         let mut act: libc::sigaction = unsafe { core::mem::zeroed() };
-        act.sa_sigaction = 1;
+        act.sa_sigaction = handler;
         unsafe { libc::sigemptyset(&mut act.sa_mask) };
         checked(unsafe { libc::sigaction(13, &act, core::ptr::null_mut()) }).map(|_| ())
     }
 }
 
+/// Keep the callers of the libc calls here in one shape.
+///
+/// Every one of them reports failure as `-1` and sets `errno`, so a caller
+/// reads one type rather than one per call site.
 #[cfg(not(target_os = "windows"))]
 fn checked(returned: i32) -> Result<i32, Errno> {
     if returned == -1 {
