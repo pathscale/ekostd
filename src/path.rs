@@ -549,13 +549,25 @@ pub struct Components<'a> {
 impl<'a> Components<'a> {
     /// What is left, as a path.
     pub fn as_path(&self) -> &'a Path {
-        // The root has already been yielded if it was there, so the remainder is what is left of
-        // the byte slice with any leading separators trimmed.
-        let start = match bytes_non_slash(self.rest) {
-            Some(i) => i,
-            None => self.rest.len(),
+        // While the root is still to be yielded it is part of what is left, so the slice keeps
+        // its leading separator. Once it has been yielded, leading separators are trimmed.
+        // Separators left at the end by `next_back` are never part of the remainder, except
+        // the root itself.
+        let start = if self.root {
+            0
+        } else {
+            match bytes_non_slash(self.rest) {
+                Some(i) => i,
+                None => self.rest.len(),
+            }
         };
-        let (_, rest) = self.rest.split_at(start);
+        let floor = if self.root { start + 1 } else { start };
+        let mut end = self.rest.len();
+        while end > floor && self.rest[end - 1] == b'/' {
+            end -= 1;
+        }
+        let (head, _) = self.rest.split_at(end);
+        let (_, rest) = head.split_at(start);
         Path::new(rest)
     }
 }
