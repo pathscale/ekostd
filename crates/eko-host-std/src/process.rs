@@ -80,6 +80,20 @@ impl ExitCode {
     }
 }
 
+/// Hosted GNU/Linux entry. ekod resolves this lang item (ekod/src/mono.rs
+/// gnu_lang_start) and its CRT `main` shim passes `main`, argc, argv and the
+/// SIGPIPE policy; the return value becomes the process status. Arguments
+/// are read from the OS by `eko::env::args`, so nothing is captured here.
+#[lang = "start"]
+fn lang_start<T: Termination>(
+    main: fn() -> T,
+    _argc: isize,
+    _argv: *const *const u8,
+    _sigpipe: u8,
+) -> isize {
+    isize::from(main().report().0)
+}
+
 /// Typed adapter for generated normal-entry code.
 #[doc(hidden)]
 pub fn __eko_main<T: Termination>(main: fn() -> T) -> ! {

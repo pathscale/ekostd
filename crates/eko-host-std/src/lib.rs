@@ -5,6 +5,7 @@
 //! delegate directly to `eko` under `panic = "abort"`.
 
 #![no_std]
+#![feature(lang_items)]
 #![allow(dead_code, unused_imports)]
 
 extern crate alloc as alloc_crate;
