@@ -103,6 +103,12 @@ pub fn exp_f32(x: f32) -> f32 {
     libm_rs::expf(x)
 }
 
+/// The base-2 exponential `2^x` (`f32`).
+#[inline]
+pub fn exp2_f32(x: f32) -> f32 {
+    libm_rs::exp2f(x)
+}
+
 /// `x` raised to an integer power `n`.
 pub fn powi(mut x: f64, n: i32) -> f64 {
     let recip = n < 0;
