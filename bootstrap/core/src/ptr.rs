@@ -206,6 +206,8 @@ pub fn addr_eq<T: PointeeSized, U: PointeeSized>(p: *const T, q: *const U) -> bo
 }
 
 #[repr(transparent)]
+#[rustc_layout_scalar_valid_range_start(1)]
+#[rustc_nonnull_optimization_guaranteed]
 pub struct NonNull<T: PointeeSized> {
     pointer: *const T,
 }
@@ -288,12 +290,12 @@ impl<T: PointeeSized> NonNull<T> {
 
     #[inline(always)]
     pub const fn from_ref(r: &T) -> Self {
-        NonNull { pointer: r as *const T }
+        unsafe { NonNull { pointer: r as *const T } }
     }
 
     #[inline(always)]
     pub const fn from_mut(r: &mut T) -> Self {
-        NonNull { pointer: r as *mut T as *const T }
+        unsafe { NonNull { pointer: r as *mut T as *const T } }
     }
 
     #[inline(always)]
