@@ -1,6 +1,6 @@
 [package]
 name = "libm-rs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.82"
 description = "Pure-Rust no_std math library with Vector Function ABI (_ZGV) SIMD kernels and C/EKO symbol exports"

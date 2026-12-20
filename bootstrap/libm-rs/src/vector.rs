@@ -9,15 +9,15 @@
 //! Targets without a module run the scalar loop.
 
 /// aarch64 Advanced SIMD (NEON): ISA letter `n`, unmasked, 128-bit registers.
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 pub mod aarch64_neon;
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 use aarch64_neon as target;
 
 /// x86-64 SSE2, AVX2, and AVX-512F vector implementations.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 pub mod x86_64;
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", target_feature = "sse2"))]
 use x86_64 as target;
 
 macro_rules! slice_fn {
@@ -26,7 +26,10 @@ macro_rules! slice_fn {
         pub fn $name(x: &[$et], y: &mut [$et]) {
             let n = x.len().min(y.len());
             let mut i = 0;
-            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+            #[cfg(any(
+                all(target_arch = "aarch64", target_feature = "neon"),
+                all(target_arch = "x86_64", target_feature = "sse2"),
+            ))]
             while i + $n <= n {
                 // SAFETY: `i + $n <= n` bounds both reads and writes; unaligned access is fine.
                 unsafe {
