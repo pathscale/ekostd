@@ -1209,6 +1209,18 @@ macro_rules! float_impl {
 float_impl!(f32, u32, 4, 0x8000_0000_u32, 0x7f80_0000_u32, 0x007f_ffff_u32, 3.14159265358979323846_f32);
 float_impl!(f64, u64, 8, 0x8000_0000_0000_0000_u64, 0x7ff0_0000_0000_0000_u64, 0x000f_ffff_ffff_ffff_u64, 3.14159265358979323846_f64);
 
+// IEEE binary16 bit casts, as in upstream `core` (`f16::to_bits` / `f16::from_bits`).
+impl f16 {
+    #[inline(always)]
+    pub const fn to_bits(self) -> u16 {
+        unsafe { crate::intrinsics::transmute(self) }
+    }
+    #[inline(always)]
+    pub const fn from_bits(v: u16) -> Self {
+        unsafe { crate::intrinsics::transmute(v) }
+    }
+}
+
 impl f32 {
     pub const RADIX: u32 = 2;
     pub const MANTISSA_DIGITS: u32 = 24;

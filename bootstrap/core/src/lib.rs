@@ -10,6 +10,7 @@
 #![feature(const_trait_impl, const_destruct, unboxed_closures, prelude_import)]
 #![feature(decl_macro, allow_internal_unstable, structural_match, builtin_syntax)]
 #![feature(adt_const_params, generic_const_parameter_types)]
+#![feature(f16)]
 
 extern crate self as core;
 
