@@ -312,6 +312,21 @@ impl<T> VecDeque<T> {
         }
     }
 
+    /// Returns the index of the partition point according to the given predicate
+    /// (the index of the first element of the second partition).
+    pub fn partition_point<P>(&self, mut pred: P) -> usize
+    where
+        P: FnMut(&T) -> bool,
+    {
+        let (front, back) = self.as_slices();
+        let idx = front.partition_point(&mut pred);
+        if idx < front.len() {
+            idx
+        } else {
+            front.len() + back.partition_point(pred)
+        }
+    }
+
     /// Rearranges the elements in place so they are one slice, front to back, and returns it.
     pub fn make_contiguous(&mut self) -> &mut [T] {
         let room = self.capacity() - self.head;
