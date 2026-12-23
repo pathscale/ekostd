@@ -2997,51 +2997,88 @@ pub mod aarch64 {
     #[inline]
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256hq_u32(abcd: uint32x4_t, efgh: uint32x4_t, wk: uint32x4_t) -> uint32x4_t {
-        uint32x4_t(sha256_rounds(abcd.0, efgh.0, wk.0).0)
+        let mut out = abcd.0;
+        unsafe {
+            crate::arch::asm!(
+                "ldr {q0:q}, [{out}]",
+                "ldr {q1:q}, [{efgh}]",
+                "ldr {q2:q}, [{wk}]",
+                "sha256h {q0:q}, {q1:q}, {q2:v}.4s",
+                "str {q0:q}, [{out}]",
+                out = in(reg) out.as_mut_ptr(),
+                efgh = in(reg) efgh.0.as_ptr(),
+                wk = in(reg) wk.0.as_ptr(),
+                q0 = out(vreg) _,
+                q1 = out(vreg) _,
+                q2 = out(vreg) _,
+                options(nostack, preserves_flags),
+            );
+        }
+        uint32x4_t(out)
     }
 
     #[inline]
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256h2q_u32(efgh: uint32x4_t, abcd: uint32x4_t, wk: uint32x4_t) -> uint32x4_t {
-        uint32x4_t(sha256_rounds(abcd.0, efgh.0, wk.0).1)
-    }
-
-    fn sha256_sigma0(x: u32) -> u32 {
-        x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3)
-    }
-
-    fn sha256_sigma1(x: u32) -> u32 {
-        x.rotate_right(17) ^ x.rotate_right(19) ^ (x >> 10)
+        let mut out = efgh.0;
+        unsafe {
+            crate::arch::asm!(
+                "ldr {q0:q}, [{out}]",
+                "ldr {q1:q}, [{abcd}]",
+                "ldr {q2:q}, [{wk}]",
+                "sha256h2 {q0:q}, {q1:q}, {q2:v}.4s",
+                "str {q0:q}, [{out}]",
+                out = in(reg) out.as_mut_ptr(),
+                abcd = in(reg) abcd.0.as_ptr(),
+                wk = in(reg) wk.0.as_ptr(),
+                q0 = out(vreg) _,
+                q1 = out(vreg) _,
+                q2 = out(vreg) _,
+                options(nostack, preserves_flags),
+            );
+        }
+        uint32x4_t(out)
     }
 
     #[inline]
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256su0q_u32(w0_3: uint32x4_t, w4_7: uint32x4_t) -> uint32x4_t {
-        lanes!(4, uint32x4_t, |i| w0_3.0[i].wrapping_add(sha256_sigma0(if i < 3 {
-            w0_3.0[i + 1]
-        } else {
-            w4_7.0[0]
-        })))
+        let mut out = w0_3.0;
+        unsafe {
+            crate::arch::asm!(
+                "ldr {q0:q}, [{out}]",
+                "ldr {q1:q}, [{w4_7}]",
+                "sha256su0 {q0:v}.4s, {q1:v}.4s",
+                "str {q0:q}, [{out}]",
+                out = in(reg) out.as_mut_ptr(),
+                w4_7 = in(reg) w4_7.0.as_ptr(),
+                q0 = out(vreg) _,
+                q1 = out(vreg) _,
+                options(nostack, preserves_flags),
+            );
+        }
+        uint32x4_t(out)
     }
 
     #[inline]
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256su1q_u32(tw0_3: uint32x4_t, w8_11: uint32x4_t, w12_15: uint32x4_t) -> uint32x4_t {
-        let mut out = [0u32; 4];
-        let mut i = 0;
-        while i < 4 {
-            let w7 = if i == 0 {
-                w8_11.0[1]
-            } else if i == 1 {
-                w8_11.0[2]
-            } else if i == 2 {
-                w8_11.0[3]
-            } else {
-                w12_15.0[0]
-            };
-            let w2 = if i < 2 { w12_15.0[i + 2] } else { out[i - 2] };
-            out[i] = tw0_3.0[i].wrapping_add(w7).wrapping_add(sha256_sigma1(w2));
-            i += 1;
+        let mut out = tw0_3.0;
+        unsafe {
+            crate::arch::asm!(
+                "ldr {q0:q}, [{out}]",
+                "ldr {q1:q}, [{w8_11}]",
+                "ldr {q2:q}, [{w12_15}]",
+                "sha256su1 {q0:v}.4s, {q1:v}.4s, {q2:v}.4s",
+                "str {q0:q}, [{out}]",
+                out = in(reg) out.as_mut_ptr(),
+                w8_11 = in(reg) w8_11.0.as_ptr(),
+                w12_15 = in(reg) w12_15.0.as_ptr(),
+                q0 = out(vreg) _,
+                q1 = out(vreg) _,
+                q2 = out(vreg) _,
+                options(nostack, preserves_flags),
+            );
         }
         uint32x4_t(out)
     }
