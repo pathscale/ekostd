@@ -164,15 +164,13 @@ pub fn silu_f32(x: f32) -> f32 {
 }
 
 /// The reciprocal square root `1 / sqrt(x)` (`f32`).
-#[cfg_attr(eko, inline(never))]
-#[cfg_attr(not(eko), inline)]
+#[inline]
 pub fn rsqrt_f32(x: f32) -> f32 {
     1.0 / sqrt_f32(x)
 }
 
 /// The reciprocal `1 / x` (`f32`).
-#[cfg_attr(eko, inline(never))]
-#[cfg_attr(not(eko), inline)]
+#[inline]
 pub fn recip_f32(x: f32) -> f32 {
     1.0 / x
 }
