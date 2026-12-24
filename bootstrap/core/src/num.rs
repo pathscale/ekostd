@@ -1476,3 +1476,10 @@ macro_rules! float_total_cmp { ($($f:ident $i:ident $u:ident $shift:expr),*) => 
     }
 )*}; }
 float_total_cmp!(f32 i32 u32 31, f64 i64 u64 63);
+
+impl u8 {
+    #[inline]
+    pub fn escape_ascii(&self) -> crate::ascii::EscapeDefault {
+        crate::ascii::escape_default(*self)
+    }
+}

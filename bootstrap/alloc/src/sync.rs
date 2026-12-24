@@ -198,12 +198,31 @@ impl<T: ?Sized> Arc<T> {
         let _extra = ManuallyDrop::new(Self::clone(&arc));
     }
 
+    /// Removes one strong reference from the allocation `ptr` came from (`Arc::into_raw`).
+    pub unsafe fn decrement_strong_count(ptr: *const T) {
+        drop(unsafe { Self::from_raw(ptr) });
+    }
+
     pub unsafe fn from_raw(ptr: *const T) -> Self {
         let offset = unsafe { data_offset_for_ptr(ptr) };
         let byte_ptr = (ptr as *const u8).wrapping_sub(offset);
         let inner_ptr = byte_ptr.with_metadata_of(ptr as *const ArcInner<T>) as *mut ArcInner<T>;
         Self { ptr: unsafe { NonNull::new_unchecked(inner_ptr) } }
     }
+}
+
+impl Arc<dyn core::any::Any + Send + Sync> {
+    pub fn downcast<T: core::any::Any + Send + Sync>(self) -> Result<Arc<T>, Self> {
+        if (*self).is::<T>() {
+            let ptr = Arc::into_raw(self) as *const T;
+            Ok(unsafe { Arc::from_raw(ptr) })
+        } else {
+            Err(self)
+        }
+    }
+}
+
+impl<T: ?Sized> Arc<T> {
 
     #[inline(never)]
     unsafe fn drop_slow(&mut self) {

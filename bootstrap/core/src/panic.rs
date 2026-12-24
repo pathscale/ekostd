@@ -31,6 +31,7 @@ impl fmt::Display for Location<'_> {
 pub struct PanicInfo<'a> {
     message: &'a fmt::Arguments<'a>,
     location: &'static Location<'static>,
+    payload: &'a (dyn crate::any::Any + Send),
     can_unwind: bool,
     force_no_backtrace: bool,
 }
@@ -38,9 +39,12 @@ impl<'a> PanicInfo<'a> {
     pub(crate) fn new(
         message: &'a fmt::Arguments<'a>, location: &'static Location<'static>,
         can_unwind: bool, force_no_backtrace: bool,
-    ) -> Self { Self { message, location, can_unwind, force_no_backtrace } }
+    ) -> Self {
+        Self { message, location, payload: &"", can_unwind, force_no_backtrace }
+    }
     pub const fn message(&self) -> PanicMessage<'_> { PanicMessage { message: self.message } }
     pub const fn location(&self) -> Option<&Location<'_>> { Some(self.location) }
+    pub fn payload(&self) -> &(dyn crate::any::Any + Send) { self.payload }
     pub const fn can_unwind(&self) -> bool { self.can_unwind }
     pub const fn force_no_backtrace(&self) -> bool { self.force_no_backtrace }
 }
