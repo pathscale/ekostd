@@ -11,6 +11,8 @@
 #![feature(decl_macro, allow_internal_unstable, structural_match, builtin_syntax)]
 #![feature(adt_const_params, generic_const_parameter_types)]
 #![feature(f16)]
+#![cfg_attr(eko_stage0_repr_simd, feature(repr_simd))]
+#![cfg_attr(eko_stage0_repr_simd, allow(internal_features))]
 
 extern crate self as core;
 
