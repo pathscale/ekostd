@@ -932,7 +932,30 @@ impl<T> [T] {
             return;
         }
         if !crate::mem::needs_drop::<T>() {
+            let elem_size = crate::mem::size_of::<T>();
             let dst = self.as_mut_ptr();
+            if elem_size > 0 && elem_size <= 8 && crate::mem::align_of::<T>() == elem_size {
+                let bytes = (&value as *const T).cast::<u8>();
+                let b0 = unsafe { ptr::read(bytes) };
+                let mut all_same = true;
+                let mut k = 1usize;
+                while k < elem_size {
+                    if unsafe { ptr::read(bytes.add(k)) } != b0 {
+                        all_same = false;
+                        break;
+                    }
+                    k += 1;
+                }
+                if all_same {
+                    unsafe extern "C" {
+                        fn memset(s: *mut u8, c: i32, n: usize) -> *mut u8;
+                    }
+                    unsafe {
+                        memset(dst.cast::<u8>(), b0 as i32, len * elem_size);
+                    }
+                    return;
+                }
+            }
             let mut i = 0usize;
             while i + 1 < len {
                 unsafe {

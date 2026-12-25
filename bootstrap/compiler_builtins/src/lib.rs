@@ -161,9 +161,33 @@ pub unsafe extern "C" fn memmove(dst: *mut u8, src: *const u8, n: usize) -> *mut
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn memset(dst: *mut u8, value: i32, n: usize) -> *mut u8 {
+    let byte = value as u8;
     let mut i = 0usize;
+    // Align to 8-byte boundary before wide stores.
+    while i < n && (wrapping_add(dst as usize, i) & 7) != 0 {
+        unsafe { volatile_store(arith_offset(dst, i as isize) as *mut u8, byte) };
+        i = wrapping_add(i, 1);
+    }
+    if wrapping_sub(n, i) >= 8 {
+        let word = (byte as u64) * 0x0101_0101_0101_0101u64;
+        while wrapping_sub(n, i) >= 32 {
+            let p = unsafe { arith_offset(dst, i as isize) } as *mut u64;
+            unsafe {
+                volatile_store(p, word);
+                volatile_store(arith_offset(p, 1) as *mut u64, word);
+                volatile_store(arith_offset(p, 2) as *mut u64, word);
+                volatile_store(arith_offset(p, 3) as *mut u64, word);
+            }
+            i = wrapping_add(i, 32);
+        }
+        while wrapping_sub(n, i) >= 8 {
+            let p = unsafe { arith_offset(dst, i as isize) } as *mut u64;
+            unsafe { volatile_store(p, word) };
+            i = wrapping_add(i, 8);
+        }
+    }
     while i < n {
-        unsafe { volatile_store(arith_offset(dst, i as isize) as *mut u8, value as u8) };
+        unsafe { volatile_store(arith_offset(dst, i as isize) as *mut u8, byte) };
         i = wrapping_add(i, 1);
     }
     dst
