@@ -1319,6 +1319,13 @@ pub struct CharIndices<'a> {
     front_offset: usize,
     iter: Chars<'a>,
 }
+impl<'a> CharIndices<'a> {
+    /// Views the underlying data as a subslice of the original data.
+    #[inline]
+    pub fn as_str(&self) -> &'a str {
+        self.iter.as_str()
+    }
+}
 impl Clone for CharIndices<'_> {
     fn clone(&self) -> Self { CharIndices { front_offset: self.front_offset, iter: self.iter.clone() } }
 }

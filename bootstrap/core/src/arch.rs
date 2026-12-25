@@ -2883,16 +2883,24 @@ pub mod aarch64 {
     }
 
     /// Reads 8 bytes. `ptr` need not be aligned.
+    #[inline(always)]
     pub unsafe fn vld1_u8(ptr: *const u8) -> uint8x8_t {
         uint8x8_t(unsafe { crate::ptr::read_unaligned(ptr as *const [u8; 8]) })
     }
     /// Reads 16 bytes. `ptr` need not be aligned.
+    #[inline(always)]
     pub unsafe fn vld1q_u8(ptr: *const u8) -> uint8x16_t {
         uint8x16_t(unsafe { crate::ptr::read_unaligned(ptr as *const [u8; 16]) })
     }
     /// Writes 8 bytes. `ptr` need not be aligned.
+    #[inline(always)]
     pub unsafe fn vst1_u8(ptr: *mut u8, value: uint8x8_t) {
         unsafe { crate::ptr::write_unaligned(ptr as *mut [u8; 8], value.0) }
+    }
+    /// Writes 16 bytes. `ptr` need not be aligned.
+    #[inline(always)]
+    pub unsafe fn vst1q_u8(ptr: *mut u8, value: uint8x16_t) {
+        unsafe { crate::ptr::write_unaligned(ptr as *mut [u8; 16], value.0) }
     }
 
     // CRC instructions consume the low bits of the input first, without complementing the CRC.
@@ -3150,6 +3158,7 @@ pub mod aarch64 {
 
     /// Each 16-bit lane shifted right by `N` and narrowed to its low 8 bits. Called as `vshrn_n_u16::<N>(a)` or `vshrn_n_u16(a, N)`.
     #[rustc_legacy_const_generics(1)]
+    #[inline(always)]
     pub unsafe fn vshrn_n_u16<const N: i32>(a: uint16x8_t) -> uint8x8_t {
         lanes!(8, uint8x8_t, |i| (a.0[i] >> (N as u16)) as u8)
     }
@@ -3243,6 +3252,7 @@ pub mod aarch64 {
     pub unsafe fn vtstq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| if a.0[i] & b.0[i] != 0 { 0xff } else { 0 })
     }
+    #[inline(always)]
     pub unsafe fn vmvnq_u8(a: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| !a.0[i])
     }
@@ -3286,6 +3296,7 @@ pub mod aarch64 {
         lanes!(16, uint8x16_t, |i| if a.0[i] <= b.0[i] { 0xff } else { 0 })
     }
     /// `a & !b`.
+    #[inline(always)]
     pub unsafe fn vbicq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| a.0[i] & !b.0[i])
     }

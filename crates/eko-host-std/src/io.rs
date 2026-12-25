@@ -1078,6 +1078,76 @@ impl Write for StderrLock<'_> {
     }
 }
 
+pub trait IsTerminal {
+    fn is_terminal(&self) -> bool;
+}
+
+impl IsTerminal for Stdin {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        unsafe { libc::isatty(0) == 1 }
+    }
+}
+
+impl IsTerminal for StdinLock<'_> {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        unsafe { libc::isatty(0) == 1 }
+    }
+}
+
+impl IsTerminal for Stdout {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        unsafe { libc::isatty(1) == 1 }
+    }
+}
+
+impl IsTerminal for StdoutLock<'_> {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        unsafe { libc::isatty(1) == 1 }
+    }
+}
+
+impl IsTerminal for Stderr {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        unsafe { libc::isatty(2) == 1 }
+    }
+}
+
+impl IsTerminal for StderrLock<'_> {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        unsafe { libc::isatty(2) == 1 }
+    }
+}
+
+impl IsTerminal for crate::fs::File {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        use crate::os::fd::AsRawFd;
+        unsafe { libc::isatty(self.as_raw_fd()) == 1 }
+    }
+}
+
+impl IsTerminal for crate::os::fd::BorrowedFd<'_> {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        use crate::os::fd::AsRawFd;
+        unsafe { libc::isatty(self.as_raw_fd()) == 1 }
+    }
+}
+
+impl IsTerminal for crate::os::fd::OwnedFd {
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        use crate::os::fd::AsRawFd;
+        unsafe { libc::isatty(self.as_raw_fd()) == 1 }
+    }
+}
+
 pub struct Empty {
     _priv: (),
 }

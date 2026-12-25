@@ -620,6 +620,8 @@ pub mod error {
             (self as &mut (dyn Error + 'static)).downcast_mut::<T>()
         }
     }
+
+    impl Error for crate::convert::Infallible {}
 }
 
 /// The pre-associated-constant spellings (`core::usize::MAX`), which older crates still import.

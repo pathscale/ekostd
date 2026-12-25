@@ -68,6 +68,7 @@ pub trait Iterator {
     }
     fn copied<'a, T: 'a + Copy>(self) -> Copied<Self> where Self: Sized + Iterator<Item = &'a T> { Copied { iter: self } }
     fn cloned<'a, T: 'a + Clone>(self) -> Cloned<Self> where Self: Sized + Iterator<Item = &'a T> { Cloned { iter: self } }
+    #[inline(always)]
     fn rev(self) -> Rev<Self> where Self: Sized + DoubleEndedIterator { Rev { iter: self } }
     fn collect<B: FromIterator<Self::Item>>(self) -> B where Self: Sized { B::from_iter(self) }
     fn by_ref(&mut self) -> &mut Self where Self: Sized { self }
@@ -337,6 +338,7 @@ pub trait IntoIterator {
 impl<I: Iterator> IntoIterator for I {
     type Item = I::Item;
     type IntoIter = I;
+    #[inline(always)]
     fn into_iter(self) -> I { self }
 }
 
@@ -619,6 +621,7 @@ pub struct Rev<I> { iter: I }
 impl<I: Clone> Clone for Rev<I> { fn clone(&self) -> Self { Self { iter: self.iter.clone() } } }
 impl<I: DoubleEndedIterator> Iterator for Rev<I> {
     type Item = I::Item;
+    #[inline(always)]
     fn next(&mut self) -> Option<I::Item> { self.iter.next_back() }
     fn size_hint(&self) -> (usize, Option<usize>) { self.iter.size_hint() }
 }
@@ -952,7 +955,7 @@ impl<A: Step> Iterator for Range<A> {
     }
 }
 impl<A: Step> DoubleEndedIterator for Range<A> {
-    #[inline]
+    #[inline(always)]
     fn next_back(&mut self) -> Option<A> {
         if self.start < self.end {
             self.end = Step::backward_one(self.end);

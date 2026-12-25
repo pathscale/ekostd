@@ -1,4 +1,4 @@
-//! Shared native surface types for sc++, Ro, Rython and Rortran.
+//! Shared native surface types for sc++, Ro, Rython, Rortran, and RSLean.
 //!
 //! This module inherits the crate's no_std attribute. Static channels need only core;
 //! reactive storage and the owned collection aliases use alloc.
@@ -74,6 +74,67 @@ impl<T: Send + 'static> Future for Task<T> {
 pub type Slice<'a, T> = &'a [T];
 pub type MutSlice<'a, T> = &'a mut [T];
 pub type Array<T, const N: usize> = [T; N];
+
+/// Scalar numeric conversions shared across surface-language preludes.
+pub trait AsPrim: Copy {
+    fn as_f32(self) -> f32;
+    fn as_f64(self) -> f64;
+    fn as_i32(self) -> i32;
+    fn as_u32(self) -> u32;
+    fn as_i64(self) -> i64;
+    fn as_u64(self) -> u64;
+    fn as_usize(self) -> usize;
+    fn as_isize(self) -> isize;
+    fn as_u8(self) -> u8;
+    fn as_i8(self) -> i8;
+    fn as_u16(self) -> u16;
+    fn as_i16(self) -> i16;
+}
+
+macro_rules! impl_as_prim {
+    ($($t:ty),*) => {
+        $(impl AsPrim for $t {
+            #[inline(always)] fn as_f32(self) -> f32 { self as f32 }
+            #[inline(always)] fn as_f64(self) -> f64 { self as f64 }
+            #[inline(always)] fn as_i32(self) -> i32 { self as i32 }
+            #[inline(always)] fn as_u32(self) -> u32 { self as u32 }
+            #[inline(always)] fn as_i64(self) -> i64 { self as i64 }
+            #[inline(always)] fn as_u64(self) -> u64 { self as u64 }
+            #[inline(always)] fn as_usize(self) -> usize { self as usize }
+            #[inline(always)] fn as_isize(self) -> isize { self as isize }
+            #[inline(always)] fn as_u8(self) -> u8 { self as u8 }
+            #[inline(always)] fn as_i8(self) -> i8 { self as i8 }
+            #[inline(always)] fn as_u16(self) -> u16 { self as u16 }
+            #[inline(always)] fn as_i16(self) -> i16 { self as i16 }
+        })*
+    };
+}
+
+impl_as_prim!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64);
+
+#[inline(always)] pub fn to_f32<T: AsPrim>(v: T) -> f32 { v.as_f32() }
+#[inline(always)] pub fn to_f64<T: AsPrim>(v: T) -> f64 { v.as_f64() }
+#[inline(always)] pub fn to_i32<T: AsPrim>(v: T) -> i32 { v.as_i32() }
+#[inline(always)] pub fn to_u32<T: AsPrim>(v: T) -> u32 { v.as_u32() }
+#[inline(always)] pub fn to_i64<T: AsPrim>(v: T) -> i64 { v.as_i64() }
+#[inline(always)] pub fn to_u64<T: AsPrim>(v: T) -> u64 { v.as_u64() }
+#[inline(always)] pub fn to_usize<T: AsPrim>(v: T) -> usize { v.as_usize() }
+#[inline(always)] pub fn to_isize<T: AsPrim>(v: T) -> isize { v.as_isize() }
+#[inline(always)] pub fn to_u8<T: AsPrim>(v: T) -> u8 { v.as_u8() }
+#[inline(always)] pub fn to_i8<T: AsPrim>(v: T) -> i8 { v.as_i8() }
+#[inline(always)] pub fn to_u16<T: AsPrim>(v: T) -> u16 { v.as_u16() }
+#[inline(always)] pub fn to_i16<T: AsPrim>(v: T) -> i16 { v.as_i16() }
+
+#[inline(always)] pub fn f32_to_bits(x: f32) -> u32 { x.to_bits() }
+#[inline(always)] pub fn f32_from_bits(x: u32) -> f32 { f32::from_bits(x) }
+#[inline(always)] pub fn sqrt_f32(x: f32) -> f32 { crate::math::sqrt_f32(x) }
+#[inline(always)] pub fn sin_f32(x: f32) -> f32 { crate::math::sin_f32(x) }
+#[inline(always)] pub fn cos_f32(x: f32) -> f32 { crate::math::cos_f32(x) }
+#[inline(always)] pub fn exp_f32(x: f32) -> f32 { crate::math::exp_f32(x) }
+#[inline(always)] pub fn ln_f32(x: f32) -> f32 { crate::math::ln_f32(x) }
+#[inline(always)] pub fn abs_f32(x: f32) -> f32 { crate::math::abs_f32(x) }
+#[inline(always)] pub fn min_f32(a: f32, b: f32) -> f32 { crate::math::min_f32(a, b) }
+#[inline(always)] pub fn max_f32(a: f32, b: f32) -> f32 { crate::math::max_f32(a, b) }
 
 /// A fixed-capacity, allocation-free single-producer single-consumer queue.
 /// All N slots are usable. Cursors range over two laps to distinguish full from empty.
@@ -506,7 +567,7 @@ unsafe impl<T: Sync> Sync for RortranArray2Mut<'_, T> {}
 /// Native prelude for Ro.
 pub mod ro_core {
     pub use super::{
-        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
+        Arc, Array, AsPrim, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
         ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
     };
 
@@ -515,30 +576,210 @@ pub mod ro_core {
     pub const fn NewStaticRing<T, const N: usize>() -> StaticRing<T, N> {
         StaticRing::new()
     }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn F32Bits(x: f32) -> u32 { x.to_bits() }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn F32FromBits(x: u32) -> f32 { f32::from_bits(x) }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn SqrtF32(x: f32) -> f32 { super::sqrt_f32(x) }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn SinF32(x: f32) -> f32 { super::sin_f32(x) }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn CosF32(x: f32) -> f32 { super::cos_f32(x) }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn ExpF32(x: f32) -> f32 { super::exp_f32(x) }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn LogF32(x: f32) -> f32 { super::ln_f32(x) }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub fn AbsF32(x: f32) -> f32 { super::abs_f32(x) }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub const fn ZeroArray16U32() -> [u32; 16] { [0u32; 16] }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
+    pub const fn ZeroArray16I32() -> [i32; 16] { [0i32; 16] }
+
+    #[inline(always)] pub fn int8<T: AsPrim>(v: T) -> i8 { v.as_i8() }
+    #[inline(always)] pub fn int16<T: AsPrim>(v: T) -> i16 { v.as_i16() }
+    #[inline(always)] pub fn int32<T: AsPrim>(v: T) -> i32 { v.as_i32() }
+    #[inline(always)] pub fn int64<T: AsPrim>(v: T) -> i64 { v.as_i64() }
+    #[inline(always)] pub fn int<T: AsPrim>(v: T) -> isize { v.as_isize() }
+    #[inline(always)] pub fn uint8<T: AsPrim>(v: T) -> u8 { v.as_u8() }
+    #[inline(always)] pub fn byte<T: AsPrim>(v: T) -> u8 { v.as_u8() }
+    #[inline(always)] pub fn uint16<T: AsPrim>(v: T) -> u16 { v.as_u16() }
+    #[inline(always)] pub fn uint32<T: AsPrim>(v: T) -> u32 { v.as_u32() }
+    #[inline(always)] pub fn uint64<T: AsPrim>(v: T) -> u64 { v.as_u64() }
+    #[inline(always)] pub fn uint<T: AsPrim>(v: T) -> usize { v.as_usize() }
+    #[inline(always)] pub fn uintptr<T: AsPrim>(v: T) -> usize { v.as_usize() }
+    #[inline(always)] pub fn float32<T: AsPrim>(v: T) -> f32 { v.as_f32() }
+    #[inline(always)] pub fn float64<T: AsPrim>(v: T) -> f64 { v.as_f64() }
 }
 
 /// Native prelude for Rortran.
 pub mod rortran_core {
     pub use super::{
-        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
+        Arc, Array, AsPrim, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
         ReactiveGraph, Result, RortranArray2, RortranArray2Mut, Signal, SignalId, Slice,
         StaticRing, Task, Vec,
     };
+
+    pub trait RfBits: Copy {
+        fn rf_and(self, rhs: Self) -> Self;
+        fn rf_or(self, rhs: Self) -> Self;
+        fn rf_xor(self, rhs: Self) -> Self;
+        fn rf_not(self) -> Self;
+        fn rf_shft(self, k: i32) -> Self;
+    }
+
+    impl RfBits for i32 {
+        #[inline(always)] fn rf_and(self, rhs: Self) -> Self { self & rhs }
+        #[inline(always)] fn rf_or(self, rhs: Self) -> Self { self | rhs }
+        #[inline(always)] fn rf_xor(self, rhs: Self) -> Self { self ^ rhs }
+        #[inline(always)] fn rf_not(self) -> Self { !self }
+        #[inline(always)]
+        fn rf_shft(self, k: i32) -> Self {
+            if k >= 32 || k <= -32 {
+                0
+            } else if k >= 0 {
+                ((self as u32) << (k as u32)) as i32
+            } else {
+                ((self as u32) >> ((-k) as u32)) as i32
+            }
+        }
+    }
+
+    impl RfBits for i64 {
+        #[inline(always)] fn rf_and(self, rhs: Self) -> Self { self & rhs }
+        #[inline(always)] fn rf_or(self, rhs: Self) -> Self { self | rhs }
+        #[inline(always)] fn rf_xor(self, rhs: Self) -> Self { self ^ rhs }
+        #[inline(always)] fn rf_not(self) -> Self { !self }
+        #[inline(always)]
+        fn rf_shft(self, k: i32) -> Self {
+            if k >= 64 || k <= -64 {
+                0
+            } else if k >= 0 {
+                ((self as u64) << (k as u32)) as i64
+            } else {
+                ((self as u64) >> ((-k) as u32)) as i64
+            }
+        }
+    }
+
+    pub trait RfAbs: Copy {
+        fn rf_abs(self) -> Self;
+    }
+    impl RfAbs for i32 { #[inline(always)] fn rf_abs(self) -> Self { self.wrapping_abs() } }
+    impl RfAbs for i64 { #[inline(always)] fn rf_abs(self) -> Self { self.wrapping_abs() } }
+    impl RfAbs for f32 { #[inline(always)] fn rf_abs(self) -> Self { super::abs_f32(self) } }
+    impl RfAbs for f64 { #[inline(always)] fn rf_abs(self) -> Self { if self < 0.0 { -self } else { self } } }
+
+    pub trait RfOrd: Copy {
+        fn rf_min(self, rhs: Self) -> Self;
+        fn rf_max(self, rhs: Self) -> Self;
+    }
+    impl RfOrd for i32 {
+        #[inline(always)] fn rf_min(self, rhs: Self) -> Self { if self < rhs { self } else { rhs } }
+        #[inline(always)] fn rf_max(self, rhs: Self) -> Self { if self > rhs { self } else { rhs } }
+    }
+    impl RfOrd for i64 {
+        #[inline(always)] fn rf_min(self, rhs: Self) -> Self { if self < rhs { self } else { rhs } }
+        #[inline(always)] fn rf_max(self, rhs: Self) -> Self { if self > rhs { self } else { rhs } }
+    }
+    impl RfOrd for f32 {
+        #[inline(always)] fn rf_min(self, rhs: Self) -> Self { super::min_f32(self, rhs) }
+        #[inline(always)] fn rf_max(self, rhs: Self) -> Self { super::max_f32(self, rhs) }
+    }
+    impl RfOrd for f64 {
+        #[inline(always)] fn rf_min(self, rhs: Self) -> Self { if self < rhs { self } else { rhs } }
+        #[inline(always)] fn rf_max(self, rhs: Self) -> Self { if self > rhs { self } else { rhs } }
+    }
+
+    #[inline(always)] pub fn iand<T: RfBits>(a: T, b: T) -> T { a.rf_and(b) }
+    #[inline(always)] pub fn ior<T: RfBits>(a: T, b: T) -> T { a.rf_or(b) }
+    #[inline(always)] pub fn ieor<T: RfBits>(a: T, b: T) -> T { a.rf_xor(b) }
+    #[inline(always)] pub fn not<T: RfBits>(a: T) -> T { a.rf_not() }
+    #[inline(always)] pub fn ishft<T: RfBits>(a: T, k: i32) -> T { a.rf_shft(k) }
+    #[inline(always)] pub fn abs<T: RfAbs>(x: T) -> T { x.rf_abs() }
+    #[inline(always)] pub fn min<T: RfOrd>(a: T, b: T) -> T { a.rf_min(b) }
+    #[inline(always)] pub fn max<T: RfOrd>(a: T, b: T) -> T { a.rf_max(b) }
+    #[inline(always)] pub fn sqrt(x: f32) -> f32 { super::sqrt_f32(x) }
+    #[inline(always)] pub fn sin(x: f32) -> f32 { super::sin_f32(x) }
+    #[inline(always)] pub fn cos(x: f32) -> f32 { super::cos_f32(x) }
+    #[inline(always)] pub fn exp(x: f32) -> f32 { super::exp_f32(x) }
+    #[inline(always)] pub fn log(x: f32) -> f32 { super::ln_f32(x) }
+    #[inline(always)] pub fn int32_of<T: AsPrim>(v: T) -> i32 { v.as_i32() }
+    #[inline(always)] pub fn int64_of<T: AsPrim>(v: T) -> i64 { v.as_i64() }
+    #[inline(always)] pub fn real32_of<T: AsPrim>(v: T) -> f32 { v.as_f32() }
+    #[inline(always)] pub fn real64_of<T: AsPrim>(v: T) -> f64 { v.as_f64() }
+    #[inline(always)] pub fn f32_bits_i32(x: f32) -> i32 { x.to_bits() as i32 }
 }
 
 /// Native prelude for Rython.
 pub mod rython_core {
     pub use super::{
-        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
-        ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
+        abs_f32, cos_f32, exp_f32, f32_from_bits, f32_to_bits, ln_f32, max_f32, min_f32, sin_f32,
+        sqrt_f32, to_f32, to_f64, to_i16, to_i32, to_i64, to_i8, to_isize, to_u16, to_u32, to_u64,
+        to_u8, to_usize, Arc, Array, AsPrim, Box, Consumer, GrantMut, Memo, MemoId, MutSlice,
+        Option, Producer, ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
     };
+    pub use core::option::Option::{None as NoneVal, Some};
+    pub use core::primitive::{
+        bool, f32, f64, i16, i32, i64, i8, isize, u16, u32, u64, u8, usize,
+    };
+    pub use core::result::Result::{Err, Ok};
+    pub type Bool = bool;
+
+    #[inline(always)] pub fn len<T>(s: &[T]) -> usize { s.len() }
+    #[inline(always)] pub fn min_usize(a: usize, b: usize) -> usize { if a < b { a } else { b } }
+    #[inline(always)] pub fn max_usize(a: usize, b: usize) -> usize { if a > b { a } else { b } }
+    #[inline(always)] pub fn min_i32(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
+    #[inline(always)] pub fn max_i32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+    #[inline(always)] pub fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
+    #[inline(always)] pub fn max_u32(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+    #[inline(always)] pub fn idiv_usize(a: usize, b: usize) -> usize { a / b }
+    #[inline(always)] pub fn idiv_u32(a: u32, b: u32) -> u32 { a / b }
+    #[inline(always)] pub fn idiv_i32(a: i32, b: i32) -> i32 { a / b }
+    #[inline(always)] pub fn irem_i32(a: i32, b: i32) -> i32 { a % b }
+    #[inline(always)] pub fn u32_add(a: u32, b: u32) -> u32 { a.wrapping_add(b) }
+    #[inline(always)] pub fn u32_sub(a: u32, b: u32) -> u32 { a.wrapping_sub(b) }
+    #[inline(always)] pub fn u32_mul(a: u32, b: u32) -> u32 { a.wrapping_mul(b) }
+    #[inline(always)] pub fn u32_neg(a: u32) -> u32 { a.wrapping_neg() }
+    #[inline(always)] pub fn u32_shr(a: u32, b: u32) -> u32 { a.wrapping_shr(b) }
+    #[inline(always)] pub fn u32_shl(a: u32, b: u32) -> u32 { a.wrapping_shl(b) }
+    #[inline(always)] pub fn i32_add(a: i32, b: i32) -> i32 { a.wrapping_add(b) }
+    #[inline(always)] pub fn i32_sub(a: i32, b: i32) -> i32 { a.wrapping_sub(b) }
+    #[inline(always)] pub fn i32_mul(a: i32, b: i32) -> i32 { a.wrapping_mul(b) }
+    #[inline(always)] pub fn u64_add(a: u64, b: u64) -> u64 { a.wrapping_add(b) }
+    #[inline(always)] pub fn u64_mul(a: u64, b: u64) -> u64 { a.wrapping_mul(b) }
+    #[inline(always)] pub fn u64_shr(a: u64, b: u32) -> u64 { a.wrapping_shr(b) }
+    #[inline(always)] pub fn u64_shl(a: u64, b: u32) -> u64 { a.wrapping_shl(b) }
 }
 
 /// Native prelude for sc++.
 pub mod sc_core {
     pub use super::{
-        Arc, Array, Box, Consumer, GrantMut, Memo, MemoId, MutSlice, Option, Producer,
-        ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
+        abs_f32, cos_f32, exp_f32, f32_from_bits, f32_to_bits, ln_f32, max_f32, min_f32, sin_f32,
+        sqrt_f32, to_f32, to_f64, to_i16, to_i32, to_i64, to_i8, to_isize, to_u16, to_u32, to_u64,
+        to_u8, to_usize, Arc, Array, AsPrim, Box, Consumer, GrantMut, Memo, MemoId, MutSlice,
+        Option, Producer, ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
     };
 
     pub fn par_for<F: FnMut(i32)>(start: i32, end: i32, mut body: F) {
@@ -547,6 +788,31 @@ pub mod sc_core {
             body(i);
             i += 1;
         }
+    }
+}
+
+/// Native prelude for RSLean (`Enzo.*` scalar conversions and math helpers).
+#[allow(non_snake_case)]
+pub mod rslean_core {
+    #[allow(non_snake_case)]
+    pub mod Enzo {
+        #[inline(always)] pub fn sqrtF32(x: f32) -> f32 { super::super::sqrt_f32(x) }
+        #[inline(always)] pub fn sinF32(x: f32) -> f32 { super::super::sin_f32(x) }
+        #[inline(always)] pub fn cosF32(x: f32) -> f32 { super::super::cos_f32(x) }
+        #[inline(always)] pub fn expF32(x: f32) -> f32 { super::super::exp_f32(x) }
+        #[inline(always)] pub fn lnF32(x: f32) -> f32 { super::super::ln_f32(x) }
+        #[inline(always)] pub fn absF32(x: f32) -> f32 { super::super::abs_f32(x) }
+        #[inline(always)] pub fn u8ToNat(x: u8) -> usize { x as usize }
+        #[inline(always)] pub fn u8ToU32(x: u8) -> u32 { x as u32 }
+        #[inline(always)] pub fn u8ToU64(x: u8) -> u64 { x as u64 }
+        #[inline(always)] pub fn u32ToNat(x: u32) -> usize { x as usize }
+        #[inline(always)] pub fn u32ToU8(x: u32) -> u8 { x as u8 }
+        #[inline(always)] pub fn u32ToU64(x: u32) -> u64 { x as u64 }
+        #[inline(always)] pub fn u32ToF32(x: u32) -> f32 { x as f32 }
+        #[inline(always)] pub fn natToU32(x: usize) -> u32 { x as u32 }
+        #[inline(always)] pub fn natToI32(x: usize) -> i32 { x as i32 }
+        #[inline(always)] pub fn natToF32(x: usize) -> f32 { x as f32 }
+        #[inline(always)] pub fn i32ToF32(x: i32) -> f32 { x as f32 }
     }
 }
 
