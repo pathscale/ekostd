@@ -2686,8 +2686,8 @@ pub mod aarch64 {
     use crate::clone::Clone;
     use crate::marker::Copy;
 
-    /// Stage 0 register-resident vectors: `asm!` operands carry values instead of pointers,
-    /// so consecutive intrinsics stay in the vector file and never touch the stack.
+    /// Stage 0 register-resident SIMD vectors for `core::intrinsics::simd::*` and
+    /// `link_llvm_intrinsics` (zero inline `asm!`).
     #[cfg(eko_stage0_repr_simd)]
     mod stage0_vreg {
         // The lane bytes are only ever moved as a whole through `transmute_copy`.
@@ -2699,10 +2699,33 @@ pub mod aarch64 {
         #[repr(simd)]
         #[derive(Copy, Clone)]
         #[allow(dead_code)]
+        pub(super) struct V16I8([i8; 16]);
+
+        #[repr(simd)]
+        #[derive(Copy, Clone)]
+        #[allow(dead_code)]
         pub(super) struct V8([u8; 8]);
+
+        #[cfg(target_arch = "aarch64")]
+        unsafe extern "unadjusted" {
+            #[link_name = "llvm.aarch64.neon.tbl1.v16i8"]
+            pub(super) fn llvm_neon_tbl1(t: V16I8, idx: V16I8) -> V16I8;
+            #[link_name = "llvm.aarch64.neon.tbx1.v16i8"]
+            pub(super) fn llvm_neon_tbx1(def: V16I8, t: V16I8, idx: V16I8) -> V16I8;
+            #[link_name = "llvm.aarch64.neon.addp.v16i8"]
+            pub(super) fn llvm_neon_addp(a: V16I8, b: V16I8) -> V16I8;
+            #[link_name = "llvm.aarch64.neon.pmull64"]
+            pub(super) fn llvm_neon_pmull64(a: u64, b: u64) -> V16I8;
+        }
 
         #[inline(always)]
         pub(super) unsafe fn to_v16<T>(v: T) -> V16 {
+            const { assert!(crate::mem::size_of::<T>() == 16); }
+            unsafe { crate::mem::transmute_copy(&v) }
+        }
+
+        #[inline(always)]
+        pub(super) unsafe fn to_v16i8<T>(v: T) -> V16I8 {
             const { assert!(crate::mem::size_of::<T>() == 16); }
             unsafe { crate::mem::transmute_copy(&v) }
         }
@@ -2714,8 +2737,8 @@ pub mod aarch64 {
         }
 
         #[inline(always)]
-        pub(super) unsafe fn from_v8<T>(v: V8) -> T {
-            const { assert!(crate::mem::size_of::<T>() == 8); }
+        pub(super) unsafe fn from_v16i8<T>(v: V16I8) -> T {
+            const { assert!(crate::mem::size_of::<T>() == 16); }
             unsafe { crate::mem::transmute_copy(&v) }
         }
     }
@@ -3221,41 +3244,20 @@ pub mod aarch64 {
     }
     #[inline(always)]
     pub fn vceqq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "cmeq {out:v}.16b, {a:v}.16b, {b:v}.16b",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_eq(
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(b),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "cmeq {q0:v}.16b, {q0:v}.16b, {q1:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| if a.0[i] == b.0[i] { 0xff } else { 0 })
         }
-        result
     }
     /// All ones in each lane that is negative.
     pub fn vcltz_s8(a: int8x8_t) -> uint8x8_t {
@@ -3331,39 +3333,7 @@ pub mod aarch64 {
     #[inline(always)]
     pub unsafe fn vshrn_n_u16<const N: i32>(a: uint16x8_t) -> uint8x8_t {
         const { assert!(N >= 1 && N <= 8); }
-        let result: uint8x8_t;
-        #[cfg(eko_stage0_repr_simd)]
-        {
-            let out: stage0_vreg::V8;
-            unsafe {
-                crate::arch::asm!(
-                    "shrn {out:v}.8b, {a:v}.8h, #{n}",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    out = lateout(vreg) out,
-                    n = const N,
-                    options(pure, nomem, nostack, preserves_flags),
-                );
-                result = stage0_vreg::from_v8(out);
-            }
-        }
-        #[cfg(not(eko_stage0_repr_simd))]
-        {
-            let mut out = [0u8; 8];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "shrn {q0:v}.8b, {q0:v}.8h, #{n}",
-                    "str {q0:d}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    n = const N,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x8_t(out);
-        }
-        result
+        lanes!(8, uint8x8_t, |i| (a.0[i] >> N) as u8)
     }
     /// Called as `vget_lane_u64::<LANE>(v)` or `vget_lane_u64(v, LANE)`.
     #[rustc_legacy_const_generics(1)]
@@ -3433,77 +3403,40 @@ pub mod aarch64 {
     }
     #[inline(always)]
     pub unsafe fn vqtbl1q_u8(t: uint8x16_t, idx: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all(target_arch = "aarch64", eko_stage0_repr_simd))]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "tbl {out:v}.16b, {{{t:v}.16b}}, {idx:v}.16b",
-                    t = in(vreg) stage0_vreg::to_v16(t),
-                    idx = in(vreg) stage0_vreg::to_v16(idx),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let out = stage0_vreg::llvm_neon_tbl1(
+                    stage0_vreg::to_v16i8(t),
+                    stage0_vreg::to_v16i8(idx),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{t}]",
-                    "ldr {q1:q}, [{idx}]",
-                    "tbl {q0:v}.16b, {{{q0:v}.16b}}, {q1:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    t = in(reg) t.0.as_ptr(),
-                    idx = in(reg) idx.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| {
+                let k = idx.0[i] as usize;
+                if k < 16 { t.0[k] } else { 0 }
+            })
         }
-        result
     }
     #[inline(always)]
     pub unsafe fn vmaxvq_u8(a: uint8x16_t) -> u8 {
-        let result: u8;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let res: u32;
-            unsafe {
-                crate::arch::asm!(
-                    "umaxv {tmp:b}, {a:v}.16b",
-                    "umov {res:w}, {tmp:v}.b[0]",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    tmp = out(vreg) _,
-                    res = out(reg) res,
-                    options(pure, nomem, nostack, preserves_flags),
-                );
-                result = res as u8;
-            }
+            unsafe { crate::intrinsics::simd::simd_reduce_max(stage0_vreg::to_v16(a)) }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let res: u32;
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "umaxv {q0:b}, {q0:v}.16b",
-                    "umov {res:w}, {q0:v}.b[0]",
-                    a = in(reg) a.0.as_ptr(),
-                    q0 = out(vreg) _,
-                    res = out(reg) res,
-                    options(nostack, preserves_flags),
-                );
+            let mut m = a.0[0];
+            let mut i = 1;
+            while i < 16 {
+                if a.0[i] > m { m = a.0[i]; }
+                i += 1;
             }
-            result = res as u8;
+            m
         }
-        result
     }
     #[rustc_legacy_const_generics(1)]
     #[inline(always)]
@@ -3512,78 +3445,38 @@ pub mod aarch64 {
         if N == 8 {
             return uint8x16_t([0; 16]);
         }
-        let result: uint8x16_t;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "ushr {out:v}.16b, {a:v}.16b, #{n}",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    out = lateout(vreg) out,
-                    n = const N,
-                    options(pure, nomem, nostack, preserves_flags),
-                );
-                result = stage0_vreg::from_v16(out);
+                let shift = stage0_vreg::to_v16(uint8x16_t([N as u8; 16]));
+                let out = crate::intrinsics::simd::simd_shr(stage0_vreg::to_v16(a), shift);
+                stage0_vreg::from_v16(out)
             }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ushr {q0:v}.16b, {q0:v}.16b, #{n}",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    n = const N,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| a.0[i] >> N)
         }
-        result
     }
     /// Each lane is all ones where `a & b` is not zero there, zero elsewhere.
     #[inline(always)]
     pub unsafe fn vtstq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "cmtst {out:v}.16b, {a:v}.16b, {b:v}.16b",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let anded = crate::intrinsics::simd::simd_and(
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(b),
                 );
-                result = stage0_vreg::from_v16(out);
+                let zero = stage0_vreg::to_v16(uint8x16_t([0; 16]));
+                let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_ne(anded, zero);
+                stage0_vreg::from_v16i8(out)
             }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "cmtst {q0:v}.16b, {q0:v}.16b, {q1:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| if (a.0[i] & b.0[i]) != 0 { 0xff } else { 0 })
         }
-        result
     }
     #[inline(always)]
     pub unsafe fn vmvnq_u8(a: uint8x16_t) -> uint8x16_t {
@@ -3595,204 +3488,94 @@ pub mod aarch64 {
     /// Table lookup that keeps the lane of `a` where the index is out of range.
     #[inline(always)]
     pub unsafe fn vqtbx1q_u8(a: uint8x16_t, t: uint8x16_t, idx: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all(target_arch = "aarch64", eko_stage0_repr_simd))]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "tbx {io:v}.16b, {{{t:v}.16b}}, {idx:v}.16b",
-                    io = inout(vreg) stage0_vreg::to_v16(a) => out,
-                    t = in(vreg) stage0_vreg::to_v16(t),
-                    idx = in(vreg) stage0_vreg::to_v16(idx),
-                    options(pure, nomem, nostack, preserves_flags),
+                let out = stage0_vreg::llvm_neon_tbx1(
+                    stage0_vreg::to_v16i8(a),
+                    stage0_vreg::to_v16i8(t),
+                    stage0_vreg::to_v16i8(idx),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
         {
-            let mut out = a.0;
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{out}]",
-                    "ldr {q1:q}, [{t}]",
-                    "ldr {q2:q}, [{idx}]",
-                    "tbx {q0:v}.16b, {{{q1:v}.16b}}, {q2:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    out = in(reg) out.as_mut_ptr(),
-                    t = in(reg) t.0.as_ptr(),
-                    idx = in(reg) idx.0.as_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    q2 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| {
+                let k = idx.0[i] as usize;
+                if k < 16 { t.0[k] } else { a.0[i] }
+            })
         }
-        result
     }
     #[inline(always)]
     pub unsafe fn vcgeq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "cmhs {out:v}.16b, {a:v}.16b, {b:v}.16b",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_ge(
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(b),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "cmhs {q0:v}.16b, {q0:v}.16b, {q1:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| if a.0[i] >= b.0[i] { 0xff } else { 0 })
         }
-        result
     }
     /// Adds neighbouring lanes: the low half of the result from `a`, the high half from `b`.
     #[inline(always)]
     pub unsafe fn vpaddq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all(target_arch = "aarch64", eko_stage0_repr_simd))]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "addp {out:v}.16b, {a:v}.16b, {b:v}.16b",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let out = stage0_vreg::llvm_neon_addp(
+                    stage0_vreg::to_v16i8(a),
+                    stage0_vreg::to_v16i8(b),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "addp {q0:v}.16b, {q0:v}.16b, {q1:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| {
+                let from = if i < 8 { &a.0 } else { &b.0 };
+                let k = (i & 7) * 2;
+                from[k].wrapping_add(from[k + 1])
+            })
         }
-        result
     }
     /// `N` is the lane of `a` the result starts at, 0 to 15, as the instruction's immediate.
     #[rustc_legacy_const_generics(2)]
     #[inline(always)]
     pub unsafe fn vextq_u8<const N: i32>(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
         const { assert!(N >= 0 && N < 16); }
-        let result: uint8x16_t;
-        #[cfg(eko_stage0_repr_simd)]
-        {
-            let out: stage0_vreg::V16;
-            unsafe {
-                crate::arch::asm!(
-                    "ext {out:v}.16b, {a:v}.16b, {b:v}.16b, #{n}",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    n = const N,
-                    options(pure, nomem, nostack, preserves_flags),
-                );
-                result = stage0_vreg::from_v16(out);
-            }
-        }
-        #[cfg(not(eko_stage0_repr_simd))]
-        {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "ext {q0:v}.16b, {q0:v}.16b, {q1:v}.16b, #{n}",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    n = const N,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
-        }
-        result
+        let n = N as usize;
+        lanes!(16, uint8x16_t, |i| {
+            let idx = i + n;
+            if idx < 16 { a.0[idx] } else { b.0[idx - 16] }
+        })
     }
     pub unsafe fn vsubq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| a.0[i].wrapping_sub(b.0[i]))
     }
     #[inline(always)]
     pub unsafe fn vcleq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "cmhs {out:v}.16b, {b:v}.16b, {a:v}.16b",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_le(
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(b),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "cmhs {q0:v}.16b, {q1:v}.16b, {q0:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| if a.0[i] <= b.0[i] { 0xff } else { 0 })
         }
-        result
     }
     /// `a & !b`.
     #[inline(always)]
@@ -3811,44 +3594,23 @@ pub mod aarch64 {
     /// Carry-less (GF(2)) multiplication of two 64-bit polynomials.
     #[inline(always)]
     pub fn vmull_p64(a: p64, b: p64) -> p128 {
-        let result: p128;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all(target_arch = "aarch64", eko_stage0_repr_simd))]
         {
-            let out: stage0_vreg::V16;
-            unsafe {
-                crate::arch::asm!(
-                    "fmov {q0:d}, {a}",
-                    "fmov {q1:d}, {b}",
-                    "pmull {q0:v}.1q, {q0:v}.1d, {q1:v}.1d",
-                    a = in(reg) a,
-                    b = in(reg) b,
-                    q0 = out(vreg) out,
-                    q1 = out(vreg) _,
-                    options(pure, nomem, nostack, preserves_flags),
-                );
-                result = stage0_vreg::from_v16(out);
-            }
+            unsafe { stage0_vreg::from_v16i8(stage0_vreg::llvm_neon_pmull64(a, b)) }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
         {
-            let mut out: u128 = 0;
-            unsafe {
-                crate::arch::asm!(
-                    "fmov {q0:d}, {a}",
-                    "fmov {q1:d}, {b}",
-                    "pmull {q0:v}.1q, {q0:v}.1d, {q1:v}.1d",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a,
-                    b = in(reg) b,
-                    out = in(reg) (&mut out as *mut u128 as *mut u8),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
+            let mut acc: u128 = 0;
+            let a128 = a as u128;
+            let mut i = 0u32;
+            while i < 64 {
+                if ((b >> i) & 1) != 0 {
+                    acc ^= a128 << i;
+                }
+                i += 1;
             }
-            result = out;
+            acc
         }
-        result
     }
 
     // f32 NEON operations
@@ -4377,115 +4139,54 @@ pub mod aarch64 {
 
     #[inline(always)]
     pub fn vcltq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "cmhi {out:v}.16b, {b:v}.16b, {a:v}.16b",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_lt(
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(b),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "cmhi {q0:v}.16b, {q1:v}.16b, {q0:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| if a.0[i] < b.0[i] { 0xff } else { 0 })
         }
-        result
     }
     #[inline(always)]
     pub fn vcgtq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        let result: uint8x16_t;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let out: stage0_vreg::V16;
             unsafe {
-                crate::arch::asm!(
-                    "cmhi {out:v}.16b, {a:v}.16b, {b:v}.16b",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    b = in(vreg) stage0_vreg::to_v16(b),
-                    out = lateout(vreg) out,
-                    options(pure, nomem, nostack, preserves_flags),
+                let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_gt(
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(b),
                 );
-                result = stage0_vreg::from_v16(out);
+                stage0_vreg::from_v16i8(out)
             }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let mut out = [0u8; 16];
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "ldr {q1:q}, [{b}]",
-                    "cmhi {q0:v}.16b, {q0:v}.16b, {q1:v}.16b",
-                    "str {q0:q}, [{out}]",
-                    a = in(reg) a.0.as_ptr(),
-                    b = in(reg) b.0.as_ptr(),
-                    out = in(reg) out.as_mut_ptr(),
-                    q0 = out(vreg) _,
-                    q1 = out(vreg) _,
-                    options(nostack, preserves_flags),
-                );
-            }
-            result = uint8x16_t(out);
+            lanes!(16, uint8x16_t, |i| if a.0[i] > b.0[i] { 0xff } else { 0 })
         }
-        result
     }
     #[inline(always)]
     pub fn vminvq_u8(a: uint8x16_t) -> u8 {
-        let result: u8;
         #[cfg(eko_stage0_repr_simd)]
         {
-            let res: u32;
-            unsafe {
-                crate::arch::asm!(
-                    "uminv {tmp:b}, {a:v}.16b",
-                    "umov {res:w}, {tmp:v}.b[0]",
-                    a = in(vreg) stage0_vreg::to_v16(a),
-                    tmp = out(vreg) _,
-                    res = out(reg) res,
-                    options(pure, nomem, nostack, preserves_flags),
-                );
-                result = res as u8;
-            }
+            unsafe { crate::intrinsics::simd::simd_reduce_min(stage0_vreg::to_v16(a)) }
         }
         #[cfg(not(eko_stage0_repr_simd))]
         {
-            let res: u32;
-            unsafe {
-                crate::arch::asm!(
-                    "ldr {q0:q}, [{a}]",
-                    "uminv {q0:b}, {q0:v}.16b",
-                    "umov {res:w}, {q0:v}.b[0]",
-                    a = in(reg) a.0.as_ptr(),
-                    q0 = out(vreg) _,
-                    res = out(reg) res,
-                    options(nostack, preserves_flags),
-                );
+            let mut m = a.0[0];
+            let mut i = 1;
+            while i < 16 {
+                if a.0[i] < m { m = a.0[i]; }
+                i += 1;
             }
-            result = res as u8;
+            m
         }
-        result
     }
     pub fn vbslq_u8(a: uint8x16_t, b: uint8x16_t, c: uint8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| (b.0[i] & a.0[i]) | (c.0[i] & !a.0[i]))

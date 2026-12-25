@@ -47,6 +47,60 @@ pub unsafe fn atomic_xor<T: Copy, U: Copy, const ORD: AtomicOrdering>(dst: *mut 
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub unsafe fn atomic_fence<const ORD: AtomicOrdering>();
+
+pub mod simd {
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_add<T>(x: T, y: T) -> T;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_sub<T>(x: T, y: T) -> T;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_and<T>(x: T, y: T) -> T;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_or<T>(x: T, y: T) -> T;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_xor<T>(x: T, y: T) -> T;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_shl<T>(x: T, y: T) -> T;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_shr<T>(x: T, y: T) -> T;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_eq<T, U>(x: T, y: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_ne<T, U>(x: T, y: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_lt<T, U>(x: T, y: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_le<T, U>(x: T, y: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_gt<T, U>(x: T, y: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_ge<T, U>(x: T, y: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_reduce_max<T, U>(x: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_reduce_min<T, U>(x: T) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_extract<T, U>(x: T, idx: u32) -> U;
+    #[rustc_intrinsic]
+    #[rustc_nounwind]
+    pub unsafe fn simd_cast<T, U>(x: T) -> U;
+}
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub unsafe fn atomic_singlethreadfence<const ORD: AtomicOrdering>();
