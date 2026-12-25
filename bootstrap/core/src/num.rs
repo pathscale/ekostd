@@ -36,14 +36,17 @@ macro_rules! integer {
             pub const fn wrapping_shl(self, rhs: u32) -> Self { self << ((rhs & ($bits - 1)) as $t) }
             pub const fn wrapping_shr(self, rhs: u32) -> Self { self >> ((rhs & ($bits - 1)) as $t) }
             pub const fn wrapping_neg(self) -> Self { (0 as Self).wrapping_sub(self) }
+            #[inline(always)]
             pub const fn checked_add(self, rhs: Self) -> Option<Self> {
                 let (value, overflow) = add_with_overflow(self, rhs);
                 if overflow { None } else { Some(value) }
             }
+            #[inline(always)]
             pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
                 let (value, overflow) = sub_with_overflow(self, rhs);
                 if overflow { None } else { Some(value) }
             }
+            #[inline(always)]
             pub const fn checked_mul(self, rhs: Self) -> Option<Self> {
                 let (value, overflow) = mul_with_overflow(self, rhs);
                 if overflow { None } else { Some(value) }
@@ -57,14 +60,17 @@ macro_rules! integer {
             pub const unsafe fn unchecked_mul(self, rhs: Self) -> Self {
                 unsafe { crate::intrinsics::unchecked_mul(self, rhs) }
             }
+            #[inline(always)]
             pub const fn saturating_add(self, rhs: Self) -> Self {
                 let (value, overflow) = add_with_overflow(self, rhs);
                 if !overflow { value } else if $signed && self < 0 { Self::MIN } else { Self::MAX }
             }
+            #[inline(always)]
             pub const fn saturating_sub(self, rhs: Self) -> Self {
                 let (value, overflow) = sub_with_overflow(self, rhs);
                 if !overflow { value } else if !$signed { 0 } else if self < 0 { Self::MIN } else { Self::MAX }
             }
+            #[inline(always)]
             pub const fn saturating_mul(self, rhs: Self) -> Self {
                 let (value, overflow) = mul_with_overflow(self, rhs);
                 if !overflow { value } else if $signed && ((self < 0) != (rhs < 0)) { Self::MIN } else { Self::MAX }

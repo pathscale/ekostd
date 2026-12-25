@@ -162,33 +162,76 @@ pub unsafe extern "C" fn memmove(dst: *mut u8, src: *const u8, n: usize) -> *mut
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn memset(dst: *mut u8, value: i32, n: usize) -> *mut u8 {
     let byte = value as u8;
-    let mut i = 0usize;
-    // Align to 8-byte boundary before wide stores.
-    while i < n && (wrapping_add(dst as usize, i) & 7) != 0 {
-        unsafe { volatile_store(arith_offset(dst, i as isize) as *mut u8, byte) };
-        i = wrapping_add(i, 1);
-    }
-    if wrapping_sub(n, i) >= 8 {
+    #[cfg(all(target_arch = "aarch64", target_pointer_width = "64"))]
+    unsafe {
         let word = (byte as u64) * 0x0101_0101_0101_0101u64;
-        while wrapping_sub(n, i) >= 32 {
-            let p = unsafe { arith_offset(dst, i as isize) } as *mut u64;
-            unsafe {
-                volatile_store(p, word);
-                volatile_store(arith_offset(p, 1) as *mut u64, word);
-                volatile_store(arith_offset(p, 2) as *mut u64, word);
-                volatile_store(arith_offset(p, 3) as *mut u64, word);
-            }
-            i = wrapping_add(i, 32);
-        }
-        while wrapping_sub(n, i) >= 8 {
-            let p = unsafe { arith_offset(dst, i as isize) } as *mut u64;
-            unsafe { volatile_store(p, word) };
-            i = wrapping_add(i, 8);
-        }
+        core::arch::asm!(
+            "mov {to}, {destination}",
+            "cmp {len}, #8",
+            "b.lo 7f",
+            "2: tst {to}, #7",
+            "b.eq 3f",
+            "strb {w:w}, [{to}], #1",
+            "sub {len}, {len}, #1",
+            "b 2b",
+            "3: cmp {len}, #64",
+            "b.lo 5f",
+            "4: stp {w}, {w}, [{to}]",
+            "stp {w}, {w}, [{to}, #16]",
+            "stp {w}, {w}, [{to}, #32]",
+            "stp {w}, {w}, [{to}, #48]",
+            "add {to}, {to}, #64",
+            "sub {len}, {len}, #64",
+            "cmp {len}, #64",
+            "b.hs 4b",
+            "5: cmp {len}, #8",
+            "b.lo 7f",
+            "6: str {w}, [{to}], #8",
+            "sub {len}, {len}, #8",
+            "cmp {len}, #8",
+            "b.hs 6b",
+            "7: cbz {len}, 9f",
+            "8: strb {w:w}, [{to}], #1",
+            "subs {len}, {len}, #1",
+            "b.ne 8b",
+            "9: nop",
+            destination = in(reg) dst,
+            to = out(reg) _,
+            len = inout(reg) n => _,
+            w = in(reg) word,
+            options(nostack),
+        );
     }
-    while i < n {
-        unsafe { volatile_store(arith_offset(dst, i as isize) as *mut u8, byte) };
-        i = wrapping_add(i, 1);
+    #[cfg(not(all(target_arch = "aarch64", target_pointer_width = "64")))]
+    {
+        let mut i = 0usize;
+        // Align to 8-byte boundary before wide stores.
+        while i < n && (wrapping_add(dst as usize, i) & 7) != 0 {
+            unsafe { volatile_store(arith_offset(dst, i as isize) as *mut u8, byte) };
+            i = wrapping_add(i, 1);
+        }
+        if wrapping_sub(n, i) >= 8 {
+            let word = (byte as u64) * 0x0101_0101_0101_0101u64;
+            while wrapping_sub(n, i) >= 32 {
+                let p = unsafe { arith_offset(dst, i as isize) } as *mut u64;
+                unsafe {
+                    volatile_store(p, word);
+                    volatile_store(arith_offset(p, 1) as *mut u64, word);
+                    volatile_store(arith_offset(p, 2) as *mut u64, word);
+                    volatile_store(arith_offset(p, 3) as *mut u64, word);
+                }
+                i = wrapping_add(i, 32);
+            }
+            while wrapping_sub(n, i) >= 8 {
+                let p = unsafe { arith_offset(dst, i as isize) } as *mut u64;
+                unsafe { volatile_store(p, word) };
+                i = wrapping_add(i, 8);
+            }
+        }
+        while i < n {
+            unsafe { volatile_store(arith_offset(dst, i as isize) as *mut u8, byte) };
+            i = wrapping_add(i, 1);
+        }
     }
     dst
 }
