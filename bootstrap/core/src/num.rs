@@ -29,12 +29,18 @@ macro_rules! integer {
             pub const fn min_value() -> Self { Self::MIN }
             pub const fn max_value() -> Self { Self::MAX }
 
+            #[inline(always)]
             pub const fn wrapping_add(self, rhs: Self) -> Self { add_with_overflow(self, rhs).0 }
+            #[inline(always)]
             pub const fn wrapping_sub(self, rhs: Self) -> Self { sub_with_overflow(self, rhs).0 }
+            #[inline(always)]
             pub const fn wrapping_mul(self, rhs: Self) -> Self { mul_with_overflow(self, rhs).0 }
             /// Shift with the amount taken modulo the width, so it cannot overflow.
+            #[inline(always)]
             pub const fn wrapping_shl(self, rhs: u32) -> Self { self << ((rhs & ($bits - 1)) as $t) }
+            #[inline(always)]
             pub const fn wrapping_shr(self, rhs: u32) -> Self { self >> ((rhs & ($bits - 1)) as $t) }
+            #[inline(always)]
             pub const fn wrapping_neg(self) -> Self { (0 as Self).wrapping_sub(self) }
             #[inline(always)]
             pub const fn checked_add(self, rhs: Self) -> Option<Self> {
@@ -51,12 +57,15 @@ macro_rules! integer {
                 let (value, overflow) = mul_with_overflow(self, rhs);
                 if overflow { None } else { Some(value) }
             }
+            #[inline(always)]
             pub const unsafe fn unchecked_add(self, rhs: Self) -> Self {
                 unsafe { crate::intrinsics::unchecked_add(self, rhs) }
             }
+            #[inline(always)]
             pub const unsafe fn unchecked_sub(self, rhs: Self) -> Self {
                 unsafe { crate::intrinsics::unchecked_sub(self, rhs) }
             }
+            #[inline(always)]
             pub const unsafe fn unchecked_mul(self, rhs: Self) -> Self {
                 unsafe { crate::intrinsics::unchecked_mul(self, rhs) }
             }
@@ -115,9 +124,13 @@ macro_rules! integer {
             pub const fn checked_shr(self, rhs: u32) -> Option<Self> {
                 if rhs < $bits { Some(self >> (rhs as $t)) } else { None }
             }
+            #[inline(always)]
             pub const fn count_ones(self) -> u32 { ctpop(self) }
+            #[inline(always)]
             pub const fn count_zeros(self) -> u32 { (!self).count_ones() }
+            #[inline(always)]
             pub const fn leading_zeros(self) -> u32 { ctlz(self) }
+            #[inline(always)]
             pub const fn trailing_zeros(self) -> u32 { cttz(self) }
             pub const fn leading_ones(self) -> u32 { (!self).leading_zeros() }
             pub const fn trailing_ones(self) -> u32 { (!self).trailing_zeros() }
@@ -162,15 +175,23 @@ macro_rules! integer {
             pub const fn ilog10(self) -> u32 {
                 match self.checked_ilog10() { Some(v) => v, None => crate::alloc::trap_abort_stderr("core::num::ilog10_nonpositive") }
             }
+            #[inline(always)]
             pub const fn overflowing_add(self, rhs: Self) -> (Self, bool) { add_with_overflow(self, rhs) }
+            #[inline(always)]
             pub const fn overflowing_sub(self, rhs: Self) -> (Self, bool) { sub_with_overflow(self, rhs) }
+            #[inline(always)]
             pub const fn overflowing_mul(self, rhs: Self) -> (Self, bool) { mul_with_overflow(self, rhs) }
+            #[inline(always)]
             pub const fn overflowing_shl(self, rhs: u32) -> (Self, bool) { (self.wrapping_shl(rhs), rhs >= $bits) }
+            #[inline(always)]
             pub const fn overflowing_shr(self, rhs: u32) -> (Self, bool) { (self.wrapping_shr(rhs), rhs >= $bits) }
+            #[inline(always)]
             pub const fn clamp(self, min: Self, max: Self) -> Self {
                 if self < min { min } else if self > max { max } else { self }
             }
+            #[inline(always)]
             pub const fn max(self, other: Self) -> Self { if self < other { other } else { self } }
+            #[inline(always)]
             pub const fn min(self, other: Self) -> Self { if self < other { self } else { other } }
             pub const fn pow(self, mut exp: u32) -> Self {
                 let mut base = self;
