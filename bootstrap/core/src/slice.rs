@@ -2448,8 +2448,19 @@ impl [u8] {
     }
 
     pub const fn is_ascii(&self) -> bool {
+        let len = self.len();
         let mut i = 0;
-        while i < self.len() {
+        while i + 16 <= len {
+            let or0 = self[i] | self[i + 1] | self[i + 2] | self[i + 3]
+                | self[i + 4] | self[i + 5] | self[i + 6] | self[i + 7];
+            let or1 = self[i + 8] | self[i + 9] | self[i + 10] | self[i + 11]
+                | self[i + 12] | self[i + 13] | self[i + 14] | self[i + 15];
+            if ((or0 | or1) & 0x80) != 0 {
+                return false;
+            }
+            i += 16;
+        }
+        while i < len {
             if self[i] > 0x7f {
                 return false;
             }

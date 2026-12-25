@@ -54,10 +54,91 @@ pub const unsafe fn from_utf8_unchecked_mut(v: &mut [u8]) -> &mut str {
     unsafe { intrinsics::transmute(v) }
 }
 
+#[inline]
+pub(crate) fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
+    let len = a.len();
+    if len != b.len() {
+        return false;
+    }
+    let ap = a.as_ptr();
+    let bp = b.as_ptr();
+    if ap == bp {
+        return true;
+    }
+    let mut i = 0;
+    unsafe {
+        while i + 32 <= len {
+            let a0 = crate::ptr::read_unaligned(ap.add(i) as *const u64);
+            let a1 = crate::ptr::read_unaligned(ap.add(i + 8) as *const u64);
+            let a2 = crate::ptr::read_unaligned(ap.add(i + 16) as *const u64);
+            let a3 = crate::ptr::read_unaligned(ap.add(i + 24) as *const u64);
+            let b0 = crate::ptr::read_unaligned(bp.add(i) as *const u64);
+            let b1 = crate::ptr::read_unaligned(bp.add(i + 8) as *const u64);
+            let b2 = crate::ptr::read_unaligned(bp.add(i + 16) as *const u64);
+            let b3 = crate::ptr::read_unaligned(bp.add(i + 24) as *const u64);
+            let d = (a0 ^ b0) | (a1 ^ b1) | (a2 ^ b2) | (a3 ^ b3);
+            if d != 0 {
+                return false;
+            }
+            i += 32;
+        }
+        if i + 16 <= len {
+            let a0 = crate::ptr::read_unaligned(ap.add(i) as *const u64);
+            let a1 = crate::ptr::read_unaligned(ap.add(i + 8) as *const u64);
+            let b0 = crate::ptr::read_unaligned(bp.add(i) as *const u64);
+            let b1 = crate::ptr::read_unaligned(bp.add(i + 8) as *const u64);
+            if ((a0 ^ b0) | (a1 ^ b1)) != 0 {
+                return false;
+            }
+            i += 16;
+        }
+        if i + 8 <= len {
+            if crate::ptr::read_unaligned(ap.add(i) as *const u64)
+                != crate::ptr::read_unaligned(bp.add(i) as *const u64)
+            {
+                return false;
+            }
+            i += 8;
+        }
+        if i < len {
+            if len >= 8 {
+                return crate::ptr::read_unaligned(ap.add(len - 8) as *const u64)
+                    == crate::ptr::read_unaligned(bp.add(len - 8) as *const u64);
+            }
+            if len >= 4 {
+                return crate::ptr::read_unaligned(ap as *const u32)
+                    == crate::ptr::read_unaligned(bp as *const u32)
+                    && crate::ptr::read_unaligned(ap.add(len - 4) as *const u32)
+                        == crate::ptr::read_unaligned(bp.add(len - 4) as *const u32);
+            }
+            if len >= 2 {
+                return crate::ptr::read_unaligned(ap as *const u16)
+                    == crate::ptr::read_unaligned(bp as *const u16)
+                    && (len == 2 || *ap.add(2) == *bp.add(2));
+            }
+            return *ap == *bp;
+        }
+        true
+    }
+}
+
 pub const fn from_utf8(v: &[u8]) -> Result<&str, Utf8Error> {
     let mut i = 0;
     let len = v.len();
     while i < len {
+        while i + 16 <= len {
+            let or0 = v[i] | v[i + 1] | v[i + 2] | v[i + 3]
+                | v[i + 4] | v[i + 5] | v[i + 6] | v[i + 7];
+            let or1 = v[i + 8] | v[i + 9] | v[i + 10] | v[i + 11]
+                | v[i + 12] | v[i + 13] | v[i + 14] | v[i + 15];
+            if ((or0 | or1) & 0x80) != 0 {
+                break;
+            }
+            i += 16;
+        }
+        if i >= len {
+            break;
+        }
         let b0 = v[i];
         if b0 < 0x80 {
             i += 1;
@@ -741,7 +822,7 @@ where
 impl PartialEq for str {
     #[inline(always)]
     fn eq(&self, other: &str) -> bool {
-        self.as_bytes() == other.as_bytes()
+        bytes_eq(self.as_bytes(), other.as_bytes())
     }
 }
 impl Eq for str {}
