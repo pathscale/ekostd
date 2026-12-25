@@ -2688,8 +2688,7 @@ pub mod aarch64 {
 
     /// Stage 0 register-resident SIMD vectors for `core::intrinsics::simd::*` and
     /// `link_llvm_intrinsics` (zero inline `asm!`).
-    #[cfg(eko_stage0_repr_simd)]
-    mod stage0_vreg {
+        mod stage0_vreg {
         // The lane bytes are only ever moved as a whole through `transmute_copy`.
         #[repr(simd)]
         #[derive(Copy, Clone)]
@@ -2707,15 +2706,19 @@ pub mod aarch64 {
         pub(super) struct V8([u8; 8]);
 
         #[cfg(target_arch = "aarch64")]
-        unsafe extern "unadjusted" {
+        unsafe extern "C" {
             #[link_name = "llvm.aarch64.neon.tbl1.v16i8"]
-            pub(super) fn llvm_neon_tbl1(t: V16I8, idx: V16I8) -> V16I8;
+            pub(super) fn llvm_neon_tbl1(t: V16, idx: V16) -> V16;
             #[link_name = "llvm.aarch64.neon.tbx1.v16i8"]
-            pub(super) fn llvm_neon_tbx1(def: V16I8, t: V16I8, idx: V16I8) -> V16I8;
+            pub(super) fn llvm_neon_tbx1(def: V16, t: V16, idx: V16) -> V16;
             #[link_name = "llvm.aarch64.neon.addp.v16i8"]
-            pub(super) fn llvm_neon_addp(a: V16I8, b: V16I8) -> V16I8;
+            pub(super) fn llvm_neon_addp(a: V16, b: V16) -> V16;
+            #[cfg(eko_stage0_repr_simd)]
             #[link_name = "llvm.aarch64.neon.pmull64"]
-            pub(super) fn llvm_neon_pmull64(a: u64, b: u64) -> V16I8;
+            pub(super) fn llvm_neon_pmull64(a: u64, b: u64) -> V16;
+            #[cfg(not(eko_stage0_repr_simd))]
+            #[link_name = "llvm.aarch64.neon.pmull64"]
+            pub(super) fn llvm_neon_pmull64(a: u64, b: u64) -> u128;
         }
 
         #[inline(always)]
@@ -3079,7 +3082,7 @@ pub mod aarch64 {
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256hq_u32(abcd: uint32x4_t, efgh: uint32x4_t, wk: uint32x4_t) -> uint32x4_t {
         let result: uint32x4_t;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             let out: stage0_vreg::V16;
             unsafe {
@@ -3093,7 +3096,7 @@ pub mod aarch64 {
                 result = stage0_vreg::from_v16(out);
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             let mut out = abcd.0;
             unsafe {
@@ -3121,7 +3124,7 @@ pub mod aarch64 {
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256h2q_u32(efgh: uint32x4_t, abcd: uint32x4_t, wk: uint32x4_t) -> uint32x4_t {
         let result: uint32x4_t;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             let out: stage0_vreg::V16;
             unsafe {
@@ -3135,7 +3138,7 @@ pub mod aarch64 {
                 result = stage0_vreg::from_v16(out);
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             let mut out = efgh.0;
             unsafe {
@@ -3163,7 +3166,7 @@ pub mod aarch64 {
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256su0q_u32(w0_3: uint32x4_t, w4_7: uint32x4_t) -> uint32x4_t {
         let result: uint32x4_t;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             let out: stage0_vreg::V16;
             unsafe {
@@ -3176,7 +3179,7 @@ pub mod aarch64 {
                 result = stage0_vreg::from_v16(out);
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             let mut out = w0_3.0;
             unsafe {
@@ -3201,7 +3204,7 @@ pub mod aarch64 {
     #[target_feature(enable = "neon,sha2")]
     pub fn vsha256su1q_u32(tw0_3: uint32x4_t, w8_11: uint32x4_t, w12_15: uint32x4_t) -> uint32x4_t {
         let result: uint32x4_t;
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             let out: stage0_vreg::V16;
             unsafe {
@@ -3215,7 +3218,7 @@ pub mod aarch64 {
                 result = stage0_vreg::from_v16(out);
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             let mut out = tw0_3.0;
             unsafe {
@@ -3244,7 +3247,7 @@ pub mod aarch64 {
     }
     #[inline(always)]
     pub fn vceqq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe {
                 let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_eq(
@@ -3254,7 +3257,7 @@ pub mod aarch64 {
                 stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             lanes!(16, uint8x16_t, |i| if a.0[i] == b.0[i] { 0xff } else { 0 })
         }
@@ -3403,17 +3406,17 @@ pub mod aarch64 {
     }
     #[inline(always)]
     pub unsafe fn vqtbl1q_u8(t: uint8x16_t, idx: uint8x16_t) -> uint8x16_t {
-        #[cfg(all(target_arch = "aarch64", eko_stage0_repr_simd))]
+        #[cfg(target_arch = "aarch64")]
         {
             unsafe {
                 let out = stage0_vreg::llvm_neon_tbl1(
-                    stage0_vreg::to_v16i8(t),
-                    stage0_vreg::to_v16i8(idx),
+                    stage0_vreg::to_v16(t),
+                    stage0_vreg::to_v16(idx),
                 );
-                stage0_vreg::from_v16i8(out)
+                stage0_vreg::from_v16(out)
             }
         }
-        #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
+        #[cfg(not(target_arch = "aarch64"))]
         {
             lanes!(16, uint8x16_t, |i| {
                 let k = idx.0[i] as usize;
@@ -3423,11 +3426,11 @@ pub mod aarch64 {
     }
     #[inline(always)]
     pub unsafe fn vmaxvq_u8(a: uint8x16_t) -> u8 {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe { crate::intrinsics::simd::simd_reduce_max(stage0_vreg::to_v16(a)) }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             let mut m = a.0[0];
             let mut i = 1;
@@ -3445,7 +3448,7 @@ pub mod aarch64 {
         if N == 8 {
             return uint8x16_t([0; 16]);
         }
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe {
                 let shift = stage0_vreg::to_v16(uint8x16_t([N as u8; 16]));
@@ -3453,7 +3456,7 @@ pub mod aarch64 {
                 stage0_vreg::from_v16(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             lanes!(16, uint8x16_t, |i| a.0[i] >> N)
         }
@@ -3461,7 +3464,7 @@ pub mod aarch64 {
     /// Each lane is all ones where `a & b` is not zero there, zero elsewhere.
     #[inline(always)]
     pub unsafe fn vtstq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe {
                 let anded = crate::intrinsics::simd::simd_and(
@@ -3473,7 +3476,7 @@ pub mod aarch64 {
                 stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             lanes!(16, uint8x16_t, |i| if (a.0[i] & b.0[i]) != 0 { 0xff } else { 0 })
         }
@@ -3488,18 +3491,18 @@ pub mod aarch64 {
     /// Table lookup that keeps the lane of `a` where the index is out of range.
     #[inline(always)]
     pub unsafe fn vqtbx1q_u8(a: uint8x16_t, t: uint8x16_t, idx: uint8x16_t) -> uint8x16_t {
-        #[cfg(all(target_arch = "aarch64", eko_stage0_repr_simd))]
+        #[cfg(target_arch = "aarch64")]
         {
             unsafe {
                 let out = stage0_vreg::llvm_neon_tbx1(
-                    stage0_vreg::to_v16i8(a),
-                    stage0_vreg::to_v16i8(t),
-                    stage0_vreg::to_v16i8(idx),
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(t),
+                    stage0_vreg::to_v16(idx),
                 );
-                stage0_vreg::from_v16i8(out)
+                stage0_vreg::from_v16(out)
             }
         }
-        #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
+        #[cfg(not(target_arch = "aarch64"))]
         {
             lanes!(16, uint8x16_t, |i| {
                 let k = idx.0[i] as usize;
@@ -3509,7 +3512,7 @@ pub mod aarch64 {
     }
     #[inline(always)]
     pub unsafe fn vcgeq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe {
                 let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_ge(
@@ -3519,7 +3522,7 @@ pub mod aarch64 {
                 stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             lanes!(16, uint8x16_t, |i| if a.0[i] >= b.0[i] { 0xff } else { 0 })
         }
@@ -3531,10 +3534,10 @@ pub mod aarch64 {
         {
             unsafe {
                 let out = stage0_vreg::llvm_neon_addp(
-                    stage0_vreg::to_v16i8(a),
-                    stage0_vreg::to_v16i8(b),
+                    stage0_vreg::to_v16(a),
+                    stage0_vreg::to_v16(b),
                 );
-                stage0_vreg::from_v16i8(out)
+                stage0_vreg::from_v16(out)
             }
         }
         #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
@@ -3562,7 +3565,7 @@ pub mod aarch64 {
     }
     #[inline(always)]
     pub unsafe fn vcleq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe {
                 let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_le(
@@ -3572,7 +3575,7 @@ pub mod aarch64 {
                 stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             lanes!(16, uint8x16_t, |i| if a.0[i] <= b.0[i] { 0xff } else { 0 })
         }
@@ -3596,9 +3599,13 @@ pub mod aarch64 {
     pub fn vmull_p64(a: p64, b: p64) -> p128 {
         #[cfg(all(target_arch = "aarch64", eko_stage0_repr_simd))]
         {
-            unsafe { stage0_vreg::from_v16i8(stage0_vreg::llvm_neon_pmull64(a, b)) }
+            unsafe { stage0_vreg::from_v16(stage0_vreg::llvm_neon_pmull64(a, b)) }
         }
-        #[cfg(not(all(target_arch = "aarch64", eko_stage0_repr_simd)))]
+        #[cfg(all(target_arch = "aarch64", not(eko_stage0_repr_simd)))]
+        {
+            unsafe { stage0_vreg::llvm_neon_pmull64(a, b) }
+        }
+        #[cfg(not(target_arch = "aarch64"))]
         {
             let mut acc: u128 = 0;
             let a128 = a as u128;
@@ -4139,7 +4146,7 @@ pub mod aarch64 {
 
     #[inline(always)]
     pub fn vcltq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe {
                 let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_lt(
@@ -4149,14 +4156,14 @@ pub mod aarch64 {
                 stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             lanes!(16, uint8x16_t, |i| if a.0[i] < b.0[i] { 0xff } else { 0 })
         }
     }
     #[inline(always)]
     pub fn vcgtq_u8(a: uint8x16_t, b: uint8x16_t) -> uint8x16_t {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe {
                 let out: stage0_vreg::V16I8 = crate::intrinsics::simd::simd_gt(
@@ -4166,18 +4173,18 @@ pub mod aarch64 {
                 stage0_vreg::from_v16i8(out)
             }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             lanes!(16, uint8x16_t, |i| if a.0[i] > b.0[i] { 0xff } else { 0 })
         }
     }
     #[inline(always)]
     pub fn vminvq_u8(a: uint8x16_t) -> u8 {
-        #[cfg(eko_stage0_repr_simd)]
+        #[cfg(all())]
         {
             unsafe { crate::intrinsics::simd::simd_reduce_min(stage0_vreg::to_v16(a)) }
         }
-        #[cfg(not(eko_stage0_repr_simd))]
+        #[cfg(any())]
         {
             let mut m = a.0[0];
             let mut i = 1;
