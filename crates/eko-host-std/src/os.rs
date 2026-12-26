@@ -308,6 +308,114 @@ pub mod unix {
                 Permissions { mode }
             }
         }
+
+        pub trait DirEntryExt {
+            fn ino(&self) -> u64;
+        }
+
+        impl DirEntryExt for crate::fs::DirEntry {
+            fn ino(&self) -> u64 {
+                self.metadata().map(|m| MetadataExt::ino(&m)).unwrap_or(0)
+            }
+        }
+
+        pub trait FileTypeExt {
+            fn is_block_device(&self) -> bool;
+            fn is_char_device(&self) -> bool;
+            fn is_fifo(&self) -> bool;
+            fn is_socket(&self) -> bool;
+        }
+
+        impl FileTypeExt for crate::fs::FileType {
+            fn is_block_device(&self) -> bool {
+                false
+            }
+            fn is_char_device(&self) -> bool {
+                false
+            }
+            fn is_fifo(&self) -> bool {
+                false
+            }
+            fn is_socket(&self) -> bool {
+                false
+            }
+        }
+
+        pub trait FileExt {
+            fn read_at(&self, buf: &mut [u8], offset: u64) -> crate::io::Result<usize>;
+            fn read_exact_at(&self, mut buf: &mut [u8], mut offset: u64) -> crate::io::Result<()> {
+                while !buf.is_empty() {
+                    match self.read_at(buf, offset) {
+                        Ok(0) => {
+                            return Err(crate::io::Error::new(
+                                crate::io::ErrorKind::UnexpectedEof,
+                                "failed to fill whole buffer",
+                            ));
+                        }
+                        Ok(n) => {
+                            let tmp = buf;
+                            buf = &mut tmp[n..];
+                            offset += n as u64;
+                        }
+                        Err(ref e) if e.kind() == crate::io::ErrorKind::Interrupted => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(())
+            }
+            fn write_at(&self, buf: &[u8], offset: u64) -> crate::io::Result<usize>;
+            fn write_all_at(&self, mut buf: &[u8], mut offset: u64) -> crate::io::Result<()> {
+                while !buf.is_empty() {
+                    match self.write_at(buf, offset) {
+                        Ok(0) => {
+                            return Err(crate::io::Error::new(
+                                crate::io::ErrorKind::WriteZero,
+                                "failed to write whole buffer",
+                            ));
+                        }
+                        Ok(n) => {
+                            buf = &buf[n..];
+                            offset += n as u64;
+                        }
+                        Err(ref e) if e.kind() == crate::io::ErrorKind::Interrupted => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        impl FileExt for crate::fs::File {
+            fn read_at(&self, buf: &mut [u8], offset: u64) -> crate::io::Result<usize> {
+                unsafe extern "C" {
+                    fn pread(fd: i32, buf: *mut core::ffi::c_void, count: usize, offset: i64) -> isize;
+                }
+                let fd = crate::os::fd::AsRawFd::as_raw_fd(self);
+                let ret = unsafe {
+                    pread(fd, buf.as_mut_ptr().cast::<core::ffi::c_void>(), buf.len(), offset as i64)
+                };
+                if ret < 0 {
+                    Err(crate::io::Error::last_os_error())
+                } else {
+                    Ok(ret as usize)
+                }
+            }
+
+            fn write_at(&self, buf: &[u8], offset: u64) -> crate::io::Result<usize> {
+                unsafe extern "C" {
+                    fn pwrite(fd: i32, buf: *const core::ffi::c_void, count: usize, offset: i64) -> isize;
+                }
+                let fd = crate::os::fd::AsRawFd::as_raw_fd(self);
+                let ret = unsafe {
+                    pwrite(fd, buf.as_ptr().cast::<core::ffi::c_void>(), buf.len(), offset as i64)
+                };
+                if ret < 0 {
+                    Err(crate::io::Error::last_os_error())
+                } else {
+                    Ok(ret as usize)
+                }
+            }
+        }
     }
 
     pub mod io {
@@ -316,7 +424,10 @@ pub mod unix {
 
     pub mod prelude {
         pub use super::ffi::{OsStrExt, OsStringExt};
-        pub use super::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+        pub use super::fs::{
+            DirBuilderExt, DirEntryExt, FileExt, FileTypeExt, MetadataExt, OpenOptionsExt,
+            PermissionsExt,
+        };
         pub use super::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
         pub use super::process::{CommandExt, ExitStatusExt};
     }
