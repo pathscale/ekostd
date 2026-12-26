@@ -4303,6 +4303,10 @@ pub mod aarch64 {
         lanes!(16, uint8x16_t, |i| a.0[i ^ 1])
     }
     #[inline]
+    pub fn vrev64q_u8(a: uint8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| a.0[i ^ 7])
+    }
+    #[inline]
     #[rustc_legacy_const_generics(2)]
     pub fn vsetq_lane_u32<const N: i32>(a: u32, mut b: uint32x4_t) -> uint32x4_t {
         const {
@@ -4310,6 +4314,81 @@ pub mod aarch64 {
         }
         b.0[N as usize] = a;
         b
+    }
+    #[inline]
+    #[rustc_legacy_const_generics(2)]
+    pub fn vsetq_lane_u64<const N: i32>(a: u64, mut b: uint64x2_t) -> uint64x2_t {
+        const {
+            assert!(N >= 0 && N < 2);
+        }
+        b.0[N as usize] = a;
+        b
+    }
+    #[inline]
+    #[rustc_legacy_const_generics(1)]
+    pub fn vshll_n_u16<const N: i32>(a: uint16x4_t) -> uint32x4_t {
+        const {
+            assert!(N >= 0 && N <= 15);
+        }
+        lanes!(4, uint32x4_t, |i| (a.0[i] as u32) << (N as u32))
+    }
+    #[inline]
+    pub fn vmla_n_s32(a: int32x2_t, b: int32x2_t, c: i32) -> int32x2_t {
+        lanes!(2, int32x2_t, |i| a.0[i].wrapping_add(b.0[i].wrapping_mul(c)))
+    }
+    #[inline]
+    pub fn vmlaq_n_s32(a: int32x4_t, b: int32x4_t, c: i32) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| a.0[i].wrapping_add(b.0[i].wrapping_mul(c)))
+    }
+    #[inline]
+    pub fn vqdmulh_n_s32(a: int32x2_t, b: i32) -> int32x2_t {
+        lanes!(2, int32x2_t, |i| {
+            if a.0[i] == i32::MIN && b == i32::MIN {
+                i32::MAX
+            } else {
+                (((a.0[i] as i64) * (b as i64)) >> 31) as i32
+            }
+        })
+    }
+    #[inline]
+    pub fn vqdmulhq_n_s16(a: int16x8_t, b: i16) -> int16x8_t {
+        lanes!(8, int16x8_t, |i| {
+            if a.0[i] == i16::MIN && b == i16::MIN {
+                i16::MAX
+            } else {
+                (((a.0[i] as i32) * (b as i32)) >> 15) as i16
+            }
+        })
+    }
+    #[inline]
+    pub fn vqdmulhq_n_s32(a: int32x4_t, b: i32) -> int32x4_t {
+        lanes!(4, int32x4_t, |i| {
+            if a.0[i] == i32::MIN && b == i32::MIN {
+                i32::MAX
+            } else {
+                (((a.0[i] as i64) * (b as i64)) >> 31) as i32
+            }
+        })
+    }
+    #[inline]
+    pub fn vreinterpret_s32_u64(a: uint64x1_t) -> int32x2_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    pub fn vreinterpret_u16_s32(a: int32x2_t) -> uint16x4_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    pub fn vreinterpretq_s16_s32(a: int32x4_t) -> int16x8_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    pub fn vreinterpretq_u16_s8(a: int8x16_t) -> uint16x8_t {
+        unsafe { crate::mem::transmute(a) }
+    }
+    #[inline]
+    pub fn vreinterpretq_u8_u64(a: uint64x2_t) -> uint8x16_t {
+        unsafe { crate::mem::transmute(a) }
     }
     #[inline]
     #[rustc_legacy_const_generics(1)]
