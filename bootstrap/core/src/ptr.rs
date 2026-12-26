@@ -206,8 +206,6 @@ pub fn addr_eq<T: PointeeSized, U: PointeeSized>(p: *const T, q: *const U) -> bo
 }
 
 #[repr(transparent)]
-#[rustc_layout_scalar_valid_range_start(1)]
-#[rustc_nonnull_optimization_guaranteed]
 pub struct NonNull<T: PointeeSized> {
     pointer: *const T,
 }
