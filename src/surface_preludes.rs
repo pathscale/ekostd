@@ -754,6 +754,7 @@ pub mod rython_core {
     #[inline(always)] pub fn max_i32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
     #[inline(always)] pub fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
     #[inline(always)] pub fn max_u32(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+    #[inline(always)] pub fn slice_len<T>(s: &[T]) -> usize { s.len() }
     #[inline(always)] pub fn idiv_usize(a: usize, b: usize) -> usize { a / b }
     #[inline(always)] pub fn idiv_u32(a: u32, b: u32) -> u32 { a / b }
     #[inline(always)] pub fn idiv_i32(a: i32, b: i32) -> i32 { a / b }
@@ -788,6 +789,7 @@ pub mod sc_core {
     #[inline(always)] pub fn max_i32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
     #[inline(always)] pub fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
     #[inline(always)] pub fn max_u32(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+    #[inline(always)] pub fn slice_len<T>(s: &[T]) -> usize { s.len() }
 
     pub fn par_for<F: FnMut(i32)>(start: i32, end: i32, mut body: F) {
         let mut i = start;
