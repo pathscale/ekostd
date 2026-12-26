@@ -591,6 +591,10 @@ pub mod ro_core {
 
     #[allow(non_snake_case)]
     #[inline(always)]
+    pub fn SliceLen<T>(s: &[T]) -> usize { s.len() }
+
+    #[allow(non_snake_case)]
+    #[inline(always)]
     pub fn SinF32(x: f32) -> f32 { super::sin_f32(x) }
 
     #[allow(non_snake_case)]
