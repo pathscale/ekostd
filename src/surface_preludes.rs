@@ -135,6 +135,12 @@ impl_as_prim!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64);
 #[inline(always)] pub fn abs_f32(x: f32) -> f32 { crate::math::abs_f32(x) }
 #[inline(always)] pub fn min_f32(a: f32, b: f32) -> f32 { crate::math::min_f32(a, b) }
 #[inline(always)] pub fn max_f32(a: f32, b: f32) -> f32 { crate::math::max_f32(a, b) }
+#[inline(always)] pub fn sqrt_f64(x: f64) -> f64 { crate::math::sqrt(x) }
+#[inline(always)] pub fn sin_f64(x: f64) -> f64 { libm_rs::sin(x) }
+#[inline(always)] pub fn cos_f64(x: f64) -> f64 { libm_rs::cos(x) }
+#[inline(always)] pub fn exp_f64(x: f64) -> f64 { crate::math::exp(x) }
+#[inline(always)] pub fn ln_f64(x: f64) -> f64 { crate::math::ln(x) }
+#[inline(always)] pub fn abs_f64(x: f64) -> f64 { if x < 0.0 { -x } else { x } }
 
 /// A fixed-capacity, allocation-free single-producer single-consumer queue.
 /// All N slots are usable. Cursors range over two laps to distinguish full from empty.
@@ -826,6 +832,35 @@ pub mod rslean_core {
         #[inline(always)] pub fn natToI32(x: usize) -> i32 { x as i32 }
         #[inline(always)] pub fn natToF32(x: usize) -> f32 { x as f32 }
         #[inline(always)] pub fn i32ToF32(x: i32) -> f32 { x as f32 }
+        #[inline(always)] pub fn sqrtF64(x: f64) -> f64 { super::super::sqrt_f64(x) }
+        #[inline(always)] pub fn sinF64(x: f64) -> f64 { super::super::sin_f64(x) }
+        #[inline(always)] pub fn cosF64(x: f64) -> f64 { super::super::cos_f64(x) }
+        #[inline(always)] pub fn expF64(x: f64) -> f64 { super::super::exp_f64(x) }
+        #[inline(always)] pub fn lnF64(x: f64) -> f64 { super::super::ln_f64(x) }
+        #[inline(always)] pub fn absF64(x: f64) -> f64 { super::super::abs_f64(x) }
+        #[inline(always)] pub fn f32ToF64(x: f32) -> f64 { x as f64 }
+        #[inline(always)] pub fn f64ToF32(x: f64) -> f32 { x as f32 }
+        #[inline(always)] pub fn natToF64(x: usize) -> f64 { x as f64 }
+        #[inline(always)] pub fn i32ToF64(x: i32) -> f64 { x as f64 }
+        #[inline(always)] pub fn i64ToF64(x: i64) -> f64 { x as f64 }
+        #[inline(always)] pub fn u64ToNat(x: u64) -> usize { x as usize }
+        #[inline(always)] pub fn natToU64(x: usize) -> u64 { x as u64 }
+        #[inline(always)] pub fn u64ToF64(x: u64) -> f64 { x as f64 }
+        #[inline(always)] pub fn f64ToU64(x: f64) -> u64 { x as u64 }
+        #[inline(always)] pub fn f64ToI64(x: f64) -> i64 { x as i64 }
+    }
+
+    pub use Enzo::{
+        absF64, cosF64, expF64, f32ToF64, f64ToF32, f64ToI64, f64ToU64, i32ToF64, i64ToF64, lnF64,
+        natToF64, natToU64, sinF64, sqrtF64, u64ToF64, u64ToNat,
+    };
+
+    /// Array helpers for RSLean (`Array` size/get/set on plain slices).
+    #[allow(non_snake_case)]
+    pub mod Array {
+        #[inline(always)] pub fn size<T>(xs: &[T]) -> usize { xs.len() }
+        #[inline(always)] pub fn get<T: Copy>(xs: &[T], i: usize) -> T { xs[i] }
+        #[inline(always)] pub fn set<T>(xs: &mut [T], i: usize, v: T) { xs[i] = v; }
     }
 }
 
