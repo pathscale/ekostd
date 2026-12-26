@@ -782,6 +782,13 @@ pub mod sc_core {
         Option, Producer, ReactiveGraph, Result, Signal, SignalId, Slice, StaticRing, Task, Vec,
     };
 
+    #[inline(always)] pub fn min_usize(a: usize, b: usize) -> usize { if a < b { a } else { b } }
+    #[inline(always)] pub fn max_usize(a: usize, b: usize) -> usize { if a > b { a } else { b } }
+    #[inline(always)] pub fn min_i32(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
+    #[inline(always)] pub fn max_i32(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+    #[inline(always)] pub fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
+    #[inline(always)] pub fn max_u32(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+
     pub fn par_for<F: FnMut(i32)>(start: i32, end: i32, mut body: F) {
         let mut i = start;
         while i < end {
