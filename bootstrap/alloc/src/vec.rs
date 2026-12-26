@@ -48,34 +48,43 @@ impl<T> Vec<T> {
         }
     }
 
+    #[inline(always)]
     pub const fn len(&self) -> usize {
         self.length
     }
+    #[inline(always)]
     pub const fn capacity(&self) -> usize {
         self.capacity
     }
+    #[inline(always)]
     pub const fn is_empty(&self) -> bool {
         self.length == 0
     }
+    #[inline(always)]
     pub const fn as_ptr(&self) -> *const T {
         self.pointer.as_ptr()
     }
+    #[inline(always)]
     pub const fn as_mut_ptr(&mut self) -> *mut T {
         self.pointer.as_ptr()
     }
 
+    #[inline(always)]
     pub const fn as_slice(&self) -> &[T] {
         unsafe { slice::from_raw_parts(self.as_ptr(), self.length) }
     }
 
+    #[inline(always)]
     pub const fn as_mut_slice(&mut self) -> &mut [T] {
         unsafe { slice::from_raw_parts_mut(self.as_mut_ptr(), self.length) }
     }
 
+    #[inline(always)]
     pub unsafe fn set_len(&mut self, length: usize) {
         self.length = length;
     }
 
+    #[inline(always)]
     pub unsafe fn from_raw_parts(pointer: *mut T, length: usize, capacity: usize) -> Self {
         Self {
             pointer: unsafe { NonNull::new_unchecked(pointer) },
@@ -85,6 +94,7 @@ impl<T> Vec<T> {
         }
     }
 
+    #[inline(always)]
     pub fn into_raw_parts(self) -> (*mut T, usize, usize) {
         let mut this = mem::ManuallyDrop::new(self);
         (this.as_mut_ptr(), this.length, this.capacity)
@@ -527,12 +537,14 @@ unsafe impl<#[may_dangle] T> Drop for Vec<T> {
 
 impl<T> core::ops::Deref for Vec<T> {
     type Target = [T];
+    #[inline(always)]
     fn deref(&self) -> &[T] {
         self.as_slice()
     }
 }
 
 impl<T> core::ops::DerefMut for Vec<T> {
+    #[inline(always)]
     fn deref_mut(&mut self) -> &mut [T] {
         self.as_mut_slice()
     }
@@ -586,21 +598,25 @@ impl<T: PartialEq<U>, U, const N: usize> PartialEq<&[U; N]> for Vec<T> {
 impl<T: Eq> Eq for Vec<T> {}
 
 impl<T> AsRef<[T]> for Vec<T> {
+    #[inline(always)]
     fn as_ref(&self) -> &[T] {
         self.as_slice()
     }
 }
 impl<T> AsMut<[T]> for Vec<T> {
+    #[inline(always)]
     fn as_mut(&mut self) -> &mut [T] {
         self.as_mut_slice()
     }
 }
 impl<T> core::borrow::Borrow<[T]> for Vec<T> {
+    #[inline(always)]
     fn borrow(&self) -> &[T] {
         self.as_slice()
     }
 }
 impl<T> core::borrow::BorrowMut<[T]> for Vec<T> {
+    #[inline(always)]
     fn borrow_mut(&mut self) -> &mut [T] {
         self.as_mut_slice()
     }
