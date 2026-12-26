@@ -4204,6 +4204,9 @@ pub mod aarch64 {
     pub fn vcreate_u8(a: u64) -> uint8x8_t {
         uint8x8_t(a.to_le_bytes())
     }
+    pub fn vcreate_u64(a: u64) -> uint64x1_t {
+        uint64x1_t([a])
+    }
     pub fn vpaddlq_u8(a: uint8x16_t) -> uint16x8_t {
         lanes!(8, uint16x8_t, |i| (a.0[2 * i] as u16) + (a.0[2 * i + 1] as u16))
     }
@@ -4716,6 +4719,10 @@ pub mod aarch64 {
 
     pub fn vcgtq_s8(a: int8x16_t, b: int8x16_t) -> uint8x16_t {
         lanes!(16, uint8x16_t, |i| if a.0[i] > b.0[i] { u8::MAX } else { 0 })
+    }
+
+    pub fn vcgtzq_s8(a: int8x16_t) -> uint8x16_t {
+        lanes!(16, uint8x16_t, |i| if a.0[i] > 0 { u8::MAX } else { 0 })
     }
 
     pub fn vcgtq_u16(a: uint16x8_t, b: uint16x8_t) -> uint16x8_t {
